@@ -82,7 +82,7 @@ export function ProcessesView({ run, chainId, graph, className }: ProcessesViewP
         <span role="columnheader" aria-label="Expand" />
         <span role="columnheader">Process</span>
         <span role="columnheader">Status</span>
-        <span role="columnheader">Attempts</span>
+        <span role="columnheader">Retries</span>
         <span role="columnheader">Started</span>
         <span role="columnheader">Duration</span>
         <span role="columnheader">Reason</span>

@@ -132,7 +132,7 @@ export function dateClock(iso: string | undefined): string {
   return today ? clock(iso) : `${day}, ${clock(iso)}`;
 }
 
-/** Attempts as `retries` counts them: `2 / 3` = second retry of three allowed. */
+/** Retries used of the retries allowed: `1 / 2` = it needed one retry of the two it may take. */
 export function attempts(state: Pick<ProcessRunState, 'retries' | 'retriesCount'>): string | undefined {
   if (state.retries === undefined && state.retriesCount === undefined) return undefined;
   if (!state.retries && !state.retriesCount) return undefined;
