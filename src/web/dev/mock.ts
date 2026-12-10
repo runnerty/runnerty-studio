@@ -3,24 +3,41 @@
  * imports it behind `import.meta.env.VITE_MOCK === '1'`, so a production build drops it).
  *
  * It answers every route of src/shared/api.ts from the demo fixture (test/fixtures/demo) held in memory:
- * documents, validate (JSON errors of drafts + a fixed set of diagnostics so Problems is not empty), save (with
- * hash conflicts and the validation refusal), inspect (a snapshot of the real CLI's answer), explain (next
- * occurrences computed from the cron rules of the chain files), functions (snapshot) and a fake event stream.
+ * documents, validate (JSON errors of the drafts, new files included, + a fixed set of diagnostics so Problems is
+ * not empty), save (writes, creates and removes in one go, with hash conflicts — also for a new file whose path
+ * exists and a removed file that changed — and the validation refusal), inspect (a snapshot of the real CLI's
+ * answer: drafts are ignored), explain (next occurrences computed from the cron rules of the chain files, of the
+ * draft set for POST), tests (faked: see `runTests`), the module catalog (catalog/modules.json of this repo), a
+ * scripted `runnerty add` job through the fake event stream, functions (snapshot) and a fake event stream.
+ * The modules carry the real `schema` of the @runnerty packages installed in this repo, so forms look right.
  *
  * From the browser console: `__studioMock.touch('chains/orders-pipeline.json')` simulates a change made outside,
- * `__studioMock.remove(id)`, `__studioMock.disconnect(ms)`, `__studioMock.expire()`.
+ * `__studioMock.create(id, text)` a file that appears, `__studioMock.remove(id)`, `__studioMock.disconnect(ms)`,
+ * `__studioMock.expire()`. `__studio` (mock only) is the document store, for scripted checks.
  */
 import type {
+  CatalogModule,
   Diagnostic,
+  DraftSet,
+  ExplainRequest,
   ExplainResult,
   ExplainTrigger,
   FileDoc,
   FileKind,
   InspectResult,
+  JsonSchema,
+  LogLine,
+  ModuleAddJob,
+  ModuleAddRequest,
+  ModuleCatalog,
+  ModuleKind,
   ProjectInfo,
   SaveRequest,
   SaveResult,
   StudioEvent,
+  TestCaseResult,
+  TestRunRequest,
+  TestRunResult,
   ValidateRequest,
   ValidateResult
 } from '../../shared/api.ts';
@@ -29,6 +46,7 @@ import inspectSnapshot from './data/inspect.json';
 import functionsSnapshot from './data/functions.json';
 import { nextOccurrences } from './cron.ts';
 import { installMockRuns } from './mock-runs.ts';
+import { useDocuments } from '../store/documents.ts';
 
 const ROOT = '/projects/demo';
 
@@ -78,8 +96,7 @@ async function putFile(id: string, text: string): Promise<FileDoc> {
     id,
     path: `${ROOT}/${id}`,
     kind,
-    writable: kind !== 'test',
-    readOnlyReason: kind === 'test' ? 'Tests are read only in this version of the Studio.' : undefined,
+    writable: true,
     text,
     hash: await sha256(text),
     prettierStable: true,
@@ -94,6 +111,18 @@ function docs(): FileDoc[] {
 }
 
 // ───────────────────────────── Project ─────────────────────────────
+
+/** The schema.json of the @runnerty modules installed in this repo (devDependencies), as the server reads them. */
+const schemas = import.meta.glob('../../../node_modules/@runnerty/*/schema.json', {
+  import: 'default',
+  eager: true
+}) as Record<string, { definitions?: { config?: JsonSchema; params?: JsonSchema } }>;
+
+function moduleSchema(name: string): { config?: JsonSchema; params?: JsonSchema } {
+  const entry = Object.entries(schemas).find(([path]) => path.endsWith(`/${name}/schema.json`));
+  const definitions = entry?.[1].definitions;
+  return definitions?.config && definitions.params ? { config: definitions.config, params: definitions.params } : {};
+}
 
 const project: ProjectInfo = {
   root: ROOT,
@@ -129,7 +158,7 @@ const project: ProjectInfo = {
     type: name.replace('@runnerty/', '@runnerty-'),
     kind: kind as 'executor' | 'notifier' | 'trigger',
     version: '4.0.0-alpha.0',
-    schema: {}
+    schema: moduleSchema(name)
   })),
   engineSchemas: {},
   run: { supported: true }
@@ -197,12 +226,32 @@ function jsonError(id: string, text: string): Diagnostic | null {
   }
 }
 
-function validate(drafts: { id: string; text: string }[]): Diagnostic[] {
+function validate(drafts: { id: string; text: string }[], removed: string[] = []): Diagnostic[] {
   const out = [...baseDiagnostics];
   for (const draft of drafts) {
     const error = jsonError(draft.id, draft.text);
     if (error) out.unshift(error);
   }
+  // A removed chain file that the plan (as drafted) still names: the error validate would give.
+  const planText = drafts.find(d => d.id === 'plan.json')?.text ?? files.get('plan.json')?.text ?? '';
+  for (const id of removed) {
+    if (planText.includes(`"${id}"`))
+      out.unshift({
+        level: 'error',
+        code: 'invalid-plan',
+        file: `${ROOT}/plan.json`,
+        fileId: 'plan.json',
+        message: `The plan names ${id}, which this change removes.`
+      });
+  }
+  return out;
+}
+
+/** The texts of the project with a draft set applied (new files in, removed files out). */
+function view(set: DraftSet = {}): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const doc of docs()) if (!set.removed?.includes(doc.id)) out.set(doc.id, doc.text);
+  for (const draft of set.drafts ?? []) out.set(draft.id, draft.text);
   return out;
 }
 
@@ -228,12 +277,12 @@ interface ChainJson {
   depends_chains?: unknown;
 }
 
-function chainJson(id: string): { chain: ChainJson; fileId: string } | null {
-  for (const doc of files.values()) {
-    if (doc.kind !== 'chain') continue;
+function chainJson(id: string, texts: Map<string, string> = view()): { chain: ChainJson; fileId: string } | null {
+  for (const [fileId, text] of texts) {
+    if (kindOf(fileId) !== 'chain') continue;
     try {
-      const data = JSON.parse(doc.text) as ChainJson;
-      if (data.id === id) return { chain: data, fileId: doc.id };
+      const data = JSON.parse(text) as ChainJson;
+      if (data.id === id) return { chain: data, fileId };
     } catch {
       // a broken file has no chain to explain
     }
@@ -244,9 +293,9 @@ function chainJson(id: string): { chain: ChainJson; fileId: string } | null {
 /** A disallow calendar of the mock, so the Schedules screen shows a skipped occurrence. */
 const HOLIDAYS = ['2026-12-25', '2027-01-01', '2027-01-06'];
 
-function explain(chainId: string, next: number): ExplainResult {
+function explain(chainId: string, next: number, set?: DraftSet): ExplainResult {
   const requested = Math.min(Math.max(1, next), 100);
-  const found = chainJson(chainId);
+  const found = chainJson(chainId, view(set));
   if (!found)
     return {
       chain: chainId,
@@ -312,18 +361,260 @@ function explain(chainId: string, next: number): ExplainResult {
 // ───────────────────────────── Save ─────────────────────────────
 
 async function save(body: SaveRequest): Promise<SaveResult> {
-  const conflicts = body.files
-    .filter(f => files.get(f.id)?.hash !== f.baseHash)
-    .map(f => ({ id: f.id, diskHash: files.get(f.id)?.hash ?? null }));
+  const remove = body.remove ?? [];
+  const conflicts = [
+    ...body.files
+      .filter(f => (files.get(f.id)?.hash ?? null) !== f.baseHash)
+      .map(f => ({ id: f.id, diskHash: files.get(f.id)?.hash ?? null })),
+    ...remove
+      .filter(r => files.get(r.id)?.hash !== r.baseHash)
+      .map(r => ({ id: r.id, diskHash: files.get(r.id)?.hash ?? null }))
+  ];
   if (conflicts.length) return { ok: false, reason: 'conflict', conflicts };
   const before = validate([]);
-  const after = validate(body.files);
+  const after = validate(
+    body.files,
+    remove.map(r => r.id)
+  );
   const newErrors = after.filter(d => d.level === 'error' && !before.some(b => b.message === d.message));
   if (newErrors.length && !body.force) return { ok: false, reason: 'validation', newErrors, diagnostics: after };
   const written: FileDoc[] = [];
-  for (const f of body.files) written.push(await putFile(f.id, f.text));
-  setTimeout(() => emit({ type: 'files', changed: written, removed: [] }), 30);
-  return { ok: true, files: written, diagnostics: validate([]) };
+  for (const f of body.files) {
+    if (!order.includes(f.id)) order.push(f.id);
+    written.push(await putFile(f.id, f.text));
+  }
+  for (const r of remove) files.delete(r.id);
+  const removed = remove.map(r => r.id);
+  setTimeout(() => emit({ type: 'files', changed: written, removed }), 30);
+  return { ok: true, files: written, removed, diagnostics: validate([]) };
+}
+
+// ───────────────────────────── Tests (faked) ─────────────────────────────
+
+interface TestFileJson {
+  chain?: string;
+  simulate?: Record<string, unknown>;
+  tests?: { name: string; simulate?: Record<string, unknown>; expect?: { processes?: Record<string, unknown> } }[];
+}
+
+/** Ids of every process of a chain: `processes`, `sequence` steps (also parallel ones) and for_each rows. */
+function processIds(value: unknown, out: Set<string>): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) processIds(item, out);
+    return out;
+  }
+  if (!value || typeof value !== 'object') return out;
+  const node = value as { id?: unknown; processes?: unknown; sequence?: unknown; for_each?: { processes?: unknown } };
+  if (typeof node.id === 'string') out.add(node.id);
+  processIds(node.processes, out);
+  processIds(node.sequence, out);
+  processIds(node.for_each?.processes, out);
+  return out;
+}
+
+/**
+ * Fakes `runnerty test`: every case of the test files passes, unless it names a process (in `simulate` or
+ * `expect.processes`) that its chain, as drafted, no longer has (a process renamed or deleted without its test).
+ * Nothing is run.
+ */
+function runTests(body: TestRunRequest): TestRunResult {
+  const texts = view(body);
+  const tests: TestCaseResult[] = [];
+  for (const [fileId, text] of texts) {
+    if (kindOf(fileId) !== 'test' || (body.files && !body.files.includes(fileId))) continue;
+    let data: TestFileJson;
+    try {
+      data = JSON.parse(text) as TestFileJson;
+    } catch (error) {
+      tests.push({
+        file: `${ROOT}/${fileId}`,
+        fileId,
+        name: fileId,
+        passed: false,
+        failures: [],
+        error: String(error)
+      });
+      continue;
+    }
+    const chain = data.chain ? chainJson(data.chain, texts) : null;
+    const top = chain?.chain as { processes?: unknown; sequence?: unknown } | undefined;
+    const ids = processIds([top?.processes, top?.sequence], new Set());
+    for (const c of data.tests ?? []) {
+      if (body.name && !c.name.includes(body.name)) continue;
+      const named = new Set([
+        ...Object.keys(data.simulate ?? {}),
+        ...Object.keys(c.simulate ?? {}),
+        ...Object.keys(c.expect?.processes ?? {})
+      ]);
+      const failures = chain
+        ? [...named].filter(id => !ids.has(id)).map(id => `process ${id} is not in chain ${data.chain}`)
+        : [`there is no chain ${data.chain} in the plan`];
+      tests.push({ file: `${ROOT}/${fileId}`, fileId, name: c.name, passed: !failures.length, failures });
+    }
+  }
+  const passed = tests.filter(t => t.passed).length;
+  return { tests, passed, failed: tests.length - passed, skipped: 0 };
+}
+
+// ───────────────────────────── Modules: catalog and add ─────────────────────────────
+
+interface CatalogEntry {
+  name: string;
+  title: string;
+  description: string;
+  repository: string;
+  docs?: string;
+  tags?: string[];
+  runnerty: Record<string, { tag: string; range: string; status?: 'stable' | 'beta' | 'alpha' }>;
+  deprecated?: string;
+}
+type CatalogFile = { executors: CatalogEntry[]; notifiers: CatalogEntry[]; triggers: CatalogEntry[] };
+
+const catalogFiles = import.meta.glob('../../../catalog/modules.json', { import: 'default', eager: true }) as Record<
+  string,
+  CatalogFile
+>;
+
+/** Used when catalog/modules.json is not there (yet). */
+const fallbackCatalog: CatalogFile = {
+  executors: [
+    {
+      name: '@runnerty/executor-shell',
+      title: 'Shell',
+      description: 'Runs shell commands on this machine or on a remote one over SSH.',
+      repository: 'https://github.com/runnerty/executor-shell',
+      tags: ['shell', 'ssh'],
+      runnerty: {
+        '4': { tag: 'next', range: '^4.0.0-alpha.0', status: 'alpha' },
+        '3': { tag: 'latest', range: '^3.x' }
+      }
+    },
+    {
+      name: '@runnerty/executor-http',
+      title: 'HTTP',
+      description: 'Calls HTTP APIs and saves their answers.',
+      repository: 'https://github.com/runnerty/executor-http',
+      tags: ['http'],
+      runnerty: {
+        '4': { tag: 'next', range: '^4.0.0-alpha.0', status: 'alpha' },
+        '3': { tag: 'latest', range: '^3.x' }
+      }
+    }
+  ],
+  notifiers: [
+    {
+      name: '@runnerty/notifier-console',
+      title: 'Console',
+      description: 'Writes notifications to the console.',
+      repository: 'https://github.com/runnerty/notifier-console',
+      tags: ['console'],
+      runnerty: { '4': { tag: 'next', range: '^4.0.0-alpha.0', status: 'alpha' } }
+    }
+  ],
+  triggers: [
+    {
+      name: '@runnerty/trigger-schedule',
+      title: 'Schedule',
+      description: 'Starts chains on a cron schedule.',
+      repository: 'https://github.com/runnerty/trigger-schedule',
+      tags: ['cron'],
+      runnerty: { '4': { tag: 'next', range: '^4.0.0-alpha.0', status: 'alpha' } }
+    }
+  ]
+};
+
+function catalog(): ModuleCatalog {
+  const source = Object.values(catalogFiles)[0] ?? fallbackCatalog;
+  const kinds: [keyof CatalogFile, CatalogModule['kind']][] = [
+    ['executors', 'executor'],
+    ['notifiers', 'notifier'],
+    ['triggers', 'trigger']
+  ];
+  const modules = kinds.flatMap(([group, kind]) =>
+    (source[group] ?? []).map<CatalogModule>(entry => {
+      const installed = project.modules.find(m => m.name === entry.name);
+      return {
+        name: entry.name,
+        kind,
+        title: entry.title,
+        description: entry.description,
+        repository: entry.repository,
+        docs: entry.docs,
+        tags: entry.tags ?? [],
+        majors: Object.keys(entry.runnerty)
+          .map(Number)
+          .sort((a, b) => a - b),
+        support: entry.runnerty['4'],
+        deprecated: entry.deprecated,
+        installed: Boolean(installed),
+        installedVersion: installed?.version
+      };
+    })
+  );
+  return { modules, major: 4, source: 'bundled' };
+}
+
+const addJobs = new Map<string, ModuleAddJob & { log: LogLine[] }>();
+let addSeq = 0;
+
+/**
+ * A scripted `runnerty add`: a few lines of npm over ~2.5 s, then the module is "installed" (it joins the
+ * project's modules, a `project` event follows). A name with `fail` in it fails.
+ */
+function addModule(body: ModuleAddRequest): ModuleAddJob {
+  const id = `add-${++addSeq}`;
+  const fails = body.name.includes('fail');
+  const job: ModuleAddJob & { log: LogLine[] } = {
+    id,
+    name: body.name,
+    command: `npx runnerty add ${body.name}${body.scaffold ? '' : ' --without_scaffold'}`,
+    status: 'running',
+    startedAt: new Date().toISOString(),
+    log: []
+  };
+  addJobs.set(id, job);
+  const script = [
+    `Adding ${body.name} to ${project.name}`,
+    `npm install ${body.name}@next`,
+    fails ? `npm error 404 Not Found - GET https://registry.npmjs.org/${body.name}` : `added 4 packages in 2s`,
+    fails ? 'runnerty add failed' : `${body.name} added`
+  ];
+  script.forEach((text, i) =>
+    setTimeout(
+      () => {
+        const line: LogLine = {
+          seq: job.log.length + 1,
+          at: new Date().toISOString(),
+          stream: fails && i >= 2 ? 'stderr' : 'stdout',
+          text
+        };
+        job.log.push(line);
+        emit({ type: 'module-add-log', id, lines: [line] });
+        if (i === script.length - 1) {
+          job.status = fails ? 'failed' : 'done';
+          job.exitCode = fails ? 1 : 0;
+          job.endedAt = new Date().toISOString();
+          if (!fails && !project.modules.some(m => m.name === body.name)) {
+            const kind = (/^@runnerty\/(executor|notifier|trigger)-/.exec(body.name)?.[1] ?? 'unknown') as ModuleKind;
+            project.modules.push({
+              name: body.name,
+              type: body.name.replace('@runnerty/', '@runnerty-'),
+              kind,
+              version: '4.0.0-alpha.0',
+              schema: moduleSchema(body.name)
+            });
+          }
+          const { log: _log, ...withoutLog } = job;
+          emit({ type: 'module-add', job: withoutLog });
+          if (!fails) emit({ type: 'project' });
+        }
+      },
+      600 * (i + 1)
+    )
+  );
+  const { log: _log, ...withoutLog } = job;
+  setTimeout(() => emit({ type: 'module-add', job: withoutLog }), 10);
+  return withoutLog;
 }
 
 // ───────────────────────────── fetch ─────────────────────────────
@@ -347,14 +638,39 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   if (path === '/api/project') return json(project);
   if (path === '/api/documents') return json({ files: docs() });
   if (path === '/api/validate') {
-    const drafts = (body as ValidateRequest).drafts ?? [];
-    const result: ValidateResult = { diagnostics: validate(drafts), chains: 8, processes: 23 };
+    const request = body as ValidateRequest;
+    const result: ValidateResult = {
+      diagnostics: validate(request.drafts ?? [], request.removed ?? []),
+      chains: 8,
+      processes: 23
+    };
     return json(result);
   }
   if (path === '/api/save') return json(await save(body as SaveRequest));
   if (path === '/api/inspect') return json(inspect());
+  if (path === '/api/explain' && method === 'POST') {
+    const request = body as ExplainRequest;
+    return json(explain(request.chain, request.next ?? 20, request));
+  }
   if (path === '/api/explain') {
     return json(explain(url.searchParams.get('chain') ?? '', Number(url.searchParams.get('next') ?? 20)));
+  }
+  if (path === '/api/tests/run') {
+    await wait(700);
+    return json(runTests((body ?? {}) as TestRunRequest));
+  }
+  if (path === '/api/modules/catalog') return json(catalog());
+  if (path === '/api/modules/add' && method === 'POST') {
+    const request = body as ModuleAddRequest;
+    if (!/^@?[a-z0-9][\w./-]*$/i.test(request?.name ?? '') || /[@:#]/.test(request.name.slice(1)))
+      return json({ error: 'Give a package name, without a version.', code: 'invalid' }, 400);
+    if ([...addJobs.values()].some(j => j.status === 'running'))
+      return json({ error: 'Another module is being added.', code: 'busy' }, 409);
+    return json(addModule(request));
+  }
+  if (path.startsWith('/api/modules/add/')) {
+    const job = addJobs.get(decodeURIComponent(path.slice('/api/modules/add/'.length)));
+    return job ? json(job) : json({ error: 'No such job.' }, 404);
   }
   if (path === '/api/functions') return json(functionsSnapshot);
   if (path === '/api/expr') return json({ items: [], error: 'Not available in the mock.' });
@@ -451,6 +767,13 @@ const controls = {
     files.delete(id);
     emit({ type: 'files', changed: [], removed: [id] });
   },
+  /** Simulates a file created outside the Studio. */
+  async create(id: string, text = '{\n  "id": "FROM_OUTSIDE",\n  "processes": []\n}\n') {
+    if (!order.includes(id)) order.push(id);
+    const doc = await putFile(id, text);
+    emit({ type: 'files', changed: [doc], removed: [] });
+    return doc.hash;
+  },
   /** Cuts the event stream for `ms` milliseconds. */
   disconnect(ms = 5000) {
     down = true;
@@ -465,5 +788,7 @@ const controls = {
 };
 
 (window as unknown as { __studioMock: typeof controls }).__studioMock = controls;
+// The document store, for scripted checks and screenshots (mock mode only).
+(window as unknown as { __studio: typeof useDocuments }).__studio = useDocuments;
 installMockRuns(emit);
 console.info('[studio] mock API active');

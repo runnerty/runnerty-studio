@@ -1,70 +1,135 @@
 # Document store (`store/documents.ts`)
 
-The files of the project as the Studio edits them. Every editor (JSON today; canvas, inspector and forms next)
-changes text **only** through this store, so undo, dirty state, validation and saving are the same for all.
+The files of the project as the Studio edits them. Every editor (JSON, canvas, inspector, forms, chain and config
+management) changes text **only** through this store, so undo, dirty state, validation and saving are the same for
+all. Model operations go through the bridge (`features/chain-editor`, see its README), which ends here.
 
 ```ts
-import { useDocuments, useFileText, useIsDirty, useDirtyCount, useConflict, currentText } from '../store/documents.ts';
+import { useDocuments, useFileText, useFileState, usePendingFiles, currentText } from '../store/documents.ts';
 ```
 
 ## State
 
-| Field                                                                            | Meaning                                                                                                               |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `status`, `loadError`                                                            | `idle` → `loading` → `ready` / `error` (GET /api/documents)                                                           |
-| `docs: Record<id, FileDoc>`                                                      | Files **as on disk** (text + hash). `order` keeps the server order.                                                   |
-| `drafts: Record<id, string>`                                                     | Text of the files that differ from disk. A file is dirty iff it has a draft.                                          |
-| `past`, `future: HistoryEntry[]`                                                 | Undo / redo stacks. `HistoryEntry = { label, changes: {fileId, before, after}[], coalesceKey?, at }`. Survive saving. |
-| `validation`                                                                     | `{ status: idle/pending/ok/failed, diagnostics, chains, processes, error?, ofDrafts }`                                |
-| `conflicts: Record<id, { source: 'external' \| 'save', disk: FileDoc \| null }>` | Disk moved under a dirty file (`disk: null` = removed).                                                               |
-| `saving`, `saveReview: { newErrors } \| null`                                    | Save in flight; the "new errors" dialog.                                                                              |
-| `revision`, `diskRevision`                                                       | Counters: any text change / any disk change. Use them as cheap memo or query keys.                                    |
+| Field                                 | Meaning                                                                                                                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`, `loadError`                 | `idle` → `loading` → `ready` / `error` (GET /api/documents)                                                                                                                 |
+| `docs: Record<id, FileDoc>`, `order`  | Files **as on disk** (text + hash), in server order. A doc marked removed stays here until saved.                                                                           |
+| `drafts: Record<id, string>`          | Text of the files that differ from disk, **and of every new file**.                                                                                                         |
+| `created: Record<id, FileKind>`       | New files: no doc on disk, created on save (`baseHash: null`). Each has a draft. In creation order.                                                                         |
+| `removed: Record<id, true>`           | Docs the editor deleted: removed on save (`SaveRequest.remove`). Never have a draft.                                                                                        |
+| `past`, `future: HistoryEntry[]`      | Undo / redo. `HistoryEntry = { label, changes: { fileId, kind, before, after }[], coalesceKey?, at }`; `before`/`after` are `null` when the file is absent. Survive saving. |
+| `validation`                          | `{ status: idle/pending/ok/failed, diagnostics, chains, processes, error?, ofDrafts }`                                                                                      |
+| `conflicts: Record<id, FileConflict>` | `{ kind, source: 'external' \| 'save', disk: FileDoc \| null }`, see Conflicts.                                                                                             |
+| `saving`, `saveReview: { newErrors }` | Save in flight; the "new errors" dialog.                                                                                                                                    |
+| `revision`, `diskRevision`            | Counters: any text change / any disk change. Cheap memo or query keys.                                                                                                      |
 
-The text to show for a file is `currentText(state, id)` = draft ?? disk text (hook: `useFileText(id)`).
+Per file (`fileState(state, id)`, hook `useFileState(id)`): `'clean' | 'modified' | 'new' | 'removed'`, or
+`undefined` for a file the project does not have.
 
-## Actions
+## Reading
 
-- `applyChange(fileId, newText, { label, coalesceKey? }): boolean` — the only way to edit. Pushes an undo entry with
-  the texts before/after; entries with the same `coalesceKey` within 500 ms (`COALESCE_MS`) merge (use one key per
-  field, e.g. `` `json:${fileId}` `` or `` `field:${fileId}:${path}` ``). Clears redo. Ignored (returns false) for
-  read-only files or no change. Schedules validation.
-- `undo()` / `redo(): HistoryEntry | null` — apply the before/after texts; returns the entry (for "Undo: label").
-- `revert(fileId)` — back to the disk text, itself undoable.
-- `save({ force? }): Promise<SaveOutcome>` — all dirty files in one `POST /api/save` with their `baseHash`.
-  `saved` → docs replaced with the returned ones, drafts dropped (kept if typed during the save), diagnostics from
-  the answer. `validation` → `saveReview` set (the app shows _Keep editing_ / _Save anyway_). `conflict` → disk
-  versions fetched, `conflicts` set, nothing written. `failed` → error toast saying whether the project was
-  restored. Refuses (`blocked`) while a dirty file has an unresolved conflict.
-- `confirmSaveAnyway()` = `save({ force: true })`; `dismissSaveReview()`.
-- `loadDiskVersion(id)` — conflict: drop the draft, take the disk (or drop the file if removed).
-- `keepMine(id)` — conflict: keep the draft and adopt the new disk version (its hash) as the base.
-- `handleFiles(changed, removed)` — the `files` SSE event. Clean file → replaced + toast "reloaded from disk";
-  dirty file whose draft equals the new text → adopted; dirty otherwise → conflict. Removed clean file → dropped;
-  removed dirty file → conflict with `disk: null`. Events arriving during a save wait for its answer.
-- `resync()` — after the event stream reconnects: refetch documents and feed the differences to `handleFiles`.
-- `validateNow()` — validate without waiting.
-- `load()` — (re)load everything; drafts are lost.
+- `currentText(state, id)` — draft ?? disk text; **undefined for a removed file** (and unknown ids). Hook
+  `useFileText(id)`.
+- `editorDocuments(state)` / `useEditorDocuments()` — the documents as the editor sees them:
+  `{ id, kind, text, writable, path?, state }[]`, new files in, removed out, docs in server order then new files.
+  The same array while no document changes (the bridge's `useProjectModel` keys on it).
+- `fileDocOf(state, id)` / `useFileDoc(id)` — a `FileDoc` for any file of the editor's project; for a new file a
+  made-up one (`hash: ''`, `path: ''`, writable, `text` = draft). `editOptionsOf(state, id)` — `{ prettierStable,
+eol }` for `applyEdits` (a new file takes the plan's).
+- `pendingFiles(state)` / `usePendingFiles()` — `{ id, kind, state: modified | new | removed, conflict? }[]`.
+  `useDirtyCount()` counts them (`drafts` + `removed`); `useIsDirty(id)`; `hasUnsavedChanges()`.
+- `currentDraftSet(state?)` — `{ drafts, removed }` (drafts incl. new files, in project order): the `DraftSet` of
+  the contract for validate / inspect / explain / tests. `isDraftSetEmpty(set)`. The client helpers use it
+  (`client/drafts.ts`).
+
+> Code that reads `state.drafts` directly sees new files (they have drafts) but not removals: prefer the helpers.
+
+## Changing
+
+- `applyChanges(changes: { fileId, text: string | null, kind? }[], { label, coalesceKey? }): boolean` — the one
+  atomic change: every file in ONE undo entry, undone and redone as one. `text: null` removes the file; a `fileId`
+  not in the project is created (`kind` required when there is no doc; a doc marked removed comes back with that
+  text). Returns false and changes nothing when a file is read only or nothing changes. **Throws** on misuse: the
+  same file twice, a new file without `kind`.
+- `applyChange(fileId, text, options)` — one file of the project (false for unknown or removed files). Built on
+  `applyChanges`. Coalescing: entries with the same `coalesceKey` within 500 ms (`COALESCE_MS`) and the same files
+  merge (one key per field: `` `json:${fileId}` ``, `` `field:${fileId}:${path}` ``).
+- `undo()` / `redo(): HistoryEntry | null` — replay `before` / `after` of every file of the entry, creations and
+  removals exactly. An edit of a file that left the project meanwhile (removed on disk) is skipped.
+- `revert(fileId)` — back to disk: modified loses its draft, new is dropped, removed comes back. Undoable.
+- A conflict of a file that ends with nothing unsaved (by undo or revert) resolves by itself with the disk version.
+
+## Save
+
+`save({ force? }): Promise<SaveOutcome>` — one `POST /api/save` with `files` (modified with their `baseHash`, new
+with `baseHash: null`) and `remove` (`{ id, baseHash }`). Refuses (`blocked`) while a pending file has a conflict.
+
+- `saved` → returned docs replace/add, removed docs go, drafts dropped (kept if changed during the save; a
+  creation undone meanwhile becomes a removal, a removal undone meanwhile becomes a new file). Toast `Saved x` /
+  `Removed x` / `Saved N files` (+ `N created, N removed`).
+- `validation` → `saveReview` set (the app shows _Keep editing_ / _Save anyway_ and the files to write, create and
+  remove). `confirmSaveAnyway()` = `save({ force: true })`; `dismissSaveReview()`.
+- `conflict` → disk versions fetched, `conflicts` set, nothing written. A removed file already gone from disk is
+  adopted silently and the rest saved again.
+- `failed` → error toast saying whether the project was restored.
+
+## Conflicts
+
+| `kind`    | When                                            | `loadDiskVersion(id)`             | `keepMine(id)`                                             |
+| --------- | ----------------------------------------------- | --------------------------------- | ---------------------------------------------------------- |
+| `changed` | modified file changed on disk                   | **Load disk version**: drop draft | **Keep mine**: disk becomes the base, draft stays          |
+| `deleted` | modified file removed from disk (`disk: null`)  | **Discard my changes**            | **Keep mine**: my text becomes a new file                  |
+| `created` | a file appeared where the editor has a new file | **Load disk version**: take it    | **Keep mine**: disk file becomes the base, my text a draft |
+| `removed` | a file the editor removes changed on disk       | **Keep the file**: cancel removal | **Remove anyway**: adopt the new hash, still removed       |
+
+`app/ConflictBanner.tsx` renders them (`conflictCopy(id, conflict)` gives the texts); pages mount it per file and
+the TopBar's unsaved popover lists every conflict.
+
+## External changes
+
+`handleFiles(changed, removed)` — the `files` SSE event (events during a save wait for its answer):
+
+- Clean file → replaced + toast "reloaded from disk"; dirty file whose draft equals the new text → adopted; dirty
+  otherwise → `changed`. Removed clean file → dropped + toast; removed dirty file → `deleted`.
+- A path created on disk where the editor has a new file → `created` (adopted silently when the texts are equal;
+  the conflict goes if the file goes away again).
+- A file the editor marked removed: removed on disk → adopted silently; changed on disk → `removed`.
+
+`resync()` — after the event stream reconnects: refetch documents and feed the differences to `handleFiles`.
+`validateNow()`, `load()` (drafts, new files and removals are lost).
 
 ## Live diagnostics
 
-After each change (debounced 400 ms, `VALIDATE_DEBOUNCE_MS`) the store sends `POST /api/validate` with every draft;
-once at load with none. A newer request aborts the older one and stale answers are dropped by sequence number.
-If validate fails, the last diagnostics stay and `validation.error` says why.
+After each change (debounced 400 ms, `VALIDATE_DEBOUNCE_MS`) the store sends `POST /api/validate` with the whole
+draft set (`drafts` incl. new files, `removed`); once at load with none. A newer request aborts the older one and
+stale answers are dropped. If validate fails, the last diagnostics stay and `validation.error` says why.
 
 ## Shortcuts and guard (`store/shortcuts.ts`)
 
-`installEditorShortcuts()` (installed by the app): ⌘S / Ctrl+S saves everywhere; ⌘Z, ⇧⌘Z, ⌘Y undo/redo the store
-except inside inputs/textarea/contenteditable (the CodeEditor maps those keys to the store itself through
-`onUndo`/`onRedo`). Adds a `beforeunload` guard while there are drafts.
+`installEditorShortcuts()`: ⌘S / Ctrl+S saves everywhere; ⌘Z, ⇧⌘Z, ⌘Y undo/redo the store except inside
+inputs/textarea/contenteditable. Adds a `beforeunload` guard while anything is unsaved.
 
 ## Derived views (`store/project.ts`)
 
-`useChains()` (chains read from the current texts, drafts included), `useChain(id)`, `useDiagnostics()`,
-`useProblemsByChain()`, `diagnosticChain(d, chains)` (maps the engine's `CHAIN__PROCESS` for_each chains to their
-plan chain), `countByLevel()`.
+`useChains()` (chains read from the editor's view: new files in, removed out), `useChain(id)`, `useDiagnostics()`,
+`useProblemsByChain()`, `diagnosticChain(d, chains)`, `countByLevel()`.
+
+## Example
+
+```ts
+const store = useDocuments.getState();
+// a new chain file and the plan that names it, as one undo entry
+store.applyChanges(
+  [
+    { fileId: 'plan.json', text: planWithNightly },
+    { fileId: 'chains/nightly.json', kind: 'chain', text: nightlyText }
+  ],
+  { label: 'Create chain NIGHTLY' }
+);
+store.undo(); // both gone again
+```
 
 ## Known limits
 
-- A dirty file removed on disk: _Keep mine_ keeps the draft in memory, but saving it gets a conflict
-  (`diskHash: null`), because the contract has no way to create a file again (see the contract requests).
 - History entries hold whole texts (bounded to 300 entries).
+- `load()` keeps the history: undoing an entry of before the reload replays its texts.

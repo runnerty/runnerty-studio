@@ -1,12 +1,16 @@
 import { STUDIO_HEADER } from '../../shared/api.ts';
 import type {
   DocumentSet,
-  DraftFile,
+  DraftSet,
+  ExplainRequest,
   ExplainResult,
   ExprRequest,
   ExprResult,
   FunctionEntry,
   InspectResult,
+  ModuleAddJob,
+  ModuleAddRequest,
+  ModuleCatalog,
   ProjectInfo,
   RunPreview,
   RunPreviewRequest,
@@ -14,6 +18,8 @@ import type {
   RunSnapshot,
   SaveRequest,
   SaveResult,
+  TestRunRequest,
+  TestRunResult,
   ValidateRequest,
   ValidateResult
 } from '../../shared/api.ts';
@@ -83,13 +89,28 @@ export const api = {
   validate: (body: ValidateRequest, signal?: AbortSignal) =>
     request<ValidateResult>('POST', '/api/validate', body, signal),
   save: (body: SaveRequest) => request<SaveResult>('POST', '/api/save', body),
-  inspect: (drafts?: DraftFile[], signal?: AbortSignal) =>
-    request<InspectResult>('POST', '/api/inspect', drafts && drafts.length ? { drafts } : {}, signal),
+  /** `inspect` of the project with a draft set applied (`{}` or no argument: what is on disk). */
+  inspect: (draftSet?: DraftSet, signal?: AbortSignal) =>
+    request<InspectResult>('POST', '/api/inspect', compactDraftSet(draftSet), signal),
+  /** `explain` of what is on disk. */
   explain: (chain: string, next = 20, at?: string, signal?: AbortSignal) => {
     const query = new URLSearchParams({ chain, next: String(next) });
     if (at) query.set('at', at);
     return request<ExplainResult>('GET', `/api/explain?${query}`, undefined, signal);
   },
+  /** `explain` of a draft (the body carries the draft set). */
+  explainDraft: (body: ExplainRequest, signal?: AbortSignal) =>
+    request<ExplainResult>('POST', '/api/explain', compactDraftSet(body), signal),
+  /** `runnerty test` of the project with a draft set applied. */
+  runTests: (body: TestRunRequest, signal?: AbortSignal) =>
+    request<TestRunResult>('POST', '/api/tests/run', compactDraftSet(body), signal),
+  /** The official modules. `refresh`: read the official list again instead of the server's cached copy. */
+  moduleCatalog: (options: { refresh?: boolean } = {}, signal?: AbortSignal) =>
+    request<ModuleCatalog>('GET', `/api/modules/catalog${options.refresh ? '?refresh=1' : ''}`, undefined, signal),
+  /** Starts `runnerty add <name>`: the job runs on the server; follow it with the module-add events. */
+  addModule: (body: ModuleAddRequest) => request<ModuleAddJob>('POST', '/api/modules/add', body),
+  moduleAddJob: (id: string, signal?: AbortSignal) =>
+    request<ModuleAddJob>('GET', `/api/modules/add/${encodeURIComponent(id)}`, undefined, signal),
   expr: (body: ExprRequest, signal?: AbortSignal) => request<ExprResult>('POST', '/api/expr', body, signal),
   functions: (signal?: AbortSignal) =>
     request<{ functions: FunctionEntry[] }>('GET', '/api/functions', undefined, signal),
@@ -101,6 +122,15 @@ export const api = {
   runStop: (id: string, force?: boolean) =>
     request<RunSnapshot>('POST', `/api/runs/${encodeURIComponent(id)}/stop`, force ? { force: true } : {})
 };
+
+/** A draft set without its empty parts: `{}` means "what is on disk". */
+export function compactDraftSet<T extends DraftSet>(body: T | undefined): T | DraftSet {
+  if (!body) return {};
+  const out = { ...body };
+  if (!out.drafts?.length) delete out.drafts;
+  if (!out.removed?.length) delete out.removed;
+  return out;
+}
 
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;

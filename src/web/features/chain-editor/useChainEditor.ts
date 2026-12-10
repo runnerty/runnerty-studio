@@ -2,38 +2,43 @@ import { useCallback, useMemo } from 'react';
 import { applyEdits } from '../../../shared/jsonedit.ts';
 import {
   buildProjectModel,
+  configDocument,
   deriveChainGraph,
   findChain,
   type ChainDocument,
   type ChainGraph,
+  type ConfigDocument,
   type OperationResult,
   type ProjectChain,
   type ProjectModel
 } from '../../../shared/model/index.ts';
-import type { FileDoc } from '../../../shared/api.ts';
-import { currentText, useDocuments } from '../../store/documents.ts';
-import { toast } from '../../ui/index.ts';
+import type { ProjectOperationResult } from '../../../shared/model/changes.ts';
+import type { FileDoc, FileKind } from '../../../shared/api.ts';
+import {
+  currentText,
+  editOptionsOf,
+  fileState,
+  stableFileDocOf,
+  useDocuments,
+  useEditorDocuments
+} from '../../store/documents.ts';
+import type { DocumentsState, FileChange, FileState } from '../../store/documents.ts';
+import { toast } from '../../ui/Toast.tsx';
 
 /**
- * The one bridge between the document store (texts) and the plan ↔ graph model.
- * The canvas, the inspector and the run view all read the chain through it and change it through `apply`,
- * so there is a single way from a user action to an undoable change of the file's text.
+ * The one bridge between the document store (texts) and the plan ↔ graph model. See README.md next to this file.
+ * The canvas, the inspector, the config screens and the chain management read the project through it and change
+ * it through `apply` (one file) or `applyProject` (several files, creations, removals): a single way from a user
+ * action to an undoable change.
  */
 
-/** The model of the whole project, from the current texts (drafts included). Rebuilt when any text changes. */
+/**
+ * The model of the whole project as the editor sees it (drafts in, new files in, removed files out, with
+ * `writable`). The same object while no document changes, so it is safe as a memo key.
+ */
 export function useProjectModel(): ProjectModel {
-  const revision = useDocuments(state => state.revision);
-  const diskRevision = useDocuments(state => state.diskRevision);
-  return useMemo(() => {
-    const state = useDocuments.getState();
-    return buildProjectModel(
-      state.order
-        .filter(id => state.docs[id])
-        .map(id => ({ id, kind: state.docs[id].kind, text: currentText(state, id) ?? '' }))
-    );
-    // The two counters stand for "any text changed".
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revision, diskRevision]);
+  const documents = useEditorDocuments();
+  return useMemo(() => buildProjectModel(documents), [documents]);
 }
 
 export interface ApplyOptions {
@@ -45,12 +50,150 @@ export interface ApplyOptions {
   silent?: boolean;
 }
 
+/** One file of a multi-file operation, before and after (`null` = absent: created / removed). */
+export interface ProjectFileChange {
+  fileId: string;
+  kind: FileKind;
+  /** What happens to the file: `modified` (edits), `new` (created), `removed`. */
+  change: 'modified' | 'new' | 'removed';
+  before: string | null;
+  after: string | null;
+}
+
+export type ProjectPreview = { ok: true; files: ProjectFileChange[] } | { ok: false; message: string };
+
+type ProjectRefusal = Extract<ProjectOperationResult, { ok: false }>;
+type StoreFiles = Pick<DocumentsState, 'docs' | 'drafts' | 'created' | 'removed' | 'order'>;
+
+/**
+ * The texts a ProjectOperationResult leads to, from the current state of the store (pure: nothing changes).
+ * Each `FileEdits` is applied to that file's current text with its own `prettierStable` / `eol`. Refused when a
+ * file to edit or remove is not in the project or is read only, when a file to create already is, or when the
+ * edits do not apply. Files the operation leaves as they are are left out.
+ */
+export function resolveProjectChanges(state: StoreFiles, result: ProjectOperationResult): ProjectPreview {
+  if (!result.ok) return { ok: false, message: result.message };
+  const files = new Map<string, ProjectFileChange>();
+  const writableOf = (id: string) => state.docs[id]?.writable ?? state.created[id] !== undefined;
+  const kindOf = (id: string) => (state.docs[id]?.kind ?? state.created[id]) as FileKind;
+  try {
+    for (const { fileId, edits } of result.changes) {
+      const known = files.get(fileId);
+      const before = known ? known.after : (currentText(state, fileId) ?? null);
+      if (before === null) return { ok: false, message: `${fileId} is not a file of the project.` };
+      if (!edits.length) continue;
+      if (!writableOf(fileId)) return { ok: false, message: `${fileId} is read only.` };
+      const after = applyEdits(before, edits, editOptionsOf(state, fileId));
+      files.set(fileId, { fileId, kind: kindOf(fileId), change: 'modified', before: known?.before ?? before, after });
+    }
+    for (const create of result.create ?? []) {
+      if (files.has(create.fileId) || currentText(state, create.fileId) !== undefined)
+        return { ok: false, message: `${create.fileId} already exists.` };
+      files.set(create.fileId, {
+        fileId: create.fileId,
+        kind: create.kind,
+        change: 'new',
+        before: null,
+        after: create.text
+      });
+    }
+    for (const fileId of result.remove ?? []) {
+      if (files.has(fileId)) return { ok: false, message: `${fileId} is both changed and removed.` };
+      const before = currentText(state, fileId);
+      if (before === undefined) return { ok: false, message: `${fileId} is not a file of the project.` };
+      if (!writableOf(fileId)) return { ok: false, message: `${fileId} is read only.` };
+      files.set(fileId, { fileId, kind: kindOf(fileId), change: 'removed', before, after: null });
+    }
+  } catch (error) {
+    return { ok: false, message: (error as Error).message };
+  }
+  return { ok: true, files: [...files.values()].filter(f => f.before !== f.after) };
+}
+
+/**
+ * Applies a ProjectOperationResult to the store as ONE undo entry. Usable outside React (tests, commands).
+ * Returns the result, or a refusal when it cannot be applied (see resolveProjectChanges); a refusal shows a toast
+ * with its message unless `silent`.
+ */
+export function applyProjectResult(result: ProjectOperationResult, options: ApplyOptions = {}): ProjectOperationResult {
+  const refuse = (refusal: ProjectRefusal): ProjectOperationResult => {
+    if (!options.silent) toast({ tone: 'warning', title: 'Not possible', description: refusal.message });
+    return refusal;
+  };
+  if (!result.ok) return refuse(result);
+  const state = useDocuments.getState();
+  const preview = resolveProjectChanges(state, result);
+  if (!preview.ok) return refuse({ ok: false, reason: 'invalid-document', message: preview.message });
+  if (!preview.files.length) return result;
+  const changes: FileChange[] = preview.files.map(f => ({ fileId: f.fileId, text: f.after, kind: f.kind }));
+  const applied = state.applyChanges(changes, {
+    label: options.label ?? result.summary,
+    coalesceKey: options.coalesceKey
+  });
+  if (!applied) return refuse({ ok: false, reason: 'read-only', message: 'A file of this change is read only.' });
+  return result;
+}
+
+/** Each file's text before and after a ProjectOperationResult, from the store now. Changes nothing. */
+export function previewProjectResult(result: ProjectOperationResult): ProjectPreview {
+  return resolveProjectChanges(useDocuments.getState(), result);
+}
+
+export interface ProjectEditor {
+  project: ProjectModel;
+  /**
+   * Applies a multi-file operation of the model (rename everywhere, create / duplicate / delete a chain, rename a
+   * config id…): edits, creations and removals in ONE undoable change, saved as one transaction. A refusal (of the
+   * model, or because a file is read only) shows a toast unless `silent`; returns the result or the refusal.
+   */
+  applyProject(result: ProjectOperationResult, options?: ApplyOptions): ProjectOperationResult;
+  /** Each file's text before and after, without changing anything (for a dialog that shows the diff first). */
+  previewProject(result: ProjectOperationResult): ProjectPreview;
+}
+
+export function useProjectEditor(): ProjectEditor {
+  const project = useProjectModel();
+  return useMemo(
+    () => ({ project, applyProject: applyProjectResult, previewProject: previewProjectResult }),
+    [project]
+  );
+}
+
+/** Applies a single-file OperationResult to `fileId` (shared by the chain and config editors). */
+function applyToFile(fileId: string, result: OperationResult, options: ApplyOptions): OperationResult {
+  const refuse = (message: string) => {
+    if (!options.silent) toast({ tone: 'warning', title: 'Not possible', description: message });
+  };
+  if (!result.ok) {
+    refuse(result.message);
+    return result;
+  }
+  const state = useDocuments.getState();
+  const before = currentText(state, fileId);
+  if (before === undefined) return result;
+  let after: string;
+  try {
+    after = applyEdits(before, result.edits, editOptionsOf(state, fileId));
+  } catch (error) {
+    const message = (error as Error).message;
+    refuse(message);
+    return { ok: false, reason: 'invalid-document', message };
+  }
+  state.applyChange(fileId, after, { label: options.label ?? result.summary, coalesceKey: options.coalesceKey });
+  return result;
+}
+
 export interface ChainEditor {
   project: ProjectModel;
   chain: ProjectChain;
   graph: ChainGraph;
-  /** The file the chain lives in, as on disk. */
+  /**
+   * The file the chain lives in: as on disk, or for a chain in a new, unsaved file a made-up doc (`hash: ''`,
+   * `text` = the draft; `fileState` is then `new`).
+   */
   file: FileDoc;
+  /** `clean`, `modified` or `new` (a file created on save). */
+  fileState: Exclude<FileState, 'removed'>;
   /** What operations take: the current text of that file and the chain's path in it. */
   doc: ChainDocument;
   /** False for a read-only file: operations are refused. */
@@ -61,14 +204,21 @@ export interface ChainEditor {
    * Returns the same result, so the caller can read `key`, `remaining` or `references`.
    */
   apply(result: OperationResult, options?: ApplyOptions): OperationResult;
+  /** Multi-file operations (rename everywhere, delete the chain…): see ProjectEditor.applyProject. */
+  applyProject(result: ProjectOperationResult, options?: ApplyOptions): ProjectOperationResult;
 }
 
-/** The chain as the editor needs it, or null when there is no such chain (or its file is not loaded). */
+/**
+ * The chain as the editor needs it, or null when there is no such chain or its file is not in the project (not
+ * loaded, or marked removed). Works for a chain that lives in a new, unsaved file.
+ */
 export function useChainEditor(chainId: string): ChainEditor | null {
   const project = useProjectModel();
   const chain = useMemo(() => findChain(project, chainId) ?? null, [project, chainId]);
-  const file = useDocuments(state => (chain ? state.docs[chain.fileId] : undefined));
-  const text = useDocuments(state => (chain ? currentText(state, chain.fileId) : undefined));
+  const fileId = chain?.fileId;
+  const file = useDocuments(s => (fileId ? stableFileDocOf(s, fileId) : undefined));
+  const text = useDocuments(s => (fileId ? currentText(s, fileId) : undefined));
+  const state = useDocuments(s => (fileId ? fileState(s, fileId) : undefined));
 
   const graph = useMemo(
     () =>
@@ -77,32 +227,49 @@ export function useChainEditor(chainId: string): ChainEditor | null {
   );
 
   const apply = useCallback(
-    (result: OperationResult, options: ApplyOptions = {}): OperationResult => {
-      if (!chain || !file) return result;
-      if (!result.ok) {
-        if (!options.silent) toast({ tone: 'warning', title: 'Not possible', description: result.message });
-        return result;
-      }
-      const state = useDocuments.getState();
-      const before = currentText(state, chain.fileId) ?? '';
-      const after = applyEdits(before, result.edits, { prettierStable: file.prettierStable, eol: file.eol });
-      state.applyChange(chain.fileId, after, {
-        label: options.label ?? result.summary,
-        coalesceKey: options.coalesceKey
-      });
-      return result;
-    },
-    [chain, file]
+    (result: OperationResult, options: ApplyOptions = {}): OperationResult =>
+      fileId ? applyToFile(fileId, result, options) : result,
+    [fileId]
   );
 
-  if (!chain || !file || !graph || text === undefined) return null;
+  if (!chain || !file || !graph || text === undefined || !state || state === 'removed') return null;
   return {
     project,
     chain,
     graph,
     file,
+    fileState: state,
     doc: { fileId: chain.fileId, text, path: chain.path },
     writable: file.writable && chain.writable !== false,
-    apply
+    apply,
+    applyProject: applyProjectResult
   };
+}
+
+export interface ConfigEditor {
+  project: ProjectModel;
+  /** The file of the config, as on disk. */
+  file: FileDoc;
+  /** What operations of the config take (`setConfigField(doc, …)`…): its file, current text and path in it. */
+  doc: ConfigDocument;
+  writable: boolean;
+  /** Applies a single-file operation on the config's file (see ChainEditor.apply). */
+  apply(result: OperationResult, options?: ApplyOptions): OperationResult;
+  /** Multi-file operations (`renameConfigId`…): see ProjectEditor.applyProject. */
+  applyProject(result: ProjectOperationResult, options?: ApplyOptions): ProjectOperationResult;
+}
+
+/** The config document as the editor needs it, or null while the documents are not loaded (or there is none). */
+export function useConfigEditor(): ConfigEditor | null {
+  const project = useProjectModel();
+  const doc = useMemo(() => configDocument(project) ?? null, [project]);
+  const fileId = doc?.fileId;
+  const file = useDocuments(s => (fileId ? stableFileDocOf(s, fileId) : undefined));
+  const apply = useCallback(
+    (result: OperationResult, options: ApplyOptions = {}): OperationResult =>
+      fileId ? applyToFile(fileId, result, options) : result,
+    [fileId]
+  );
+  if (!doc || !file) return null;
+  return { project, file, doc, writable: file.writable, apply, applyProject: applyProjectResult };
 }

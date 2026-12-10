@@ -1,16 +1,30 @@
 /** Derived, memoised views of the document store for the screens. */
 import { useMemo } from 'react';
-import type { Diagnostic, DiagnosticLevel } from '../../shared/api.ts';
+import type { Diagnostic, DiagnosticLevel, FileDoc } from '../../shared/api.ts';
 import { readChains, ownerChain } from '../lib/chains.ts';
 import type { ChainInfo } from '../lib/chains.ts';
-import { useDocuments } from './documents.ts';
+import { editorOrder, fileDocOf, useDocuments } from './documents.ts';
 
-/** Every chain of the project, read from the current texts (drafts included). */
+/**
+ * Every chain of the project, read from the current texts (drafts included) as the editor sees the project:
+ * chains of new files in, chains of removed files out.
+ */
 export function useChains(): ChainInfo[] {
   const docs = useDocuments(s => s.docs);
   const drafts = useDocuments(s => s.drafts);
   const order = useDocuments(s => s.order);
-  return useMemo(() => readChains(docs, drafts, order), [docs, drafts, order]);
+  const created = useDocuments(s => s.created);
+  const removed = useDocuments(s => s.removed);
+  return useMemo(() => {
+    const state = { docs, drafts, order, created, removed };
+    const ids = editorOrder(state);
+    const view: Record<string, FileDoc> = {};
+    for (const id of ids) {
+      const doc = fileDocOf(state, id);
+      if (doc) view[id] = doc;
+    }
+    return readChains(view, drafts, ids);
+  }, [docs, drafts, order, created, removed]);
 }
 
 export function useChain(id: string | undefined): ChainInfo | undefined {
