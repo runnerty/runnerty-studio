@@ -16,7 +16,7 @@ export interface FileEdits {
   edits: JsonEdit[];
 }
 
-/** A file that does not exist yet (a new chain file), with its whole text. */
+/** A file that does not exist yet (a new chain or test file), with its whole text. */
 export interface FileCreate {
   fileId: string;
   kind: FileKind;
@@ -44,9 +44,9 @@ export type ProjectOperationResult =
       summary: string;
       /** Edits per existing file, each list applied in order to that file's current text. */
       changes: FileEdits[];
-      /** New chain files. */
+      /** New chain or test files. */
       create?: FileCreate[];
-      /** Ids of chain files to delete. */
+      /** Ids of chain or test files to delete. */
       remove?: string[];
       /** Every place that changes, in file order: shown before applying. */
       preview: ChangePreview[];

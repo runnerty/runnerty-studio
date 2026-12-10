@@ -28,6 +28,8 @@ one file; unknown properties are never lost or moved, key order is never changed
 | `dataflow.ts`      | `deriveDataFlow(chain)` → producer → reader edges of `@OUT/@FILE/@FILESIZE`, whether the reader waits, `@ITEM` fields per row process                                                                         |
 | `project-graph.ts` | `deriveProjectGraph(project)` → chains, `depends_chains` edges, queues, namespaces, tests per chain                                                                                                           |
 | `schedule.ts`      | `parseSchedule`, `buildSchedule`, `validateCron`, `cronFieldProblem`, presets (`presetOf` ↔ `ruleOf`), `describeSchedule`                                                                                     |
+| `tests.ts`         | `*.test.json`: `parseTestFile`, `testsOfChain`, case operations, `createTestFile`/`deleteTestFile`, `scaffoldCase`                                                                                            |
+| `test-results.ts`  | results of `runnerty test`: `expectFromOutcome`, `testCoverage`, `outcomeOverlay`                                                                                                                             |
 
 `kit.ts` and `project-kit.ts` are internal helpers of the operations (not exported).
 
@@ -275,3 +277,121 @@ presetOf('0 7 * * MON-FRI'); // { kind: 'weekdays', hour: 7, minute: 0 }  ↔  r
 describeSchedule('0 6 * * 1-5'); // 'At 06:00, Monday to Friday'
 buildSchedule({ rule: '0 7 * * *', tz: 'UTC' }, '0 6 * * *'); // { rule: '0 7 * * *', tz: 'UTC' } (a text gets tz: object)
 ```
+
+## Phase 4: tests (`*.test.json`)
+
+`tests.ts` reads a test file as `runnerty test` runs it, and changes it with minimal edits; `test-results.ts` turns
+what a run gives (`TestCaseResult.result`, a `TestCaseOutcome`) into an `expect`, coverage, and states on the graph.
+
+### Reading
+
+```ts
+const file = parseTestFile(text, 'tests/orders-pipeline.test.json');
+// file.multi: true ("tests": [...]), file.shared: { description, chain, at, simulate }
+// file.cases[1]: { index: 1, path: ['tests', 1], name: 'no pending orders: …', target: 'ORDERS_PIPELINE',
+//   chain: 'ORDERS_PIPELINE', effective: { …shared, …case, simulate: merged by process id },
+//   sources: { chain: 'shared', at: 'shared', simulate: 'case', name: 'case', expect: 'case' },
+//   simulateSources: { GET_PENDING: 'case', SCORE: 'shared', … }, own: <the case as written>, problems: [] }
+testsOfChain(project, 'ORDERS_PIPELINE'); // [{ fileId, file, cases }] — `CHAIN/PROCESS` cases included
+```
+
+The CLI's rule: `effective = { ...shared, ...case, simulate: { ...shared.simulate, ...case.simulate } }`; a
+single-case file is its own case (`index: -1`, `path: []`, `shared: {}`); a case without `name` is `case N`.
+`forEach` is set for `CHAIN/PROCESS`. `problems` say what the CLI refuses, in its words, with the path where it is
+written (a shared property: outside `tests`): `unknown-property` (case, `expect`, a row, a process expectation, a
+simulated answer, with `suggestion` by the engine's typo rule: `"expected" … Did you mean "expect"?`),
+`invalid-expect` (shapes, statuses that never match), `invalid-simulate`, `invalid-at`, `no-chain`, `rows-needed`
+(`CHAIN/PROCESS` without `item`/`items`), `rows-not-read`, `unreadable-file`, `not-an-object`, `tests-not-a-list`,
+`case-not-an-object`. Lists of what each place reads: `TEST_CASE_PROPERTIES`, `TEST_EXPECT_PROPERTIES`,
+`TEST_ROW_PROPERTIES`, `TEST_PROCESS_PROPERTIES`, `SIMULATION_ANSWER_PROPERTIES`, statuses `TEST_PROCESS_STATUSES`
+(`end`, `error`, `ignored`, `not run`), `TEST_CHAIN_STATUSES`.
+
+### Editing a file (`TestDocument = { fileId, text }` → `OperationResult`)
+
+```ts
+setCaseField(doc, 0, ['at'], '2026-12-24T06:00:00+01:00');
+setCaseField(doc, 0, ['custom_values', 'REPORT_TO'], 'audit@example.com'); // case level (default)
+setCaseField(doc, 0, ['simulate', 'SAVE'], {}, { level: 'shared' }); // outside `tests`: every case
+setSimulation(doc, 2, 'EXPORT', [{ error: 'timeout' }, { msg_output: '7' }]); // null: no simulation; undefined: remove
+setExpectation(doc, 2, ['processes', 'EXPORT', 'attempts'], 2); // "EXPORT": "end" becomes { status, attempts }
+setExpectation(doc, 2, [], expectFromOutcome(result.result!, { include: 'received' })); // the whole expect
+addCase(doc, { name: 'a day without orders', simulate: { EXPORT: { msg_output: '0' } } }); // key: '3'
+removeCase(doc, 3);
+renameCase(doc, 0, 'a normal day');
+duplicateCase(doc, 0); // key of the copy
+```
+
+- Levels: at the case level (default) a nested change of a property the case takes from the shared part copies the
+  shared value into the case first (the case's own `expect`/`custom_values` replaces the shared one whole); in
+  `simulate` only that process's answer is copied. A removal that empties the case's `simulate` removes it.
+- `addCase` leaves out what the new case says exactly as the shared part (answer by answer in `simulate`); the case
+  inherits every shared property it does not write. A single-case file becomes `{ "$schema"?, "description"?,
+"chain", "tests": [<the case as it was>, <the new one>] }`: the first case keeps every other key, unknown ones too.
+- Refusals: `invalid-document`, `not-found` (no such case), `invalid-value` (unknown answer keys with a suggestion,
+  a status that is none: `"ended"`), `duplicate-id` (a case name the file has: `--name` could not tell them apart),
+  `protected-field` (`tests`), `rule` (removing the only case: delete the file).
+- New keys go in canonical order (`TEST_CASE_KEY_ORDER`; `expect`, a process expectation and an answer have theirs).
+
+### Files (`ProjectOperationResult`)
+
+```ts
+createTestFile(project, { chain: 'STOCK_ALERTS', name: 'low stock is saved' });
+// create: tests/stock-alerts.test.json = { "chain": "STOCK_ALERTS", "tests": [{ "name", "simulate", "expect" }] }
+createTestFile(project, { chain: 'ORDERS_PIPELINE/PER_ORDER', path: 'checks/rows.test.json', simulate: {…} });
+deleteTestFile(project, 'tests/stock-alerts.test.json'); // remove: [fileId]
+```
+
+Default path: `<folder of most test files>/<kebab-chain>.test.json` (`-2`… when taken), or next to the chain's file
+when the project has no test files. Refused (`invalid-value`): outside the project, absolute, a name that does not
+end in `.test.json`, under `node_modules` or a dot-folder, an existing document; `not-found`: no such chain or for_each.
+The first case is `scaffoldCase`'s unless `simulate`/`expect` are given.
+
+### Scaffold
+
+```ts
+scaffoldCase(project, 'INVOICE_RUN');
+// { ok: true, testCase: { chain, simulate: { LOGIN: { msg_output: '' },
+//   GET_ORDERS: { data_output: [{ orderId: '', amount: '' }] }, SUMMARY: {}, CREATE_INVOICE: {}, MAIL_INVOICE: {} },
+//   expect: { status: 'end' } } }
+scaffoldCase(project, 'INVOICE_RUN/PER_ORDER'); // items: [{ orderId: '', amount: '' }], the rows' processes only
+```
+
+Every process that can start gets an answer by its own id (main processes, sequence steps, rows; not a for_each
+container): `{}`, or placeholders where the chain reads the answer — the `from` of a for_each `data_output: [<row>]`
+(the `@ITEM` fields of its rows and its `item_key`), `PROCESS_EXEC_*` read by its `outputs`/`expect`/`output_*`/
+notifications (`msg_output: ""`, `data_output: []`, `extra_output: { db_countrows: "" }`). A legacy iterable chain
+gets `input: [{}]`. Values are to be filled; data goes in `simulate`, never in commands.
+
+### From a result
+
+```ts
+expectFromOutcome(outcome, { include: 'status' | 'received' | 'outputs' | 'notifications', processes?, notifications?: [0, 3],
+  notificationParams?: true | false | ['message'], omitContaining?: [projectRoot] });
+```
+
+The same run satisfies it (tested: every demo case and cases on run-project and plan-reference, at every level,
+written into the case and run again with `runnerty test`). Levels add up: `status` (chain, processes with
+`ignored_by`, rows); `received` (+ `attempts`, the LAST execution's params, as the CLI compares an object);
+`outputs` (+ `outputs`, `msg_output`, `err_output`); `notifications` (+ event, chain, process, notifier and the
+resolved params; repeated ones once). A process is its status text when nothing else is asserted. A run of
+`CHAIN/PROCESS` or of an iterable chain (`isRowsList(outcome)`) gives `rows` as a list and no `processes`.
+`omitContaining`: values with these texts are left out (a `@FILE` path of this machine in `received`); in a list the
+whole list goes.
+
+```ts
+testCoverage(project, results?);
+// { chains: [{ chain, fileId, cases: [{ fileId, index, name, target }],
+//   processes: [{ key: 'PER_ORDER/SCORE', id, simulated: 4, asserted: 2, ran: 3, ended: 2, failed: 2, ignored: 0, notRun: 1 }],
+//   neverRun: [] }], untested: ['STOCK_ALERTS', …], unmatched: 0 }
+outcomeOverlay(graph, outcome);
+// { status: 'error', nodes: { GET_PENDING: { status: 'error', attempts: 1 }, PER_ORDER: { status: 'error', counts: { end: 1, error: 1 } },
+//   'PER_ORDER/SCORE': { status: 'error', counts: {…}, reason: 'row 2: order 1003: …', attempts: 2 },
+//   'PER_ORDER/ALERT': { status: 'ignored', counts: { ignored: 2 }, reason: 'row 1: when' } } }
+```
+
+Coverage counts per case (`*` counts as simulated; a row process ran in a case when any row ran it); results are
+matched to cases by file id and name, in order. The overlay maps `not run` → `skipped`, keeps `ignored` with reason
+`when`, an error's `err_output` as reason; row processes aggregate their rows (worst state, counts, the reason of the
+first worst row) as the run view does; a for_each node gets its rows' states (`end` with reason `no rows`; `skipped`
+when its rows never ran). For `CHAIN/PROCESS` only that for_each is painted; an iterable chain aggregates its
+iterations per process. Node keys are the graph's.

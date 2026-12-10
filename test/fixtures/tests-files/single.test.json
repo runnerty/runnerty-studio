@@ -1,0 +1,8 @@
+{
+  "$schema": "https://example.com/schemas/test.json",
+  "description": "One case of RETRIES_AND_TIMEOUTS, written as a single-case file",
+  "chain": "RETRIES_AND_TIMEOUTS",
+  "x-owner": "kept as it is",
+  "simulate": { "FLAKY": {}, "SLOW": {}, "CLOSE": {} },
+  "expect": { "status": "end", "processes": { "FALLBACK": "ignored" } }
+}

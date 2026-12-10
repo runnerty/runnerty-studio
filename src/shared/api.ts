@@ -57,8 +57,7 @@ export interface FileDoc {
   path: string;
   kind: FileKind;
   /**
-   * False for remote files, invalid JSON or duplicate keys. Test files are writable from phase 2, but the Studio
-   * only changes them through operations that must keep them in step with the plan (renaming an id).
+   * False for remote files, invalid JSON or duplicate keys.
    */
   writable: boolean;
   readOnlyReason?: string;
@@ -215,8 +214,9 @@ export interface DraftFile {
 
 /**
  * The project as the editor has it, as differences from disk. Empty = what is on disk.
- * A draft whose id is not a file of the project is a NEW chain file (it must be named by a `chain_path` of the
- * plan as drafted); `removed` are chain files the draft deletes (the drafted plan no longer names them).
+ * A draft whose id is not a file of the project is a NEW file: a chain file (named by a `chain_path` of the plan
+ * as drafted) or a `*.test.json` file. `removed` are chain files the draft deletes (the drafted plan no longer
+ * names them) and test files.
  */
 export interface DraftSet {
   drafts?: DraftFile[];
@@ -238,7 +238,7 @@ export interface ValidateResult {
 export interface SaveFile extends DraftFile {
   /**
    * Hash of the disk content the edit started from. `null`: the file does not exist and the save creates it
-   * (a new chain file; a conflict if a file is there by then).
+   * (a new chain or test file; a conflict if a file is there by then).
    */
   baseHash: string | null;
 }
@@ -252,7 +252,7 @@ export interface SaveFile extends DraftFile {
  */
 export interface SaveRequest {
   files: SaveFile[];
-  /** Chain files to delete, with the hash of the content the user saw. */
+  /** Chain and test files to delete, with the hash of the content the user saw. */
   remove?: { id: string; baseHash: string }[];
   /** Write even though the draft brings new errors of `runnerty validate`. */
   force?: boolean;
@@ -382,8 +382,11 @@ export interface TestCaseOutcome {
   chain: string;
   /** `end` or `error`. */
   status: string;
-  /** By process id: what happened to it. */
-  processes: Record<string, TestProcessOutcome>;
+  /**
+   * By process id: what happened to it. A for_each process is never here (its rows are in `rows`); a run of
+   * `CHAIN/PROCESS` or of an iterable chain has no `processes` at all, only `rows` as a list.
+   */
+  processes?: Record<string, TestProcessOutcome>;
   /** By for_each process id, one per row in order (an iterable chain: the list of its iterations). */
   rows?: Record<string, TestRowOutcome[]> | TestRowOutcome[];
   /** Input of an iterable chain or of the row. */

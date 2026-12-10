@@ -1,0 +1,20 @@
+{
+	"chain": "RETRIES_AND_TIMEOUTS",
+	"x-team": {"owner": "ops",   "since": 2026},
+	"simulate": {
+		"FLAKY": {},
+		"SLOW": {},
+		"CLOSE": {}
+	},
+	"tests": [
+		{
+			"name": "tabs",
+			"expect": {"status": "end"}
+		},
+		{
+			"name": "tabs again",
+			"custom_values": {"WAIT": "1s"},
+			"expect": {"status": "end", "processes": {"FALLBACK": "ignored"}}
+		}
+	]
+}

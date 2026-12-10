@@ -15,3 +15,5 @@ export * from './fixes.ts';
 export * from './dataflow.ts';
 export * from './project-graph.ts';
 export * from './schedule.ts';
+export * from './tests.ts';
+export * from './test-results.ts';

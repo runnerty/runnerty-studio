@@ -1,0 +1,19 @@
+{
+  "chain": "RETRIES_AND_TIMEOUTS",
+  "simulate": { "FLAKY": {}, "SLOW": {}, "CLOSE": {} },
+  "custom_value": { "WAIT": "1s" },
+  "tests": [
+    {
+      "name": "expected instead of expect",
+      "expected": { "status": "end" }
+    },
+    {
+      "name": "proceses inside expect",
+      "expect": { "status": "end", "proceses": { "CLOSE": "end" } }
+    },
+    {
+      "name": "a status that never matches",
+      "expect": { "status": "ended", "processes": { "CLOSE": "ended", "SLOW": { "status": "end", "recieved": {} } } }
+    }
+  ]
+}
