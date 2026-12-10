@@ -20,7 +20,7 @@ import { ProblemsPage } from '../features/problems/ProblemsPage.tsx';
 import { ConfigPage } from '../features/config/ConfigPage.tsx';
 import { ModulesPage } from '../features/project/ModulesPage.tsx';
 import { EnvironmentPage } from '../features/project/EnvironmentPage.tsx';
-import { RunsPage, RunDetailSlot } from '../features/runs-slot/RunsPage.tsx';
+import { RunsPage, RunDetailPage } from '../features/run/index.ts';
 import { NotFoundPage } from '../features/project/NotFoundPage.tsx';
 
 const KitPage = lazy(() => import('../features/kit/KitPage.tsx'));
@@ -38,7 +38,7 @@ function Page({ route }: { route: Route }) {
     case 'runs':
       return <RunsPage />;
     case 'run':
-      return <RunDetailSlot id={route.id} />;
+      return <RunDetailPage key={route.id} id={route.id} />;
     case 'config':
       return <ConfigPage path={route.path} />;
     case 'modules':

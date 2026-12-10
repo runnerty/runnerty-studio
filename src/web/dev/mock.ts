@@ -28,6 +28,7 @@ import { TESTED_ENGINE_VERSION } from '../../shared/api.ts';
 import inspectSnapshot from './data/inspect.json';
 import functionsSnapshot from './data/functions.json';
 import { nextOccurrences } from './cron.ts';
+import { installMockRuns } from './mock-runs.ts';
 
 const ROOT = '/projects/demo';
 
@@ -464,4 +465,5 @@ const controls = {
 };
 
 (window as unknown as { __studioMock: typeof controls }).__studioMock = controls;
+installMockRuns(emit);
 console.info('[studio] mock API active');

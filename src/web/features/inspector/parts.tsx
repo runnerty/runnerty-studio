@@ -1,0 +1,84 @@
+import type { ReactNode } from 'react';
+import { Lock } from 'lucide-react';
+import { cn } from '../../ui/index.ts';
+
+/** A group of controls of a tab: a small muted heading and its fields, separated by a hairline. */
+export function Section({
+  title,
+  description,
+  actions,
+  children,
+  className,
+  path
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  /** Focus target (a path inside the element). */
+  path?: string;
+}) {
+  return (
+    <section
+      data-field-path={path}
+      className={cn('flex flex-col gap-3 border-b border-line px-3.5 py-3.5 last:border-b-0', className)}
+    >
+      <header className="flex min-h-5 items-center gap-2">
+        <h3 className="min-w-0 flex-1 truncate text-xs font-semibold text-fg">{title}</h3>
+        {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+      </header>
+      {description && <p className="-mt-2 text-2xs text-fg-3">{description}</p>}
+      {children}
+    </section>
+  );
+}
+
+/** Why nothing can be edited (a read-only file). */
+export function ReadOnlyNote({ reason }: { reason: string }) {
+  return (
+    <div className="mx-3.5 mt-3 flex items-start gap-2 rounded-small bg-tile px-2.5 py-2 text-2xs text-fg-2">
+      <Lock className="mt-px size-3 shrink-0 text-fg-3" aria-hidden="true" />
+      <span>{reason}</span>
+    </div>
+  );
+}
+
+/** A small line of muted text ("inherited from chain defaults"). */
+export function Muted({ children, className }: { children: ReactNode; className?: string }) {
+  return <p className={cn('text-2xs text-fg-3', className)}>{children}</p>;
+}
+
+/** A compact button for actions next to labels: Override, Silence, Edit as JSON. */
+export function LinkButton({
+  children,
+  onClick,
+  disabled,
+  tone = 'neutral',
+  title
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  tone?: 'neutral' | 'accent' | 'danger';
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      className={cn(
+        'inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] border px-1.5 text-2xs font-medium transition-colors disabled:opacity-40 [&_svg]:size-3',
+        tone === 'accent'
+          ? 'border-accent-line text-[#9db9ff] hover:bg-accent-soft'
+          : tone === 'danger'
+            ? 'border-line text-fg-3 hover:border-error hover:text-error'
+            : 'border-line-strong text-fg-2 hover:bg-tile-hover hover:text-fg'
+      )}
+    >
+      {children}
+    </button>
+  );
+}

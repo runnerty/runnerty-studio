@@ -1,0 +1,602 @@
+/**
+ * The condition builder: a tree of groups (ALL = `$and`, ANY = `$or`) whose rows are "process + status"
+ * (only in `depends_process`), "expression · operator · value", or "expression is true/false". It edits the
+ * tree read by `parseCondition` and writes `conditionToJson` of it, so what it does not touch stays as written.
+ * The engine reads only the first key of an object and the first operator of a comparison: the builder never
+ * writes a second one, and offers "Wrap in ALL" when the file has one.
+ */
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { Braces, Plus, X } from 'lucide-react';
+import {
+  COMPARISON_OPERATORS,
+  DEPENDENCY_STATUSES,
+  conditionToJson,
+  parseCondition,
+  type ConditionContext,
+  type ConditionEntry,
+  type ConditionNode,
+  type DependencyStatus
+} from '../../../../shared/model/index.ts';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  IconButton,
+  Input,
+  SegmentedControl,
+  Select,
+  cn
+} from '../../../ui/index.ts';
+import { ExpressionField } from '../../expr/index.ts';
+import { Note, useFormEnv } from '../../forms/index.ts';
+import { LinkButton } from '../parts.tsx';
+
+export const STATUS_LABELS: Record<DependencyStatus, string> = {
+  end: 'ended well',
+  fail: 'failed',
+  finalized: 'finished',
+  ignored: 'was ignored',
+  running: 'is running',
+  stopped: 'not started'
+};
+
+export const STATUS_HELP: Record<DependencyStatus, string> = {
+  end: 'Runs when it ends well (the default).',
+  fail: 'Runs when it fails (needs chain_action_on_fail: continue on it, else the chain stops).',
+  finalized: 'Runs when it ends, fails or is ignored.',
+  ignored: 'Runs when it is left out (by its dependencies or its when).',
+  running: 'Runs while it is running.',
+  stopped: 'Runs while it has not started.'
+};
+
+const OPERATOR_LABELS: Record<string, string> = {
+  $eq: '= equals',
+  $ne: '≠ differs',
+  $gt: '> greater',
+  $gte: '≥ at least',
+  $lt: '< less',
+  $lte: '≤ at most',
+  $in: 'in list',
+  $nin: 'not in list',
+  $match: 'matches regex'
+};
+
+export interface ConditionBuilderProps {
+  value: unknown;
+  context: ConditionContext;
+  onChange: (value: unknown) => void;
+  /** Process ids a status row can name. */
+  processes: string[];
+  label: string;
+  /** Opens the JSON tab at this condition. */
+  onEditJson?: () => void;
+}
+
+export function ConditionBuilder({ value, context, onChange, processes, label, onEditJson }: ConditionBuilderProps) {
+  const tree = parseCondition(value, context);
+  const write = (next: ConditionNode | undefined) => onChange(next ? conditionToJson(next) : undefined);
+  const env: BuilderEnv = { context, processes, onEditJson };
+  if (isGroup(tree)) {
+    return <GroupView node={tree} env={env} root label={label} onChange={write} onRemove={() => write(undefined)} />;
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <RowView node={tree} env={env} onChange={write} onRemove={() => write(undefined)} />
+      {tree.kind !== 'opaque' && (
+        <AddMenu
+          env={env}
+          label="Add condition"
+          onAdd={item => write({ kind: 'and', items: [tree, item], path: [], extra: [] })}
+        />
+      )}
+    </div>
+  );
+}
+
+interface BuilderEnv {
+  context: ConditionContext;
+  processes: string[];
+  onEditJson?: () => void;
+}
+
+type GroupNode = Extract<ConditionNode, { kind: 'and' | 'or' | 'list' }>;
+
+function isGroup(node: ConditionNode): node is GroupNode {
+  return node.kind === 'and' || node.kind === 'or' || node.kind === 'list';
+}
+
+/** A new row of a kind. */
+function newRow(kind: 'status' | 'compare' | 'truth' | 'group', env: BuilderEnv): ConditionNode {
+  switch (kind) {
+    case 'status':
+      return { kind: 'status', status: 'end', process: env.processes[0] ?? '', path: [], extra: [] };
+    case 'compare':
+      return {
+        kind: 'compare',
+        expression: '@GV(NAME)',
+        operator: '$eq',
+        operand: '',
+        implicit: false,
+        path: [],
+        extra: [],
+        extraOperators: []
+      };
+    case 'truth':
+      return { kind: 'truth', truth: true, expression: '@GV(NAME)', path: [], extra: [] };
+    case 'group':
+      return {
+        kind: 'or',
+        items: [newRow(env.context === 'depends_process' ? 'status' : 'compare', env)],
+        path: [],
+        extra: []
+      };
+  }
+}
+
+/** The ignored parts of a row turned into rows of a `$and` the engine reads. */
+function wrapInAll(node: ConditionNode, context: ConditionContext): ConditionNode {
+  const items: ConditionNode[] = [];
+  if (node.kind === 'compare') {
+    items.push({ ...node, extra: [], extraOperators: [] });
+    for (const [operator, operand] of node.extraOperators)
+      items.push({ ...node, operator, operand, implicit: false, extra: [], extraOperators: [] });
+  } else if ('extra' in node) items.push({ ...node, extra: [] } as ConditionNode);
+  const extra: ConditionEntry[] = 'extra' in node ? node.extra : [];
+  for (const [key, value] of extra) items.push(parseCondition({ [key]: value }, context));
+  return { kind: 'and', items, path: [], extra: [] };
+}
+
+function hasIgnored(node: ConditionNode): boolean {
+  if (node.kind === 'compare') return node.extra.length > 0 || node.extraOperators.length > 0;
+  return 'extra' in node && node.extra.length > 0;
+}
+
+function IgnoredWarning({ node, onWrap }: { node: ConditionNode; onWrap: () => void }) {
+  const { disabled } = useFormEnv();
+  const names =
+    node.kind === 'compare'
+      ? [...node.extraOperators.map(([key]) => key), ...node.extra.map(([key]) => key)]
+      : 'extra' in node
+        ? node.extra.map(([key]) => key)
+        : [];
+  return (
+    <Note tone="warning">
+      <span>
+        The engine reads only the first {node.kind === 'compare' && node.extraOperators.length ? 'operator' : 'key'}:{' '}
+        <code className="font-mono">{names.join(', ')}</code> {names.length === 1 ? 'is' : 'are'} ignored today.
+      </span>
+      <div className="mt-1">
+        <LinkButton onClick={onWrap} disabled={disabled} tone="accent">
+          Wrap in ALL
+        </LinkButton>
+      </div>
+    </Note>
+  );
+}
+
+// ───────────────────────────── Groups ─────────────────────────────
+
+function GroupView({
+  node,
+  env,
+  root,
+  label,
+  onChange,
+  onRemove
+}: {
+  node: GroupNode;
+  env: BuilderEnv;
+  root?: boolean;
+  label: string;
+  onChange: (node: ConditionNode | undefined) => void;
+  onRemove: () => void;
+}) {
+  const { disabled } = useFormEnv();
+  const mode = node.kind === 'or' ? 'or' : 'and';
+  const setItems = (items: ConditionNode[]) => {
+    if (items.length === 0) return onChange(undefined);
+    if (node.kind === 'list') {
+      // A list holds plain ids: anything else makes it a $and of status rows.
+      if (items.every(item => item.kind === 'ref')) return onChange({ ...node, items });
+      return onChange({ kind: 'and', items: items.map(toStatus), path: node.path, extra: [] });
+    }
+    onChange({ ...node, items });
+  };
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-1.5 rounded-control border border-line p-2',
+        root ? 'bg-transparent' : 'bg-[rgba(255,255,255,0.015)]'
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <SegmentedControl
+          label={`${label}: how the rows combine`}
+          size="sm"
+          value={mode}
+          onValueChange={next => {
+            if (next === mode) return;
+            if (next === 'or')
+              onChange({
+                kind: 'or',
+                items: node.items.map(toStatus),
+                path: node.path,
+                extra: 'extra' in node ? node.extra : []
+              });
+            else
+              onChange({ kind: 'and', items: node.items, path: node.path, extra: 'extra' in node ? node.extra : [] });
+          }}
+          options={[
+            { value: 'and', label: 'ALL', disabled },
+            { value: 'or', label: 'ANY', disabled }
+          ]}
+        />
+        <span className="min-w-0 flex-1 truncate text-2xs text-fg-3">
+          {mode === 'and' ? 'every row must hold' : 'one row is enough'}
+        </span>
+        {!root && (
+          <IconButton
+            size="sm"
+            label="Remove group"
+            icon={<X />}
+            onClick={onRemove}
+            disabled={disabled}
+            className="size-6"
+          />
+        )}
+      </div>
+      {'extra' in node && node.extra.length > 0 && (
+        <IgnoredWarning node={node} onWrap={() => onChange(wrapInAll(node, env.context))} />
+      )}
+      <div className="flex flex-col gap-1.5">
+        {node.items.map((item, index) => {
+          const replace = (next: ConditionNode | undefined) =>
+            setItems(
+              next
+                ? node.items.map((other, at) => (at === index ? next : other))
+                : node.items.filter((_, at) => at !== index)
+            );
+          return isGroup(item) ? (
+            <GroupView
+              key={index}
+              node={item}
+              env={env}
+              label={label}
+              onChange={replace}
+              onRemove={() => replace(undefined)}
+            />
+          ) : (
+            <RowView key={index} node={item} env={env} onChange={replace} onRemove={() => replace(undefined)} />
+          );
+        })}
+      </div>
+      <AddMenu env={env} label="Add" onAdd={item => setItems([...node.items, item])} />
+    </div>
+  );
+}
+
+function toStatus(node: ConditionNode): ConditionNode {
+  return node.kind === 'ref'
+    ? { kind: 'status', status: 'end', process: node.process, path: node.path, extra: [] }
+    : node;
+}
+
+function AddMenu({ env, label, onAdd }: { env: BuilderEnv; label: string; onAdd: (node: ConditionNode) => void }) {
+  const { disabled } = useFormEnv();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        <button
+          type="button"
+          className="inline-flex h-6 items-center gap-1 self-start rounded-[6px] px-1.5 text-2xs font-medium text-fg-2 hover:bg-tile hover:text-fg data-[state=open]:bg-tile disabled:opacity-40 [&_svg]:size-3"
+        >
+          <Plus />
+          {label}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {env.context === 'depends_process' && (
+          <DropdownMenuItem onSelect={() => onAdd(newRow('status', env))}>Process status</DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => onAdd(newRow('compare', env))}>Value comparison</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAdd(newRow('truth', env))}>Expression is true / false</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAdd(newRow('group', env))}>Group (ANY)</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// ───────────────────────────── Rows ─────────────────────────────
+
+function RowFrame({ children, onRemove, warning }: { children: ReactNode; onRemove: () => void; warning?: ReactNode }) {
+  const { disabled } = useFormEnv();
+  return (
+    <div className="flex flex-col gap-1 rounded-[7px] bg-tile/60 p-1.5 ring-1 ring-line">
+      <div className="flex items-start gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
+        <IconButton
+          size="sm"
+          label="Remove row"
+          icon={<X />}
+          onClick={onRemove}
+          disabled={disabled}
+          className="size-6 text-fg-3"
+        />
+      </div>
+      {warning}
+    </div>
+  );
+}
+
+export function ProcessSelect({
+  value,
+  processes,
+  onChange,
+  label
+}: {
+  value: string;
+  processes: string[];
+  onChange: (id: string) => void;
+  label: string;
+}) {
+  const { disabled } = useFormEnv();
+  const options = processes.map(id => ({ value: id, label: <span className="font-mono">{id}</span> }));
+  if (value && !processes.includes(value))
+    options.push({ value, label: <span className="font-mono text-error">{value} (not in this scope)</span> });
+  return (
+    <Select
+      size="sm"
+      label={label}
+      value={value || undefined}
+      placeholder="Process"
+      disabled={disabled}
+      onValueChange={onChange}
+      options={options}
+      className="min-w-0 flex-1"
+    />
+  );
+}
+
+export function StatusSelect({
+  value,
+  onChange,
+  label
+}: {
+  value: DependencyStatus;
+  onChange: (status: DependencyStatus) => void;
+  label: string;
+}) {
+  const { disabled } = useFormEnv();
+  return (
+    <Select
+      size="sm"
+      label={label}
+      value={value}
+      disabled={disabled}
+      onValueChange={next => onChange(next as DependencyStatus)}
+      options={DEPENDENCY_STATUSES.map(status => ({ value: status, label: STATUS_LABELS[status], hint: `$${status}` }))}
+      className="w-[118px] shrink-0"
+    />
+  );
+}
+
+function RowView({
+  node,
+  env,
+  onChange,
+  onRemove
+}: {
+  node: ConditionNode;
+  env: BuilderEnv;
+  onChange: (node: ConditionNode | undefined) => void;
+  onRemove: () => void;
+}) {
+  const { disabled } = useFormEnv();
+  const warning = hasIgnored(node) ? (
+    <IgnoredWarning node={node} onWrap={() => onChange(wrapInAll(node, env.context))} />
+  ) : undefined;
+  switch (node.kind) {
+    case 'ref':
+    case 'status': {
+      const status = node.kind === 'ref' ? 'end' : node.status;
+      return (
+        <RowFrame onRemove={onRemove} warning={warning}>
+          <div className="flex items-center gap-1">
+            <ProcessSelect
+              label="Process"
+              value={node.process}
+              processes={env.processes}
+              onChange={process => onChange({ ...node, process })}
+            />
+            <StatusSelect
+              label={`Status of ${node.process}`}
+              value={status}
+              onChange={next =>
+                onChange(
+                  node.kind === 'ref' && next === 'end'
+                    ? node
+                    : {
+                        kind: 'status',
+                        status: next,
+                        process: node.process,
+                        path: node.path,
+                        extra: node.kind === 'status' ? node.extra : []
+                      }
+                )
+              }
+            />
+          </div>
+        </RowFrame>
+      );
+    }
+    case 'compare':
+      return (
+        <RowFrame onRemove={onRemove} warning={warning}>
+          <ExpressionField
+            value={node.expression}
+            label="Expression"
+            disabled={disabled}
+            placeholder="@OUT(PROCESS, name)"
+            onChange={expression => onChange({ ...node, expression })}
+          />
+          <div className="flex items-start gap-1">
+            <Select
+              size="sm"
+              label="Operator"
+              value={node.operator}
+              disabled={disabled}
+              onValueChange={operator =>
+                onChange({ ...node, operator, implicit: false, operand: operandFor(operator, node.operand) })
+              }
+              options={[
+                ...COMPARISON_OPERATORS.map(op => ({ value: op, label: OPERATOR_LABELS[op] ?? op })),
+                ...(COMPARISON_OPERATORS.includes(node.operator)
+                  ? []
+                  : [{ value: node.operator, label: node.operator }])
+              ]}
+              className="w-[112px] shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <OperandInput
+                operator={node.operator}
+                value={node.operand}
+                onChange={operand => onChange({ ...node, operand, implicit: false })}
+              />
+            </div>
+          </div>
+        </RowFrame>
+      );
+    case 'truth':
+      return (
+        <RowFrame onRemove={onRemove} warning={warning}>
+          {typeof node.expression === 'string' ? (
+            <ExpressionField
+              value={node.expression}
+              label="Expression"
+              disabled={disabled}
+              placeholder="@GV(FORCE)"
+              onChange={expression => onChange({ ...node, expression })}
+            />
+          ) : (
+            <code className="font-mono text-2xs text-fg-2">{JSON.stringify(node.expression)}</code>
+          )}
+          <SegmentedControl
+            label="Is"
+            size="sm"
+            value={node.truth ? 'true' : 'false'}
+            onValueChange={next => onChange({ ...node, truth: next === 'true' })}
+            options={[
+              { value: 'true', label: 'is true', disabled },
+              { value: 'false', label: 'is false', disabled }
+            ]}
+            className="self-start"
+          />
+        </RowFrame>
+      );
+    case 'opaque':
+      return (
+        <RowFrame onRemove={onRemove}>
+          <code className="block rounded-small bg-canvas px-2 py-1 font-mono text-[11px] break-all text-fg-2">
+            {JSON.stringify(node.value)}
+          </code>
+          <p className="text-2xs text-warning">{node.reason}</p>
+          {env.onEditJson && (
+            <LinkButton onClick={env.onEditJson}>
+              <Braces />
+              Edit as JSON
+            </LinkButton>
+          )}
+        </RowFrame>
+      );
+    default:
+      return null;
+  }
+}
+
+const NUMERIC = /^-?(\d+\.?\d*|\.\d+)$/;
+
+/** A list for $in/$nin, a single value otherwise. */
+function operandFor(operator: string, operand: unknown): unknown {
+  const list = operator === '$in' || operator === '$nin';
+  if (list && !Array.isArray(operand)) return operand === '' || operand === undefined ? [] : [operand];
+  if (!list && Array.isArray(operand)) return operand[0] ?? '';
+  return operand;
+}
+
+/** Texts stay texts; a number typed where there was a number (or nothing) is written as a number. */
+function typed(text: string, previous: unknown): unknown {
+  const keepText = typeof previous === 'string' && previous !== '';
+  return !keepText && NUMERIC.test(text.trim()) ? Number(text.trim()) : text;
+}
+
+function OperandInput({
+  operator,
+  value,
+  onChange
+}: {
+  operator: string;
+  value: unknown;
+  onChange: (value: unknown) => void;
+}) {
+  const { disabled } = useFormEnv();
+  const list = operator === '$in' || operator === '$nin';
+  if (list) return <ListOperand value={value} onChange={onChange} />;
+  if (value !== null && typeof value === 'object')
+    return <code className="block font-mono text-[11px] text-fg-2">{JSON.stringify(value)}</code>;
+  return (
+    <ExpressionField
+      value={typeof value === 'string' ? value : value === undefined ? '' : String(value)}
+      label="Value"
+      bare
+      disabled={disabled}
+      placeholder={operator === '$match' ? '^INV' : 'value'}
+      onChange={text => onChange(typed(text, value))}
+    />
+  );
+}
+
+/** `a, b, 3` ↔ `["a", "b", 3]` (texts that hold a comma are edited as JSON). */
+function ListOperand({ value, onChange }: { value: unknown; onChange: (value: unknown) => void }) {
+  const { disabled } = useFormEnv();
+  const items = Array.isArray(value) ? value : [];
+  const plain = items.every(item => typeof item === 'number' || (typeof item === 'string' && !item.includes(',')));
+  const shown = plain ? items.map(String).join(', ') : JSON.stringify(items);
+  const [text, setText] = useState(shown);
+  const [lastShown, setLastShown] = useState(shown);
+  if (shown !== lastShown) {
+    setLastShown(shown);
+    setText(shown);
+  }
+  return (
+    <Input
+      size="sm"
+      mono
+      aria-label="Values of the list"
+      placeholder="a, b, c"
+      disabled={disabled}
+      value={text}
+      onChange={event => {
+        const next = event.target.value;
+        setText(next);
+        if (!plain) {
+          try {
+            const parsed = JSON.parse(next) as unknown;
+            if (Array.isArray(parsed)) onChange(parsed);
+          } catch {
+            // (written when it is valid)
+          }
+          return;
+        }
+        const parts = next
+          .split(',')
+          .map(part => part.trim())
+          .filter(part => part !== '');
+        onChange(
+          parts.map((part, index) => typed(part, items[index] ?? (typeof items[0] === 'string' ? 'x' : undefined)))
+        );
+      }}
+    />
+  );
+}

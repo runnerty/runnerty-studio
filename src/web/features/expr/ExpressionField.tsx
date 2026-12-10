@@ -1,0 +1,239 @@
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { Ref } from 'react';
+import { Annotation, Compartment, EditorState } from '@codemirror/state';
+import type { Extension } from '@codemirror/state';
+import { EditorView, drawSelection, keymap, placeholder as placeholderExt } from '@codemirror/view';
+import { defaultKeymap } from '@codemirror/commands';
+import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
+import { BookOpen, Equal } from 'lucide-react';
+import { useDocuments } from '../../store/documents.ts';
+import { cn } from '../../ui/index.ts';
+import { completionSource, fieldTheme, highlighter, setFieldData } from './editor.ts';
+import type { FieldLanguage } from './editor.ts';
+import { useExprScope, useFunctionCatalog } from './scope.tsx';
+import { ResolvePopover } from './ResolvePopover.tsx';
+import { FunctionCatalog } from './FunctionCatalog.tsx';
+
+export interface ExpressionFieldHandle {
+  focus(): void;
+  /** Replace the selection with a text (the catalog's Insert). */
+  insert(text: string): void;
+}
+
+export interface ExpressionFieldProps {
+  value: string;
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+  /** Accessible name. */
+  label: string;
+  /** Id of a visible label (`aria-labelledby`); the accessible name is then that label. */
+  labelledBy?: string;
+  describedBy?: string;
+  /** Several lines (a command, a query, a message). A value with a line break is always multi-line. */
+  multiline?: boolean;
+  /** Minimum height in lines of a multi-line field. */
+  rows?: number;
+  placeholder?: string;
+  disabled?: boolean;
+  invalid?: boolean;
+  language?: FieldLanguage;
+  /** No "Resolves to" (secrets: their value is never shown). */
+  noPreview?: boolean;
+  /** No buttons at all (tight places: the key of a table row). */
+  bare?: boolean;
+  /** Only "Resolves to" (cells of tables and lists; the catalog is a keystroke away with @). */
+  compact?: boolean;
+  className?: string;
+  handle?: Ref<ExpressionFieldHandle>;
+}
+
+/** Marks a transaction that came from the `value` prop, so it is not echoed back through onChange. */
+const External = Annotation.define<boolean>();
+
+/**
+ * The input of every text that may hold expressions: highlights `@FUNC(` calls (unknown names in red),
+ * completes after `@` (functions, values in scope), and opens "Resolves to" and the function catalog.
+ * CodeMirror underneath; Mod-Z / Mod-Shift-Z go to the document store, so there is one history per file.
+ */
+export function ExpressionField({
+  value,
+  onChange,
+  onBlur,
+  label,
+  labelledBy,
+  describedBy,
+  multiline,
+  rows = 3,
+  placeholder,
+  disabled = false,
+  invalid,
+  language = 'text',
+  noPreview,
+  bare,
+  compact,
+  className,
+  handle
+}: ExpressionFieldProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const editable = useRef(new Compartment());
+  const callbacks = useRef({ onChange, onBlur });
+  callbacks.current = { onChange, onBlur };
+  const scope = useExprScope();
+  const { functions, known } = useFunctionCatalog();
+  const multi = Boolean(multiline) || value.includes('\n');
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!host.current) return;
+    const store = () => useDocuments.getState();
+    const extensions: Extension[] = [
+      drawSelection(),
+      highlighter,
+      autocompletion({ override: [completionSource], icons: false, activateOnTyping: true, maxRenderedOptions: 80 }),
+      keymap.of([
+        ...completionKeymap,
+        { key: 'Mod-z', run: () => (store().undo(), true), preventDefault: true },
+        { key: 'Mod-Shift-z', run: () => (store().redo(), true), preventDefault: true },
+        { key: 'Mod-y', run: () => (store().redo(), true), preventDefault: true },
+        { key: 'Mod-Space', run: startCompletion },
+        ...(multi ? [] : [{ key: 'Enter', run: () => true }]),
+        ...defaultKeymap.filter(binding => binding.key !== 'Mod-Enter')
+      ]),
+      fieldTheme,
+      editable.current.of(editableExtensions(disabled)),
+      EditorView.contentAttributes.of({
+        role: 'textbox',
+        'aria-multiline': multi ? 'true' : 'false',
+        ...(labelledBy ? { 'aria-labelledby': labelledBy } : { 'aria-label': label }),
+        ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+        spellcheck: 'false',
+        autocorrect: 'off',
+        autocapitalize: 'off'
+      }),
+      EditorView.updateListener.of(update => {
+        if (update.focusChanged) {
+          setFocused(update.view.hasFocus);
+          if (!update.view.hasFocus) callbacks.current.onBlur?.();
+        }
+        if (!update.docChanged) return;
+        if (update.transactions.some(tr => tr.annotation(External))) return;
+        callbacks.current.onChange(update.state.doc.toString());
+      })
+    ];
+    // Long values wrap: the inspector is narrow, a scrollbar in a field would hide them.
+    extensions.push(EditorView.lineWrapping);
+    if (!multi) {
+      // One line: a pasted line break becomes a space.
+      extensions.push(
+        EditorState.transactionFilter.of(tr =>
+          tr.docChanged && tr.newDoc.lines > 1
+            ? [
+                tr,
+                {
+                  changes: { from: 0, to: tr.newDoc.length, insert: tr.newDoc.toString().replace(/\r?\n/g, ' ') },
+                  sequential: true
+                }
+              ]
+            : tr
+        )
+      );
+    }
+    if (placeholder) extensions.push(placeholderExt(placeholder));
+    const view = new EditorView({ parent: host.current, state: EditorState.create({ doc: value, extensions }) });
+    viewRef.current = view;
+    return () => {
+      view.destroy();
+      viewRef.current = null;
+    };
+    // Built once per shape; value, data and disabled are synced below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multi, label, labelledBy, describedBy, placeholder]);
+
+  // Outside value → replace only the span that differs (the cursor stays where it was).
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (current === value) return;
+    let start = 0;
+    const max = Math.min(current.length, value.length);
+    while (start < max && current.charCodeAt(start) === value.charCodeAt(start)) start++;
+    let endA = current.length;
+    let endB = value.length;
+    while (endA > start && endB > start && current.charCodeAt(endA - 1) === value.charCodeAt(endB - 1)) {
+      endA--;
+      endB--;
+    }
+    view.dispatch({
+      changes: { from: start, to: endA, insert: value.slice(start, endB) },
+      annotations: External.of(true)
+    });
+  }, [value, multi]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: setFieldData.of({ known, functions, items: scope.items, language }) });
+  }, [known, functions, scope.items, language, multi]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: editable.current.reconfigure(editableExtensions(disabled)) });
+  }, [disabled]);
+
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  const insert = (text: string) => {
+    const view = viewRef.current;
+    if (!view || disabledRef.current) return;
+    view.dispatch(view.state.replaceSelection(text));
+    view.focus();
+  };
+  const insertRef = useRef(insert);
+  insertRef.current = insert;
+  useImperativeHandle(
+    handle,
+    () => ({ focus: () => viewRef.current?.focus(), insert: text => insertRef.current(text) }),
+    []
+  );
+
+  const actions = !bare && (
+    <div
+      className={cn(
+        'absolute right-1 flex items-center gap-0.5 transition-opacity duration-(--rs-fast)',
+        multi ? 'top-1' : 'top-1/2 -translate-y-1/2',
+        focused ? 'opacity-100' : 'opacity-60 hover:opacity-100 focus-within:opacity-100'
+      )}
+    >
+      {!noPreview && <ResolvePopover expression={value} chainId={scope.chainId} trigger={<Equal />} />}
+      {!compact && <FunctionCatalog onInsert={insert} disabled={disabled} trigger={<BookOpen />} />}
+    </div>
+  );
+
+  return (
+    <div
+      className={cn(
+        'relative min-w-0 rounded-control border border-line bg-tile transition-colors',
+        'hover:border-line-strong focus-within:border-line-focus',
+        invalid && 'border-error hover:border-error',
+        disabled && 'opacity-60',
+        className
+      )}
+      data-invalid={invalid || undefined}
+    >
+      <div
+        ref={host}
+        className={cn(
+          'min-w-0',
+          !bare && (compact ? (noPreview ? '' : 'pr-7') : 'pr-12'),
+          '[&_.cm-editor]:outline-none'
+        )}
+        style={multi ? { minHeight: `${rows * 18 + 12}px` } : undefined}
+        onClick={() => viewRef.current?.focus()}
+      />
+      {actions}
+    </div>
+  );
+}
+
+function editableExtensions(disabled: boolean): Extension {
+  return [EditorState.readOnly.of(disabled), EditorView.editable.of(!disabled)];
+}

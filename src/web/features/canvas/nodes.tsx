@@ -1,0 +1,477 @@
+/**
+ * The node components of the canvas: Start (the chain header), process blocks (also the stacked per-row
+ * for_each), for_each containers (a subflow with its rows) and the sequence lane. Every node fills exactly the
+ * box the layout gave it (see layout.ts), so edges meet the handles where ELK expects them.
+ */
+import type { CSSProperties, ReactNode } from 'react';
+import { Handle, Position, useConnection } from '@xyflow/react';
+import type { Node, NodeProps } from '@xyflow/react';
+import {
+  CalendarClock,
+  Check,
+  CircleHelp,
+  Hand,
+  Link2,
+  ListOrdered,
+  Play,
+  Plus,
+  Repeat,
+  Square,
+  TriangleAlert,
+  Webhook,
+  X,
+  Zap
+} from 'lucide-react';
+import type { ProcessRunStatus } from '../../../shared/api.ts';
+import type { StartRow } from '../../../shared/model/index.ts';
+import { StatusDot, Tooltip, cn } from '../../ui/index.ts';
+import type { DotStatus } from '../../ui/index.ts';
+import { relative, time } from '../../lib/format.ts';
+import type { NodeRunState } from '../chain-editor/contracts.ts';
+import { AddProcessMenu } from './AddProcessMenu.tsx';
+import { BadgeRow, badgeSpecs } from './badges.tsx';
+import { EXECUTOR_COLOR, EXECUTOR_ICON, EXECUTOR_LABEL, executorKind } from './executors.ts';
+import { SIZES, cardHeight, startCounters } from './layout.ts';
+import { RUN_LABEL, RUN_ORDER, runText, runTitle } from './run.ts';
+import { useCanvas } from './state.ts';
+import type { ContainerNodeData, LaneNodeData, NodeIssues, ProcessNodeData, StartNodeData } from './state.ts';
+
+export type StartFlowNode = Node<StartNodeData, 'start'>;
+export type ProcessFlowNode = Node<ProcessNodeData, 'process'>;
+export type ContainerFlowNode = Node<ContainerNodeData, 'container'>;
+export type LaneFlowNode = Node<LaneNodeData, 'lane'>;
+
+const W = SIZES.process.width;
+/** Where the handles of a container are: the middle of its header. */
+const CONTAINER_PORT_Y = 30;
+
+// ───────────────────────────── Pieces ─────────────────────────────
+
+/** The red/amber dot of a node with diagnostics or graph problems; the messages in its tooltip. */
+function IssuesDot({ issues }: { issues?: NodeIssues }) {
+  if (!issues) return null;
+  const content = (
+    <span className="flex max-w-80 flex-col gap-1 py-0.5">
+      {issues.messages.map((m, i) => (
+        <span key={i} className="flex gap-1.5 leading-4">
+          <StatusDot status={m.level} size="xs" className="mt-[5px]" label={null} />
+          <span>{m.text}</span>
+        </span>
+      ))}
+    </span>
+  );
+  return (
+    <Tooltip content={content}>
+      <span
+        tabIndex={-1}
+        className="rs-issue"
+        data-level={issues.level}
+        aria-label={`${issues.messages.length} problem${issues.messages.length > 1 ? 's' : ''}: ${issues.messages.map(m => m.text).join('; ')}`}
+      >
+        <TriangleAlert />
+        {issues.messages.length > 1 && <span>{issues.messages.length}</span>}
+      </span>
+    </Tooltip>
+  );
+}
+
+const RUN_ICON: Partial<Record<ProcessRunStatus, ReactNode>> = {
+  end: <Check />,
+  error: <X />,
+  stopped: <Square />,
+  unknown: <CircleHelp />
+};
+
+const runDot = (status: ProcessRunStatus): DotStatus => status as DotStatus;
+
+/** The state of a node in a run, top right of the block. */
+function RunChip({ state }: { state: NodeRunState }) {
+  return (
+    <Tooltip content={runTitle(state)}>
+      <span
+        tabIndex={-1}
+        className="rs-run-chip"
+        data-status={state.status}
+        aria-label={`Run state: ${runTitle(state)}`}
+      >
+        {RUN_ICON[state.status] ?? <StatusDot status={runDot(state.status)} size="xs" label={null} />}
+        <span>{runText(state)}</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+/** Per-status counts of a row process (`end 5 · error 1`). */
+function RunCounts({ counts }: { counts: Partial<Record<ProcessRunStatus, number>> }) {
+  const entries = RUN_ORDER.filter(status => (counts[status] ?? 0) > 0);
+  return (
+    <div className="rs-badges">
+      {entries.map(status => (
+        <Tooltip key={status} content={`${counts[status]} row${counts[status] === 1 ? '' : 's'} ${RUN_LABEL[status]}`}>
+          <span tabIndex={-1} className="rs-badge rs-count" data-status={status}>
+            <StatusDot status={runDot(status)} size="xs" label={null} />
+            {RUN_LABEL[status]} {counts[status]}
+          </span>
+        </Tooltip>
+      ))}
+    </div>
+  );
+}
+
+/** The `+` on the output of a block: adds a process that depends on it. */
+function AddAfter({ nodeKey, id, left, top }: { nodeKey: string; id: string; left: number; top: number }) {
+  const ctx = useCanvas();
+  if (!ctx.editable) return null;
+  return (
+    <AddProcessMenu adder={ctx.adder} anchor={{ kind: 'after', key: nodeKey }} side="right">
+      <button
+        type="button"
+        className="rs-plus nodrag nopan"
+        style={{ left, top }}
+        aria-label={`Add a process after ${id}`}
+        title={`Add a process after ${id}`}
+        onClick={event => event.stopPropagation()}
+      >
+        <Plus />
+      </button>
+    </AddProcessMenu>
+  );
+}
+
+/** State of a node while a link is being dragged: the source, a valid target or a refused one. */
+function useLinkState(key: string): { state: 'source' | 'valid' | 'invalid' | null; reason: string | null } {
+  const ctx = useCanvas();
+  const from = useConnection(connection => (connection.inProgress ? connection.fromNode.id : null));
+  if (!from) return { state: null, reason: null };
+  if (from === key) return { state: 'source', reason: null };
+  const reason = ctx.linkProblem(from, key);
+  return { state: reason ? 'invalid' : 'valid', reason };
+}
+
+// ───────────────────────────── Start ─────────────────────────────
+
+function StartRowView({ row, next, tz }: { row: StartRow; next?: string; tz?: string }) {
+  if (row.kind === 'trigger') {
+    const schedule = row.text.startsWith('schedule');
+    const Icon = schedule ? CalendarClock : row.text.startsWith('immediate') ? Zap : Webhook;
+    const sub = [...row.details];
+    if (next) sub.push(`next ${time(next, tz)} · ${relative(next)}`);
+    return (
+      <Tooltip
+        content={[row.text, ...row.details, next ? `next ${new Date(next).toLocaleString()}` : '']
+          .filter(Boolean)
+          .join(' · ')}
+      >
+        <li tabIndex={-1} className="rs-start-row is-trigger">
+          <Icon aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-mono text-[11.5px] text-fg">{row.text}</span>
+            <span className="block truncate text-[11px] text-fg-3">{sub.join(' · ') || row.triggerId}</span>
+          </span>
+        </li>
+      </Tooltip>
+    );
+  }
+  if (row.kind === 'after-chain') {
+    return (
+      <Tooltip content={`Starts when ${row.chain}${row.process ? ` › ${row.process}` : ''} ends`}>
+        <li tabIndex={-1} className="rs-start-row">
+          <Link2 aria-hidden="true" />
+          <span className="truncate font-mono text-[11.5px] text-fg-2">{row.text}</span>
+        </li>
+      </Tooltip>
+    );
+  }
+  return (
+    <Tooltip content="No trigger: it runs when started by hand or by the API">
+      <li tabIndex={-1} className="rs-start-row">
+        <Hand aria-hidden="true" />
+        <span className="truncate text-xs text-fg-2">{row.text}</span>
+      </li>
+    </Tooltip>
+  );
+}
+
+export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
+  const { node, issues, next, tz } = data;
+  const counters = startCounters(node);
+  const queue = node.header.queue;
+  return (
+    <div
+      className={cn('rs-node rs-start', selected && 'is-selected')}
+      aria-label={`Start of ${node.header.id ?? 'the chain'}`}
+    >
+      <div className="rs-start-head">
+        <span className="rs-start-icon" aria-hidden="true">
+          <Play />
+        </span>
+        <span className="text-xs font-semibold text-fg">Start</span>
+        {node.header.disable === true && <span className="rs-mini-tag is-warning">disabled</span>}
+        <span className="flex-1" />
+        <IssuesDot issues={issues} />
+        {queue !== undefined && (
+          <Tooltip content={`Runs in the queue ${String(queue)}`}>
+            <span tabIndex={-1} className="rs-mini-tag font-mono">
+              queue {String(queue)}
+            </span>
+          </Tooltip>
+        )}
+      </div>
+      <ul className="rs-start-rows">
+        {node.rows.map((row, i) => (
+          <StartRowView
+            key={i}
+            row={row}
+            next={row.kind === 'trigger' && row.triggerId ? next[row.triggerId] : undefined}
+            tz={tz}
+          />
+        ))}
+      </ul>
+      {counters.length > 0 && (
+        <div className="rs-start-foot">
+          {counters.map(c => (
+            <Tooltip key={c.key} content={c.title}>
+              <span tabIndex={-1} className="rs-mini-tag">
+                {c.label}
+              </span>
+            </Tooltip>
+          ))}
+        </div>
+      )}
+      <Handle type="source" position={Position.Right} className="rs-port rs-port-out" isConnectable={false} />
+    </div>
+  );
+}
+
+// ───────────────────────────── Process ─────────────────────────────
+
+export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) {
+  const ctx = useCanvas();
+  const { node, issues, inspected, run, rows, overlay } = data;
+  const H = cardHeight(node);
+  const link = useLinkState(node.key);
+  const kind = executorKind(node.executor?.type, node.executor?.id);
+  const Icon = EXECUTOR_ICON[kind];
+  const label = node.id || '(no id)';
+  const specs = badgeSpecs(node.badges, inspected);
+  const graphLevel = node.problems.some(p => p.level === 'error') ? 'error' : node.problems.length ? 'warning' : null;
+  const style = { '--rs-exec': EXECUTOR_COLOR[kind] } as CSSProperties;
+  const summary = node.executor?.summary;
+  return (
+    <div
+      className={cn(
+        'rs-node rs-process',
+        selected && 'is-selected',
+        node.perRow && 'is-stacked',
+        run && `run-${run.status}`,
+        overlay && !run && 'run-none',
+        graphLevel && `has-${graphLevel}`,
+        link.state && `link-${link.state}`
+      )}
+      style={style}
+      aria-label={`Process ${label}${node.name ? `, ${node.name}` : ''}`}
+      title={link.reason ?? undefined}
+    >
+      {node.perRow && (
+        <>
+          <div className="rs-stack" style={{ left: 8, top: 8, width: W, height: H }} aria-hidden="true" />
+          <div className="rs-stack" style={{ left: 4, top: 4, width: W, height: H }} aria-hidden="true" />
+        </>
+      )}
+      <div className="rs-card" style={{ width: W, height: H }}>
+        <div className="rs-row1">
+          <Tooltip content={`${EXECUTOR_LABEL[kind]} executor${node.executor?.type ? ` (${node.executor.type})` : ''}`}>
+            <span tabIndex={-1} className="rs-exec-icon" aria-label={`${EXECUTOR_LABEL[kind]} executor`}>
+              <Icon />
+            </span>
+          </Tooltip>
+          <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold text-fg">{label}</span>
+          <IssuesDot issues={issues} />
+          {run && <RunChip state={run} />}
+        </div>
+        {(node.name || node.perRow) && (
+          <div className="rs-row2">
+            <span className="min-w-0 flex-1 truncate">{node.name}</span>
+            {node.perRow && (
+              <Tooltip content={`One run per row: ${node.perRow.text}`}>
+                <span tabIndex={-1} className="rs-mini-tag is-cyan">
+                  <Repeat />
+                  per row
+                  {rows?.total !== undefined && ` ${rows.total - (rows.pending ?? 0)}/${rows.total}`}
+                </span>
+              </Tooltip>
+            )}
+          </div>
+        )}
+        <div className="rs-row3">
+          <span className="shrink-0 text-fg-2">{node.executor?.id ?? 'no exec'}</span>
+          {summary && <span className="min-w-0 truncate text-fg-4">{summary}</span>}
+        </div>
+        {overlay && run?.counts ? <RunCounts counts={run.counts} /> : <BadgeRow specs={specs} available={W - 22} />}
+      </div>
+      {node.step !== undefined && (
+        <Tooltip content={`Step ${node.step} of the sequence`}>
+          <span tabIndex={-1} className="rs-step" aria-label={`Step ${node.step}`}>
+            {node.step}
+          </span>
+        </Tooltip>
+      )}
+      {node.join && (
+        <Tooltip content={`Waits for: ${node.join.text}`}>
+          <span tabIndex={-1} className="rs-join" style={{ top: H / 2 - 30 }} data-mode={node.join.mode}>
+            {node.join.mode === 'any' ? 'ANY' : node.join.mode === 'all' ? 'ALL' : 'IF'}
+          </span>
+        </Tooltip>
+      )}
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="rs-cover"
+        style={{ width: W, height: H, pointerEvents: link.state && link.state !== 'source' ? 'all' : 'none' }}
+        isConnectableStart={false}
+        isConnectableEnd={ctx.editable}
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="rs-port rs-port-out"
+        style={{ left: W, top: H / 2 }}
+        isConnectable={ctx.editable}
+        aria-label={`Link from ${label}`}
+      />
+      <AddAfter nodeKey={node.key} id={label} left={W + 16} top={H / 2} />
+    </div>
+  );
+}
+
+// ───────────────────────────── Container ─────────────────────────────
+
+export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNode>) {
+  const ctx = useCanvas();
+  const { node, issues, rows, run } = data;
+  const link = useLinkState(node.key);
+  const graphLevel = node.problems.some(p => p.level === 'error') ? 'error' : node.problems.length ? 'warning' : null;
+  const done = rows?.total !== undefined ? rows.total - (rows.pending ?? 0) : undefined;
+  return (
+    <div
+      className={cn(
+        'rs-node rs-container',
+        selected && 'is-selected',
+        rows && `run-${rows.status}`,
+        graphLevel && `has-${graphLevel}`,
+        link.state && `link-${link.state}`
+      )}
+      aria-label={`for_each ${node.id}: ${node.forEach.text}`}
+      title={link.reason ?? undefined}
+    >
+      <div className="rs-container-head">
+        <div className="flex h-5 items-center gap-2">
+          <span className="rs-container-icon" aria-hidden="true">
+            <Repeat />
+          </span>
+          <span className="truncate font-mono text-[12.5px] font-semibold text-fg">{node.id}</span>
+          {node.name && <span className="min-w-0 truncate text-xs text-fg-3">{node.name}</span>}
+          <span className="flex-1" />
+          <IssuesDot issues={issues} />
+          {rows && (
+            <Tooltip content={`${rows.status}${rows.reason ? ` · ${rows.reason}` : ''}`}>
+              <span tabIndex={-1} className="rs-run-chip" data-status={rows.status}>
+                {RUN_ICON[rows.status as ProcessRunStatus] ?? (
+                  <StatusDot status={runDot(rows.status as ProcessRunStatus)} size="xs" label={null} />
+                )}
+                <span>
+                  {done !== undefined ? `rows ${done}/${rows.total}` : RUN_LABEL[rows.status as ProcessRunStatus]}
+                </span>
+                {rows.failed > 0 && <span className="text-error">· {rows.failed} failed</span>}
+              </span>
+            </Tooltip>
+          )}
+          {!rows && run && <RunChip state={run} />}
+          {ctx.editable && (
+            <AddProcessMenu
+              adder={ctx.adder}
+              anchor={{ kind: 'container', key: node.key }}
+              align="end"
+              title={`Add a row process to ${node.id}`}
+            >
+              <button
+                type="button"
+                className="rs-head-add nodrag nopan"
+                aria-label={`Add a row process to ${node.id}`}
+                title={`Add a row process to ${node.id}`}
+                onClick={event => event.stopPropagation()}
+              >
+                <Plus />
+              </button>
+            </AddProcessMenu>
+          )}
+        </div>
+        <Tooltip content={`Runs its processes once per row of ${node.forEach.from ?? '?'}`}>
+          <div tabIndex={-1} className="mt-1 truncate font-mono text-[11px] text-fg-3">
+            {node.forEach.text}
+          </div>
+        </Tooltip>
+      </div>
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="rs-port rs-port-in is-handle"
+        style={{ top: CONTAINER_PORT_Y }}
+        isConnectable={false}
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="rs-port rs-port-out"
+        style={{ top: CONTAINER_PORT_Y }}
+        isConnectable={ctx.editable}
+        aria-label={`Link from ${node.id}`}
+      />
+      {ctx.editable && <AddAfterContainer nodeKey={node.key} id={node.id} />}
+    </div>
+  );
+}
+
+function AddAfterContainer({ nodeKey, id }: { nodeKey: string; id: string }) {
+  return (
+    <div className="rs-plus-anchor" style={{ top: CONTAINER_PORT_Y }}>
+      <AddAfter nodeKey={nodeKey} id={id} left={16} top={0} />
+    </div>
+  );
+}
+
+// ───────────────────────────── Lane ─────────────────────────────
+
+export function LaneNodeView({ data }: NodeProps<LaneFlowNode>) {
+  const ctx = useCanvas();
+  return (
+    <div className="rs-node rs-lane" aria-label={`Sequence of ${data.steps} steps`}>
+      <div className="rs-lane-head">
+        <ListOrdered aria-hidden="true" />
+        <span>Sequence</span>
+        <span className="text-fg-4">· {data.steps} steps, one after another</span>
+        <span className="flex-1" />
+        {ctx.editable && (
+          <AddProcessMenu adder={ctx.adder} anchor={{ kind: 'step' }} align="end" title="Add a step with">
+            <button
+              type="button"
+              className="rs-head-add nodrag nopan"
+              aria-label="Add a step at the end of the sequence"
+              title="Add a step at the end of the sequence"
+              onClick={event => event.stopPropagation()}
+            >
+              <Plus />
+            </button>
+          </AddProcessMenu>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export const nodeTypes = {
+  start: StartNodeView,
+  process: ProcessNodeView,
+  container: ContainerNodeView,
+  lane: LaneNodeView
+};

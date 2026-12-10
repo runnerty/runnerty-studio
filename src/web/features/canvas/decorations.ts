@@ -1,0 +1,71 @@
+/**
+ * What the canvas paints on top of the graph, from the rest of the app: diagnostics of `validate` (store),
+ * effective values of `inspect` (inherited defaults), next occurrences of `explain`.
+ */
+import { useMemo } from 'react';
+import type { InspectedProcess } from '../../../shared/api.ts';
+import { locateDiagnostic, type ChainGraph, type ProjectModel } from '../../../shared/model/index.ts';
+import { useExplain, useInspect } from '../../client/queries.ts';
+import { diagnosticChain, useChains, useDiagnostics } from '../../store/project.ts';
+import type { NodeIssues } from './state.ts';
+
+/** Diagnostics of the chain and problems of its graph, by node key. */
+export function useNodeIssues(chainId: string, graph: ChainGraph | null, project: ProjectModel | null) {
+  const diagnostics = useDiagnostics();
+  const chains = useChains();
+  return useMemo(() => {
+    const map = new Map<string, NodeIssues>();
+    if (!graph || !project) return map;
+    const add = (key: string, level: 'error' | 'warning' | 'info', text: string) => {
+      const entry = map.get(key) ?? { level: 'warning', messages: [] };
+      if (entry.messages.some(m => m.text === text)) return;
+      entry.messages.push({ level, text });
+      if (level === 'error') entry.level = 'error';
+      map.set(key, entry);
+    };
+    for (const problem of graph.problems) if (problem.node) add(problem.node, problem.level, problem.message);
+    for (const d of diagnostics) {
+      if (d.level === 'info') continue;
+      if (diagnosticChain(d, chains) !== chainId) continue;
+      const target = locateDiagnostic(project, d);
+      const key = target?.node ?? '@start';
+      if (!graph.nodes.some(n => n.key === key)) continue;
+      add(key, d.level, d.suggestion ? `${d.message} → ${d.suggestion}` : d.message);
+    }
+    return map;
+  }, [diagnostics, chains, chainId, graph, project]);
+}
+
+/** Effective values of each process as `inspect` reads them from disk, by node key. */
+export function useInspected(chainId: string, graph: ChainGraph | null): Map<string, InspectedProcess> {
+  const inspect = useInspect();
+  return useMemo(() => {
+    const map = new Map<string, InspectedProcess>();
+    const chains = inspect.data?.chains;
+    if (!chains || !graph) return map;
+    for (const node of graph.nodes) {
+      if (node.kind !== 'process') continue;
+      const chain = node.parent
+        ? chains.find(c => c.id === `${chainId}__${node.parent}`)
+        : node.perRow
+          ? chains.find(c => c.id === `${chainId}__${node.id}`)
+          : chains.find(c => c.id === chainId);
+      const process = chain?.processes.find(p => p.id === node.id);
+      if (process) map.set(node.key, process);
+    }
+    return map;
+  }, [inspect.data, chainId, graph]);
+}
+
+/** Next occurrence of each schedule trigger of the chain (by trigger id), from `explain`. */
+export function useNextOccurrences(chainId: string, scheduled: boolean): Record<string, string> {
+  const explain = useExplain(scheduled ? chainId : undefined, 20);
+  return useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const trigger of explain.data?.triggers ?? []) {
+      const next = trigger.occurrences?.find(o => o.runs) ?? trigger.occurrences?.[0];
+      if (next) out[trigger.id] = next.at;
+    }
+    return out;
+  }, [explain.data]);
+}

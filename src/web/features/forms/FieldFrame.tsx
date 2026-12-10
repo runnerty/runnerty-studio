@@ -1,0 +1,194 @@
+import { createContext, useContext, useId } from 'react';
+import type { ReactNode } from 'react';
+import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
+import { pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
+import { cn } from '../../ui/index.ts';
+import type { FieldDiagnostic } from './types.ts';
+
+/** What every field of a form needs from around it. */
+export interface FormEnv {
+  /** Read-only file: every control disabled. */
+  disabled: boolean;
+  /** Diagnostics of the element (paths relative to it). */
+  diagnostics: FieldDiagnostic[];
+}
+
+const FormContext = createContext<FormEnv>({ disabled: false, diagnostics: [] });
+
+export function FormEnvProvider({ value, children }: { value: FormEnv; children: ReactNode }) {
+  return <FormContext.Provider value={value}>{children}</FormContext.Provider>;
+}
+
+export function useFormEnv(): FormEnv {
+  return useContext(FormContext);
+}
+
+/** Diagnostics at a path (`deep`: also inside it). */
+export function useFieldDiagnostics(path: JsonPath, deep = false): FieldDiagnostic[] {
+  const { diagnostics } = useFormEnv();
+  const key = pathToString(path);
+  return diagnostics.filter(
+    d => d.path === key || (deep && key !== '' && (d.path.startsWith(`${key}.`) || d.path.startsWith(`${key}[`)))
+  );
+}
+
+export interface ControlIds {
+  id: string;
+  labelId: string;
+  describedBy?: string;
+  invalid: boolean;
+}
+
+export interface FieldFrameProps {
+  label: ReactNode;
+  /** Path of the value inside the element (focus target and diagnostics). */
+  path: JsonPath;
+  required?: boolean;
+  /** The value is missing (a required field shows a light "Required"). */
+  missing?: boolean;
+  help?: ReactNode;
+  note?: ReactNode;
+  noteTone?: 'info' | 'warning';
+  /** Diagnostics inside the value too (tables, lists, JSON). */
+  deep?: boolean;
+  /** Right of the label: fx, Reset, Override… */
+  actions?: ReactNode;
+  /** Label and control on one line (switches). */
+  inline?: boolean;
+  /** The label is for screen readers only (a section title already says it). */
+  labelHidden?: boolean;
+  className?: string;
+  children: (ids: ControlIds) => ReactNode;
+}
+
+/** A label, a control, its help, notes and the diagnostics of `runnerty validate` at its path. */
+export function FieldFrame({
+  label,
+  path,
+  required,
+  missing,
+  help,
+  note,
+  noteTone = 'info',
+  deep,
+  actions,
+  inline,
+  labelHidden,
+  className,
+  children
+}: FieldFrameProps) {
+  const id = useId();
+  const diagnostics = useFieldDiagnostics(path, deep);
+  const invalid = diagnostics.some(d => d.level === 'error');
+  const describedBy = help || note || diagnostics.length ? `${id}-help` : undefined;
+  const control = children({ id, labelId: `${id}-label`, describedBy, invalid });
+  const labelNode = (
+    <label
+      id={`${id}-label`}
+      htmlFor={id}
+      className={cn('min-w-0 truncate text-xs font-medium text-fg-2', labelHidden && 'sr-only')}
+    >
+      {label}
+      {required && (
+        <span className="ml-0.5 text-fg-3" aria-label="required">
+          *
+        </span>
+      )}
+    </label>
+  );
+  return (
+    <div data-field-path={pathToString(path)} className={cn('flex min-w-0 flex-col gap-1.5 rounded-[6px]', className)}>
+      {inline ? (
+        <div className="flex min-h-7 items-center gap-2">
+          {labelNode}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {actions}
+            {control}
+          </div>
+        </div>
+      ) : labelHidden && !actions ? (
+        <>
+          {labelNode}
+          {control}
+        </>
+      ) : (
+        <>
+          <div className="flex min-h-5 items-center gap-2">
+            {labelNode}
+            {required && missing && <span className="text-2xs text-warning">Required</span>}
+            {actions && <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>}
+          </div>
+          {control}
+        </>
+      )}
+      {(help || note || diagnostics.length > 0) && (
+        <div id={describedBy} className="flex flex-col gap-1">
+          {help && <p className="text-2xs text-fg-3">{help}</p>}
+          {note && <Note tone={noteTone}>{note}</Note>}
+          {diagnostics.map(d => (
+            <DiagnosticNote key={`${d.code}:${d.message}`} diagnostic={d} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A short boxed note (a rule, a warning). */
+export function Note({
+  tone = 'info',
+  children,
+  className
+}: {
+  tone?: 'info' | 'warning' | 'error';
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex items-start gap-1.5 rounded-small px-2 py-1.5 text-2xs',
+        tone === 'warning'
+          ? 'bg-warning-soft text-warning'
+          : tone === 'error'
+            ? 'bg-error-soft text-error'
+            : 'bg-tile text-fg-2',
+        className
+      )}
+    >
+      {tone === 'info' ? (
+        <Info className="mt-px size-3 shrink-0 text-fg-3" aria-hidden="true" />
+      ) : (
+        <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+      )}
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** A diagnostic of validate under its field, with its suggestion. */
+export function DiagnosticNote({ diagnostic, action }: { diagnostic: FieldDiagnostic; action?: ReactNode }) {
+  const tone =
+    diagnostic.level === 'error' ? 'text-error' : diagnostic.level === 'warning' ? 'text-warning' : 'text-info';
+  const Icon = diagnostic.level === 'error' ? CircleAlert : diagnostic.level === 'warning' ? TriangleAlert : Info;
+  return (
+    <div
+      className={cn(
+        'flex items-start gap-1.5 rounded-small px-2 py-1.5 text-2xs',
+        diagnostic.level === 'error'
+          ? 'bg-error-soft'
+          : diagnostic.level === 'warning'
+            ? 'bg-warning-soft'
+            : 'bg-info-soft'
+      )}
+      role="note"
+    >
+      <Icon className={cn('mt-px size-3 shrink-0', tone)} aria-label={diagnostic.level} />
+      <div className="min-w-0 flex-1">
+        <p className={tone}>{diagnostic.message}</p>
+        {diagnostic.suggestion && <p className="mt-0.5 text-fg-2">→ {diagnostic.suggestion}</p>}
+        {action && <div className="mt-1">{action}</div>}
+      </div>
+    </div>
+  );
+}
