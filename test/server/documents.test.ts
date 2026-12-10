@@ -36,7 +36,7 @@ function expectNoSecrets(text: string): void {
 }
 
 describe('documents', () => {
-  it('lists the fixture: 1 config, 1 plan, 6 chains, 3 tests not writable', async () => {
+  it('lists the fixture: 1 config, 1 plan, 6 chains, 3 tests (writable from phase 2)', async () => {
     const res = await studio.api('GET', '/api/documents');
     expect(res.status).toBe(200);
     const { files } = res.json as DocumentSet;
@@ -50,8 +50,8 @@ describe('documents', () => {
     expect(config.eol).toBe('\n');
     expect(files.find(file => file.id === 'chains/orders-pipeline.json')?.kind).toBe('chain');
     for (const test of files.filter(file => file.kind === 'test')) {
-      expect(test.writable).toBe(false);
-      expect(test.readOnlyReason).toBeTruthy();
+      expect(test.writable).toBe(true);
+      expect(test.readOnlyReason).toBeUndefined();
       expect(test.id).toMatch(/^tests\/.+\.test\.json$/);
     }
     for (const file of files) {

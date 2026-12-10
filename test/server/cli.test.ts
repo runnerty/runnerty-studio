@@ -31,7 +31,11 @@ describe('runnerty-studio CLI', () => {
   it('-h and -v', () => {
     const help = cli(['-h']);
     expect(help.status).toBe(0);
-    for (const option of ['--config', '--port', '--no-open', '--env-file']) expect(help.stdout).toContain(option);
+    for (const option of ['--config', '--port', '--no-open', '--env-file', '--offline', '--catalog'])
+      expect(help.stdout).toContain(option);
+    const http = cli(['--catalog', 'http://example.com/modules.json']);
+    expect(http.status).toBe(2);
+    expect(http.stderr).toContain('only an https URL or a local file');
     const version = cli(['-v']);
     expect(version.status).toBe(0);
     expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { visit, printParseErrorCode, type ParseErrorCode } from 'jsonc-parser';
@@ -36,9 +36,25 @@ function realOrNull(file: string): string | null {
   }
 }
 
+/** The real path of a file that may not exist: the realpath of its deepest existing folder, and the rest as given. */
+export function realPathOf(file: string): string | null {
+  const real = realOrNull(file);
+  if (real) return real;
+  const rest: string[] = [];
+  let dir = file;
+  for (;;) {
+    rest.unshift(path.basename(dir));
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+    const realParent = realOrNull(dir);
+    if (realParent) return path.join(realParent, ...rest);
+  }
+}
+
 /**
  * The absolute path of a file id, refused (403) when it is not inside the root, also through a symlink.
- * The file does not need to exist; the folder it would be in must be inside the root.
+ * The file does not need to exist, nor its folders: the deepest folder that exists must be inside the root.
  */
 export function resolveId(root: string, id: unknown): string {
   if (typeof id !== 'string' || !id || id.includes('\0') || path.isAbsolute(id) || /^[a-z]:/i.test(id)) {
@@ -47,14 +63,59 @@ export function resolveId(root: string, id: unknown): string {
   const file = path.resolve(root, id);
   if (!isInside(root, file) || file === root)
     throw new HttpError(403, 'The file is outside the project.', 'outside-root');
-  const real =
-    realOrNull(file) ??
-    (() => {
-      const parent = realOrNull(path.dirname(file));
-      return parent ? path.join(parent, path.basename(file)) : null;
-    })();
-  if (!real || !isInside(root, real)) throw new HttpError(403, 'The file is outside the project.', 'outside-root');
+  const real = realPathOf(file);
+  if (!real || !isInside(root, real) || real === root)
+    throw new HttpError(403, 'The file is outside the project.', 'outside-root');
   return real;
+}
+
+/**
+ * Where a NEW chain file of the id would be (a draft or a save that creates it). Refused: an id that is not the
+ * plain relative path of a `.json` file (no `.`/`..` segments, no symlinked folder: its real path must have that
+ * same id), a test file (`*.test.json`: never created), a path under `node_modules` or a dot-folder, and a file that
+ * exists already (`docs` are the documents: an existing chain is no new one; any other file is not the Studio's).
+ */
+export function resolveNewChainPath(root: string, docs: Pick<FileDoc, 'id'>[], id: unknown): string {
+  const file = resolveId(root, id);
+  const given = id as string;
+  if (toId(root, file) !== given) {
+    throw new HttpError(
+      403,
+      `"${given}" is not a plain path of the project (it has "." or ".." segments, or goes through a symbolic link).`,
+      'bad-id'
+    );
+  }
+  if (!given.endsWith('.json'))
+    throw new HttpError(400, `A new chain file must be a .json file: "${given}" is not.`, 'not-a-chain-path');
+  if (given.endsWith('.test.json'))
+    throw new HttpError(403, `"${given}" is a test file: the Studio never creates or removes them.`, 'test-file');
+  const parts = given.split('/');
+  if (parts.some(part => part === 'node_modules' || part.startsWith('.') || part === '')) {
+    throw new HttpError(
+      403,
+      `"${given}" is under node_modules or a dot-folder: no chain file is created there.`,
+      'forbidden-path'
+    );
+  }
+  if (docs.some(doc => doc.id === given))
+    throw new HttpError(409, `"${given}" is a file of the project already.`, 'exists');
+  if (existsSync(file) || lstatOrNull(file)) {
+    throw new HttpError(
+      403,
+      `"${given}" exists and is not a chain file of the project: the Studio does not write it.`,
+      'exists'
+    );
+  }
+  return file;
+}
+
+function lstatOrNull(file: string): boolean {
+  try {
+    lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function detectEol(text: string): '\n' | '\r\n' {
@@ -185,17 +246,71 @@ export function isPlainChainPath(value: unknown): value is string {
   return typeof value === 'string' && value !== '' && !isUrl(value) && !value.includes('@');
 }
 
-/** The file a chain_path names, as the engine looks for it: from the working directory (root), then from the plan's folder. */
-export function findChainFile(root: string, planPath: string, reference: string): string | null {
+function isFileOnDisk(file: string): boolean {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The file a chain_path names, as the engine looks for it: from the working directory (root), then from the plan's
+ * folder. `exists` says which files there are (default: the disk; a draft or a save passes what there will be).
+ */
+export function findChainFile(
+  root: string,
+  planPath: string,
+  reference: string,
+  exists: (file: string) => boolean = isFileOnDisk
+): string | null {
   const candidates = [path.resolve(root, reference), path.resolve(path.dirname(planPath), reference)];
   for (const candidate of candidates) {
-    try {
-      if (statSync(candidate).isFile()) return realpathSync(candidate);
-    } catch {
-      // next
-    }
+    const real = realPathOf(candidate);
+    if (real && exists(real)) return real;
   }
   return null;
+}
+
+/**
+ * The chain files a config text makes the plan name (its plan file, or its inline plan), with `exists` telling
+ * which files there are, and the plan text to read: `planText(path)` (default: the disk). Null for a remote plan.
+ */
+export function chainFilesNamed(
+  root: string,
+  configPath: string,
+  configText: string,
+  options: { planText?: (planPath: string) => string; exists?: (file: string) => boolean } = {}
+): Set<string> | null {
+  const planPath = resolvePlanPath(root, configPath, configText);
+  let planFile = configPath;
+  let entries: unknown[];
+  if (planPath === null) {
+    const general = generalOf(configText);
+    if (general.plan === undefined || general.plan === null) return null;
+    entries =
+      general.plan && typeof general.plan === 'object' && Array.isArray((general.plan as JsonObject).chains)
+        ? ((general.plan as JsonObject).chains as unknown[])
+        : [];
+  } else {
+    planFile = planPath;
+    let text = '';
+    try {
+      text = options.planText ? options.planText(planPath) : readFileSync(planPath, 'utf8');
+    } catch {
+      text = '';
+    }
+    entries = chainEntriesOf(text);
+  }
+  const named = new Set<string>();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const reference = (entry as JsonObject).chain_path;
+    if (!isPlainChainPath(reference)) continue;
+    const file = findChainFile(root, planFile, reference, options.exists);
+    if (file) named.add(file);
+  }
+  return named;
 }
 
 /** The chains array of a plan text (a plan file or an inline plan). */
@@ -278,9 +393,8 @@ export async function documentPaths(project: ProjectContext): Promise<DocumentPa
 
 export async function readFileDoc(root: string, file: string, kind: FileKind): Promise<FileDoc> {
   const text = await readFile(file, 'utf8');
-  let reason: string | null = kind === 'test' ? 'Tests are read only in this version of the Studio.' : null;
-  const invalid = readOnlyReasonOf(text);
-  if (invalid) reason = invalid;
+  // Test files are writable too (phase 2): the Studio changes them only with operations that keep them in step.
+  const reason = readOnlyReasonOf(text);
   const doc: FileDoc = {
     id: toId(root, file),
     path: file,

@@ -1,5 +1,6 @@
 import type {
   DraftFile,
+  DraftSet,
   ExplainResult,
   ExprRequest,
   ExprResult,
@@ -12,7 +13,7 @@ import type { ProjectContext } from './context.ts';
 import { isInside, toId } from './documents.ts';
 import { HttpError } from './router.ts';
 import { opt, positional, projectArgs, runRunnerty, type CliOptions } from './runnerty-cli.ts';
-import { createShadow, type Shadow } from './shadow.ts';
+import { createShadow, hasShadowDrafts, type Shadow } from './shadow.ts';
 import { mapDiagnostic, resolveDrafts } from './validate.ts';
 
 /**
@@ -68,9 +69,23 @@ interface RawInspect {
   queues?: InspectResult['queues'];
 }
 
-export async function inspect(project: ProjectContext, docs: FileDoc[], drafts?: DraftFile[]): Promise<InspectResult> {
-  const resolved = resolveDrafts(docs, drafts);
-  const shadow: Shadow | null = resolved.byId.size ? await createShadow(project, resolved.shadow) : null;
+/** A shadow of the draft set when it changes what runnerty reads (test drafts aside), else null. */
+async function shadowOf(
+  project: ProjectContext,
+  docs: FileDoc[],
+  drafts?: DraftSet | DraftFile[]
+): Promise<Shadow | null> {
+  const resolved = resolveDrafts(project.root, docs, drafts);
+  const shadowDrafts = { ...resolved.shadow, tests: new Map<string, string>() };
+  return hasShadowDrafts(shadowDrafts) ? createShadow(project, shadowDrafts) : null;
+}
+
+export async function inspect(
+  project: ProjectContext,
+  docs: FileDoc[],
+  drafts?: DraftSet | DraftFile[]
+): Promise<InspectResult> {
+  const shadow = await shadowOf(project, docs, drafts);
   try {
     const map = (text: string): string => (shadow ? shadow.mapText(text) : text);
     const args = [
@@ -116,30 +131,46 @@ export function clampNext(value: unknown): number {
   return Math.min(EXPLAIN_LIMIT, Math.max(1, number));
 }
 
+/**
+ * `runnerty explain CHAIN --next N --json`: of what is on disk, or of a draft set (through the shadow) when `docs`
+ * and a non-empty `drafts` are given.
+ */
 export async function explain(
   project: ProjectContext,
-  query: { chain?: unknown; next?: unknown; at?: unknown }
+  query: { chain?: unknown; next?: unknown; at?: unknown },
+  draft?: { docs: FileDoc[]; drafts: DraftSet }
 ): Promise<ExplainResult> {
   if (typeof query.chain !== 'string' || !query.chain) throw new HttpError(400, '`chain` is required.', 'bad-request');
   const chain = query.chain;
   const next = clampNext(query.next);
   const at = checkDate(query.at, 'at');
-  const args = ['explain', ...projectArgs(project), opt('--next', next)];
-  if (at) args.push(opt('--at', at));
-  const { data, error } = await runJson<Omit<ExplainResult, 'requested' | 'limit'>>(project, args, [chain]);
-  const base = { requested: next, limit: EXPLAIN_LIMIT };
-  if (error !== undefined || !data) {
-    return { chain, diagnostics: [], depends_chains: [], triggers: [], ...base, error: error ?? 'No output' };
+  const shadow = draft ? await shadowOf(project, draft.docs, draft.drafts) : null;
+  try {
+    const map = (text: string): string => (shadow ? shadow.mapText(text) : text);
+    const args = [
+      'explain',
+      ...projectArgs(project, shadow ? { configPath: shadow.configPath, planPath: shadow.planPath } : {}),
+      opt('--next', next)
+    ];
+    if (at) args.push(opt('--at', at));
+    const { data, error } = await runJson<Omit<ExplainResult, 'requested' | 'limit'>>(project, args, [chain]);
+    const base = { requested: next, limit: EXPLAIN_LIMIT };
+    if (error !== undefined || !data) {
+      return { chain, diagnostics: [], depends_chains: [], triggers: [], ...base, error: map(error ?? 'No output') };
+    }
+    const result: ExplainResult = {
+      ...data,
+      chain: data.chain ?? chain,
+      diagnostics: (data.diagnostics ?? []).map(item => mapDiagnostic(project.root, item as never, shadow)),
+      depends_chains: data.depends_chains ?? [],
+      triggers: data.triggers ?? [],
+      ...base
+    };
+    if (typeof data.file === 'string') result.file = map(data.file);
+    return result;
+  } finally {
+    await shadow?.cleanup();
   }
-  const result: ExplainResult = {
-    ...data,
-    chain: data.chain ?? chain,
-    diagnostics: (data.diagnostics ?? []).map(item => mapDiagnostic(project.root, item as never, null)),
-    depends_chains: data.depends_chains ?? [],
-    triggers: data.triggers ?? [],
-    ...base
-  };
-  return result;
 }
 
 // ───────────── expr ─────────────

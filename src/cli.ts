@@ -17,6 +17,9 @@ Options:
   --port <n>            port to listen on, on 127.0.0.1 (default 4400; the next free one if busy)
   --no-open             do not open the browser
   --env-file <path>     env file to give to runnerty (default: .env of the project)
+  --offline             never read the list of official modules from the network: use the last copy read
+                        (in the user's cache folder) or the one shipped with the Studio
+  --catalog <url|path>  read the list of official modules from another https URL or a local file
   -h, --help            show this help
   -v, --version         show the version
 
@@ -31,6 +34,8 @@ interface Args {
   port: number;
   open: boolean;
   envFile?: string;
+  offline: boolean;
+  catalog?: string;
 }
 
 function parse(argv: string[]): Args | 'help' | 'version' {
@@ -43,6 +48,8 @@ function parse(argv: string[]): Args | 'help' | 'version' {
       port: { type: 'string' },
       open: { type: 'boolean', default: true },
       'env-file': { type: 'string' },
+      offline: { type: 'boolean', default: false },
+      catalog: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
     }
@@ -56,7 +63,21 @@ function parse(argv: string[]): Args | 'help' | 'version' {
     port = Number(values.port);
     if (!/^\d+$/.test(values.port) || port < 1 || port > 65535) throw new StartError(`Invalid port: ${values.port}`);
   }
-  return { dir: positionals[0], config: values.config, port, open: values.open !== false, envFile: values['env-file'] };
+  const catalog = values.catalog;
+  if (catalog !== undefined) {
+    if (!catalog) throw new StartError('--catalog needs an https URL or a file.');
+    if (/^[a-z][a-z0-9+.-]*:/i.test(catalog) && !/^https:\/\//i.test(catalog) && !/^[a-z]:[\\/]/i.test(catalog))
+      throw new StartError(`--catalog: only an https URL or a local file is read (not ${catalog}).`);
+  }
+  return {
+    dir: positionals[0],
+    config: values.config,
+    port,
+    open: values.open !== false,
+    envFile: values['env-file'],
+    offline: values.offline === true,
+    catalog
+  };
 }
 
 async function createRuns(project: ProjectContext): Promise<RunService> {
@@ -95,7 +116,8 @@ async function main(): Promise<void> {
     runs,
     token: process.env.STUDIO_TOKEN || undefined,
     port: args.port,
-    devOrigin
+    devOrigin,
+    catalog: { offline: args.offline, source: args.catalog }
   });
 
   const lines = [

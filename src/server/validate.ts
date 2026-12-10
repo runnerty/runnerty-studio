@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import type { Diagnostic, DraftFile, FileDoc, ValidateResult } from '../shared/api.ts';
+import type { Diagnostic, DraftFile, DraftSet, FileDoc, ValidateResult } from '../shared/api.ts';
 import type { ProjectContext } from './context.ts';
-import { isInside, toId } from './documents.ts';
+import { isInside, resolveNewChainPath, toId } from './documents.ts';
 import { HttpError } from './router.ts';
 import { projectArgs, runRunnertyJson } from './runnerty-cli.ts';
 import { createShadow, type Shadow, type ShadowDrafts } from './shadow.ts';
@@ -34,29 +34,78 @@ interface RawValidate {
 /** Drafts resolved against the documents: only the ones that differ from disk. */
 export interface ResolvedDrafts {
   shadow: ShadowDrafts;
-  /** id → text, of the drafts kept. */
+  /** id → text, of the drafts kept that change what runnerty validates (config, plan, chains, new chains). */
   byId: Map<string, string>;
+  /** Ids of the chain files the draft deletes. */
+  removed: string[];
+  /** id → text of the test files that differ from disk (they do not change what validate says). */
+  tests: Map<string, string>;
 }
 
-export function resolveDrafts(docs: FileDoc[], drafts: DraftFile[] | undefined): ResolvedDrafts {
-  const shadow: ShadowDrafts = { chains: new Map() };
-  const byId = new Map<string, string>();
-  if (drafts !== undefined && !Array.isArray(drafts))
+/** A DraftSet as a route gets it (phase 1 sent a bare list of drafts). */
+export function draftSetOf(value: unknown): DraftSet {
+  if (value === undefined || value === null) return {};
+  if (Array.isArray(value)) return { drafts: value as DraftFile[] };
+  if (typeof value !== 'object') throw new HttpError(400, 'Invalid draft set.', 'bad-request');
+  const set = value as DraftSet;
+  if (set.drafts !== undefined && set.drafts !== null && !Array.isArray(set.drafts))
     throw new HttpError(400, '`drafts` must be a list.', 'bad-request');
+  if (set.removed !== undefined && set.removed !== null && !Array.isArray(set.removed))
+    throw new HttpError(400, '`removed` must be a list.', 'bad-request');
+  return { drafts: set.drafts ?? undefined, removed: set.removed ?? undefined };
+}
+
+/**
+ * Resolves a draft set against the documents on disk:
+ *   - a draft of a document that differs from it is kept (config, plan, chain; a test apart, in `tests`);
+ *   - a draft whose id is no document is a NEW chain file (`resolveNewChainPath`: a plain `.json` path inside the
+ *     root, not a test, not under node_modules or a dot-folder, not an existing file). Whether the drafted plan
+ *     names it is not checked here: a live draft can be half done; one that is not named is simply not read;
+ *   - `removed` are ids of chain files of the project.
+ */
+export function resolveDrafts(root: string, docs: FileDoc[], set: DraftSet | DraftFile[] | undefined): ResolvedDrafts {
+  const { drafts, removed } = draftSetOf(set);
+  const shadow: ShadowDrafts = { chains: new Map(), created: new Map(), removed: new Set(), tests: new Map() };
+  const byId = new Map<string, string>();
+  const tests = new Map<string, string>();
+  const seen = new Set<string>();
   for (const draft of drafts ?? []) {
     if (!draft || typeof draft.id !== 'string' || typeof draft.text !== 'string') {
       throw new HttpError(400, 'Every draft needs an `id` and a `text`.', 'bad-request');
     }
+    if (seen.has(draft.id)) throw new HttpError(400, `The draft "${draft.id}" is given twice.`, 'bad-request');
+    seen.add(draft.id);
     const doc = docs.find(item => item.id === draft.id);
-    if (!doc) throw new HttpError(404, `No file of the project has the id "${draft.id}".`, 'unknown-file');
+    if (!doc) {
+      const file = resolveNewChainPath(root, docs, draft.id);
+      byId.set(draft.id, draft.text);
+      shadow.created?.set(file, draft.text);
+      continue;
+    }
     if (doc.text === draft.text) continue;
-    if (doc.kind === 'test') continue;
+    if (doc.kind === 'test') {
+      tests.set(doc.id, draft.text);
+      shadow.tests?.set(doc.path, draft.text);
+      continue;
+    }
     byId.set(doc.id, draft.text);
     if (doc.kind === 'config') shadow.config = draft.text;
     else if (doc.kind === 'plan') shadow.plan = draft.text;
     else shadow.chains.set(doc.path, draft.text);
   }
-  return { shadow, byId };
+  const removedIds: string[] = [];
+  for (const id of removed ?? []) {
+    if (typeof id !== 'string') throw new HttpError(400, '`removed` must be a list of file ids.', 'bad-request');
+    if (seen.has(id)) throw new HttpError(400, `"${id}" is both drafted and removed.`, 'bad-request');
+    seen.add(id);
+    const doc = docs.find(item => item.id === id);
+    if (!doc) throw new HttpError(404, `No file of the project has the id "${id}".`, 'unknown-file');
+    if (doc.kind !== 'chain')
+      throw new HttpError(403, `Only chain files can be removed: ${id} is the ${doc.kind} file.`, 'not-removable');
+    removedIds.push(id);
+    shadow.removed?.add(doc.path);
+  }
+  return { shadow, byId, removed: removedIds.sort(), tests };
 }
 
 function mapDiagnostic(root: string, raw: RawDiagnostic, shadow: Shadow | null): Diagnostic {
@@ -126,6 +175,7 @@ export class Validator {
     for (const [id, text] of [...drafts.byId].sort((a, b) => a[0].localeCompare(b[0]))) {
       hash.update(`\0draft\0${id}\0${text}`);
     }
+    for (const id of drafts.removed) hash.update(`\0removed\0${id}`);
     return hash.digest('hex');
   }
 
@@ -151,16 +201,22 @@ export class Validator {
     return result;
   }
 
+  /** Runs another runnerty command in the same queue (one CLI at a time): `runnerty test`. */
+  exclusive<T>(task: () => Promise<T>): Promise<T> {
+    return this.serialize(task, undefined);
+  }
+
   /**
-   * Validates `drafts` (only the ones that differ from `docs`) over the disk. `live`: a ticket of `liveTicket()`;
-   * the validation is dropped if a newer live one arrived before it starts. A save's validation has none.
+   * Validates a draft set (only the drafts that differ from `docs`, new chain files and removed ones) over the
+   * disk. `live`: a ticket of `liveTicket()`; the validation is dropped if a newer live one arrived before it
+   * starts. A save's validation has none.
    */
   async validate(
     docs: FileDoc[],
-    drafts: DraftFile[] | undefined,
+    drafts: DraftSet | DraftFile[] | undefined,
     options: { live?: number } = {}
   ): Promise<ValidateResult> {
-    const resolved = resolveDrafts(docs, drafts);
+    const resolved = resolveDrafts(this.project.root, docs, drafts);
     const key = await this.cacheKey(docs, resolved);
     const cached = this.cache.get(key);
     if (cached) return structuredClone(cached);
@@ -178,7 +234,11 @@ export class Validator {
 
   private async run(drafts: ResolvedDrafts): Promise<ValidateResult> {
     const project = this.project;
-    const shadow = drafts.byId.size ? await createShadow(project, drafts.shadow) : null;
+    // Test drafts do not change what validate says: no shadow for them alone.
+    const shadow =
+      drafts.byId.size || drafts.removed.length
+        ? await createShadow(project, { ...drafts.shadow, tests: new Map() })
+        : null;
     try {
       this.calls++;
       const args = [

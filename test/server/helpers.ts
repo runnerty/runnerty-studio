@@ -154,6 +154,8 @@ export async function startStudio(
     port: 0,
     webDir: path.join(REPO, '.tmp', 'no-web'),
     debounceMs: 100,
+    // Never the network in tests: the shipped list of modules, no user cache.
+    catalog: { offline: true, cacheDir: null },
     ...options
   });
   const port = server.port;

@@ -1,29 +1,33 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type {
-  DraftFile,
+  ExplainRequest,
   ExprRequest,
   FileDoc,
+  ModuleAddRequest,
   RunPreviewRequest,
   RunRequest,
   SaveRequest,
   SaveResult,
   StudioEvent,
-  ValidateRequest
+  TestRunRequest
 } from '../shared/api.ts';
 import { Auth, newToken } from './auth.ts';
+import { CatalogSource, majorOf, moduleCatalog, type CatalogOptions } from './catalog.ts';
 import type { ProjectContext } from './context.ts';
-import { loadDocuments, readFileDoc, resolveId, toId } from './documents.ts';
+import { loadDocuments, readFileDoc } from './documents.ts';
 import { explain, expr, FunctionCatalog, inspect } from './engine.ts';
 import { EventHub } from './events.ts';
-import { formatForSave } from './format.ts';
+import { checkPackageName, ModuleAdder, type ModuleAdderOptions } from './module-add.ts';
 import { EnvRedactor, ProjectInfoSource, readEnvEntries, refreshPlanPath, STUDIO_VERSION } from './project.ts';
 import { HttpError, readJsonBody, Router, sendError, sendJson, type RouteContext } from './router.ts';
 import type { RunService } from './runs/service.ts';
+import { prepareSave } from './save.ts';
 import { removeStaleShadows } from './shadow.ts';
 import { serveStatic, defaultWebDir } from './static.ts';
+import { runTests } from './tests.ts';
 import { recoverInterruptedSaves, transactionalWrite, type Recovery, type TxHooks } from './txsave.ts';
-import { newErrors, Validator } from './validate.ts';
+import { draftSetOf, newErrors, Validator } from './validate.ts';
 import { ProjectWatcher } from './watch.ts';
 
 export interface StudioServerOptions {
@@ -43,6 +47,10 @@ export interface StudioServerOptions {
   debounceMs?: number;
   /** Fault injection for the transactional save (tests). */
   txHooks?: TxHooks;
+  /** Where the list of official modules comes from (`--offline`, `--catalog`; tests inject the fetch). */
+  catalog?: CatalogOptions;
+  /** `runnerty add` jobs (tests inject the spawn). */
+  moduleAdd?: Pick<ModuleAdderOptions, 'spawn' | 'env' | 'timeoutMs' | 'maxLogLines'>;
 }
 
 export interface StudioServer {
@@ -90,10 +98,13 @@ function asObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function draftsOf(value: unknown): DraftFile[] | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (!Array.isArray(value)) throw new HttpError(400, '`drafts` must be a list.', 'bad-request');
-  return value as DraftFile[];
+/** An AbortSignal that fires when the client goes away before the answer is sent. */
+function abandoned(res: ServerResponse): AbortSignal {
+  const controller = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) controller.abort();
+  });
+  return controller.signal;
 }
 
 export async function createStudioServer(options: StudioServerOptions): Promise<StudioServer> {
@@ -127,13 +138,7 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
     onFiles: (changed, removed) => {
       void refreshRedactor().finally(() => hub.send({ type: 'files', changed, removed }));
     },
-    onProject: () => {
-      refreshPlanPath(project);
-      info.invalidate();
-      validator.invalidate();
-      functions.invalidate();
-      void refreshRedactor().finally(() => hub.send({ type: 'project' }));
-    }
+    onProject: () => refreshProject()
   });
   watcher.rememberAll(await loadDocuments(project));
 
@@ -146,41 +151,17 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
 
   let saving: Promise<unknown> = Promise.resolve();
   const save = async (request: SaveRequest): Promise<SaveResult> => {
-    const body = asObject(request);
-    if (!Array.isArray(body.files) || !body.files.length)
-      throw new HttpError(400, '`files` must be a non-empty list.', 'bad-request');
-    const files = body.files as SaveRequest['files'];
-    const ids = new Set<string>();
-    for (const file of files) {
-      if (!file || typeof file.id !== 'string' || typeof file.text !== 'string' || typeof file.baseHash !== 'string') {
-        throw new HttpError(400, 'Every file needs `id`, `text` and `baseHash`.', 'bad-request');
-      }
-      if (ids.has(file.id)) throw new HttpError(400, `The file "${file.id}" is given twice.`, 'bad-request');
-      ids.add(file.id);
-      resolveId(project.root, file.id);
-    }
     const docs = await loadDocuments(project);
-    const targets = files.map(file => {
-      const doc = docs.find(item => item.id === file.id);
-      if (!doc) throw new HttpError(404, `No file of the project has the id "${file.id}".`, 'unknown-file');
-      if (!doc.writable) {
-        throw new HttpError(
-          403,
-          `${doc.id} is read only: ${doc.readOnlyReason ?? 'the Studio does not write it.'}`,
-          'read-only'
-        );
-      }
-      return { doc, file };
-    });
-    const conflicts = targets
-      .filter(({ doc, file }) => doc.hash !== file.baseHash)
-      .map(({ doc }) => ({ id: doc.id, diskHash: doc.hash }));
-    if (conflicts.length) return { ok: false, reason: 'conflict', conflicts };
+    const prepared = await prepareSave(project, docs, asObject(request));
+    if ('conflicts' in prepared) return { ok: false, reason: 'conflict', conflicts: prepared.conflicts };
+    const { writes, creates, removes } = prepared;
 
-    const formatted = await Promise.all(targets.map(({ doc, file }) => formatForSave(doc, file.text)));
-    if (body.force !== true) {
-      const drafts = targets.map(({ doc }, index) => ({ id: doc.id, text: formatted[index] }));
-      const [draft, disk] = [await validator.validate(docs, drafts), await validator.validate(docs, [])];
+    if ((request as { force?: unknown }).force !== true) {
+      const set = {
+        drafts: [...writes, ...creates].map(item => ({ id: item.id, text: item.text })),
+        removed: removes.map(item => item.id)
+      };
+      const [draft, disk] = [await validator.validate(docs, set), await validator.validate(docs, [])];
       if (draft.error || disk.error) {
         return {
           ok: false,
@@ -193,40 +174,91 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       if (added.length) return { ok: false, reason: 'validation', newErrors: added, diagnostics: draft.diagnostics };
     }
 
+    const entries = [
+      ...writes.map(item => ({ path: item.path, baseHash: item.baseHash, text: item.text })),
+      ...creates.map(item => ({ path: item.path, baseHash: null, text: item.text, mode: item.mode })),
+      ...removes.map(item => ({ path: item.path, baseHash: item.baseHash, remove: true as const }))
+    ];
+    const ids = new Map(entries.map((entry, index) => [entry.path, [...writes, ...creates, ...removes][index].id]));
     const outcome = await watcher.exclusive(async () => {
-      const result = await transactionalWrite(
-        project.root,
-        targets.map(({ doc, file }, index) => ({ path: doc.path, baseHash: file.baseHash, text: formatted[index] })),
-        options.txHooks
+      const result = await transactionalWrite(project.root, entries, options.txHooks);
+      if (!result.ok) return { result };
+      if (writes.some(item => item.kind === 'config' || item.kind === 'plan') || creates.length || removes.length)
+        refreshPlanPath(project);
+      const now = await loadDocuments(project);
+      const written = await Promise.all(
+        [...writes, ...creates].map(
+          async item => now.find(doc => doc.id === item.id) ?? (await readFileDoc(project.root, item.path, item.kind))
+        )
       );
-      if (!result.ok) return { result, written: [] as FileDoc[] };
-      const written = await Promise.all(targets.map(({ doc }) => readFileDoc(project.root, doc.path, doc.kind)));
-      watcher.remember(written);
-      return { result, written };
+      // A plan that names other chain files now: they are documents too; and the ones it no longer names (removed
+      // or not) are gone from the documents.
+      const extra = now.filter(
+        doc => !written.some(item => item.id === doc.id) && !docs.some(item => item.id === doc.id)
+      );
+      const removed = docs.filter(doc => !now.some(item => item.id === doc.id)).map(doc => doc.id);
+      watcher.remember([...written, ...extra], removed);
+      return { result, now, written, extra, removed };
     });
-    const { result, written } = outcome;
+    const { result } = outcome;
     if (!result.ok) {
       if (result.reason === 'conflict') {
         return {
           ok: false,
           reason: 'conflict',
-          conflicts: result.conflicts.map(item => ({ id: toId(project.root, item.path), diskHash: item.diskHash }))
+          conflicts: result.conflicts.map(item => ({ id: ids.get(item.path) ?? item.path, diskHash: item.diskHash }))
         };
       }
       return result;
     }
-    if (targets.some(({ doc }) => doc.kind === 'config' || doc.kind === 'plan')) refreshPlanPath(project);
-    const now = await loadDocuments(project);
-    // A plan that names other chain files now: they are documents too.
-    const extra = now.filter(
-      doc => !written.some(item => item.id === doc.id) && !docs.some(item => item.id === doc.id)
-    );
-    const removed = docs.filter(doc => !now.some(item => item.id === doc.id)).map(doc => doc.id);
-    watcher.remember(extra, removed);
+    const { now, written, extra, removed } = outcome as Required<typeof outcome>;
     await refreshRedactor(now);
+    // One event for the whole change; the watcher already knows these hashes and does not announce it again.
     hub.send({ type: 'files', changed: [...written, ...extra], removed });
     const diagnostics = await validator.validate(now, []);
-    return { ok: true, files: written, diagnostics: diagnostics.diagnostics };
+    const answer: SaveResult = { ok: true, files: written, diagnostics: diagnostics.diagnostics };
+    if (removed.length) answer.removed = removed;
+    return answer;
+  };
+
+  // ───────────── modules ─────────────
+
+  const catalogSource = new CatalogSource({ studioVersion: STUDIO_VERSION, ...options.catalog });
+  const refreshProject = (): void => {
+    refreshPlanPath(project);
+    info.invalidate();
+    validator.invalidate();
+    functions.invalidate();
+    void refreshRedactor().finally(() => hub.send({ type: 'project' }));
+  };
+  const adder = new ModuleAdder(project, {
+    ...options.moduleAdd,
+    onJob: job => hub.send({ type: 'module-add', job }),
+    onLog: (id, lines) => hub.send({ type: 'module-add-log', id, lines }),
+    // The modules are scanned again; the watcher announces config.json / package.json / plan sample changes.
+    onEnd: () => refreshProject()
+  });
+  const addModule = async (request: ModuleAddRequest): Promise<unknown> => {
+    const body = asObject(request) as unknown as ModuleAddRequest;
+    const name = checkPackageName(body.name);
+    // Only modules of the official list, and only with a version for the project's Runnerty major.
+    const catalog = await moduleCatalog(catalogSource, project);
+    const entry = catalog.modules.find(item => item.name === name);
+    if (!entry) {
+      throw new HttpError(
+        403,
+        `${name} is not in the list of official modules: the Studio only adds those. Install others with npm.`,
+        'not-in-catalog'
+      );
+    }
+    if (!entry.support) {
+      throw new HttpError(
+        409,
+        `${name} has no version for Runnerty ${majorOf(project.engineVersion)} yet (it has for ${entry.majors.join(', ')}).`,
+        'unsupported-module'
+      );
+    }
+    return adder.start(body);
   };
 
   // ───────────── routes ─────────────
@@ -240,8 +272,8 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
     })
     .post('/api/validate', async ({ body }) => {
       const live = validator.liveTicket();
-      const request = asObject(await body()) as unknown as ValidateRequest;
-      return validator.validate(await loadDocuments(project), draftsOf(request.drafts), { live });
+      const request = draftSetOf(asObject(await body()));
+      return validator.validate(await loadDocuments(project), request, { live });
     })
     .post('/api/save', async ({ body }) => {
       const request = (await body()) as SaveRequest;
@@ -250,8 +282,8 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       return run;
     })
     .post('/api/inspect', async ({ body }) => {
-      const request = asObject(await body());
-      return inspect(project, await loadDocuments(project), draftsOf(request.drafts));
+      const request = draftSetOf(asObject(await body()));
+      return inspect(project, await loadDocuments(project), request);
     })
     .get('/api/explain', ({ query }) =>
       explain(project, {
@@ -260,6 +292,28 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
         at: query.get('at') ?? undefined
       })
     )
+    .post('/api/explain', async ({ body }) => {
+      const request = asObject(await body()) as unknown as ExplainRequest;
+      const drafts = draftSetOf(request);
+      return explain(project, request, { docs: await loadDocuments(project), drafts });
+    })
+    .post('/api/tests/run', async ({ body, res }) => {
+      const request = asObject(await body()) as unknown as TestRunRequest;
+      const signal = abandoned(res);
+      // One runnerty at a time: in the queue of the validations.
+      return validator.exclusive(async () =>
+        signal.aborted
+          ? { tests: [], passed: 0, failed: 0, skipped: 0, error: 'Stopped: the request was abandoned.' }
+          : runTests(project, await loadDocuments(project), request, { signal })
+      );
+    })
+    .get('/api/modules/catalog', ({ query }) => moduleCatalog(catalogSource, project, query.get('refresh') === '1'))
+    .post('/api/modules/add', async ({ body }) => addModule((await body()) as ModuleAddRequest))
+    .get('/api/modules/add/:id', ({ params }) => {
+      const job = adder.get(params.id);
+      if (!job) throw new HttpError(404, 'No module job with that id.', 'unknown-job');
+      return job;
+    })
     .post('/api/expr', async ({ body }) => expr(project, asObject(await body()) as ExprRequest))
     .get('/api/functions', () => functions.get())
     .post('/api/runs/preview', async ({ body }) => {
@@ -354,6 +408,7 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       if (closed) return;
       closed = true;
       for (const stop of unsubscribe) stop();
+      await adder.close();
       hub.close();
       await watcher.close();
       await new Promise<void>(resolve => {

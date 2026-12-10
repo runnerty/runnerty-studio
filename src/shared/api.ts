@@ -10,8 +10,13 @@
  *   GET  /api/documents                                            -> DocumentSet
  *   POST /api/validate           ValidateRequest                   -> ValidateResult
  *   POST /api/save               SaveRequest                       -> SaveResult
- *   POST /api/inspect            { drafts?: DraftFile[] }          -> InspectResult
- *   GET  /api/explain?chain=ID&next=20[&at=ISO]                    -> ExplainResult
+ *   POST /api/inspect            DraftSet                          -> InspectResult
+ *   GET  /api/explain?chain=ID&next=20[&at=ISO]                    -> ExplainResult   (what is on disk)
+ *   POST /api/explain            ExplainRequest                    -> ExplainResult   (a draft)
+ *   POST /api/tests/run          TestRunRequest                    -> TestRunResult
+ *   GET  /api/modules/catalog[?refresh=1]                          -> ModuleCatalog
+ *   POST /api/modules/add        ModuleAddRequest                  -> ModuleAddJob
+ *   GET  /api/modules/add/:id                                      -> ModuleAddJob     (with log)
  *   POST /api/expr               ExprRequest                       -> ExprResult
  *   GET  /api/functions                                            -> { functions: FunctionEntry[] }
  *   POST /api/runs/preview       RunPreviewRequest                 -> RunPreview
@@ -39,7 +44,10 @@ export interface FileDoc {
   /** Absolute path. */
   path: string;
   kind: FileKind;
-  /** False for tests (read only in this phase), remote files, invalid JSON or duplicate keys. */
+  /**
+   * False for remote files, invalid JSON or duplicate keys. Test files are writable from phase 2, but the Studio
+   * only changes them through operations that must keep them in step with the plan (renaming an id).
+   */
   writable: boolean;
   readOnlyReason?: string;
   text: string;
@@ -67,6 +75,75 @@ export interface ModuleInfo {
   kind: ModuleKind;
   version: string;
   schema: { config?: JsonSchema; params?: JsonSchema };
+  /**
+   * The entries of the module's own sample config (`scaffold/config.json`: its `executors`, `notifiers` or
+   * `triggers` items), to prefill a new declaration. Sample secrets are never sent: values of keys that look
+   * like secrets are replaced by `@ENV(NAME)` suggestions.
+   */
+  sample?: Record<string, unknown>[];
+}
+
+/**
+ * An official module, from the list of official modules (catalog/modules.json format 1: the file of the
+ * runnerty/modules repository, or the copy the Studio ships), seen from this project.
+ */
+export interface CatalogModule {
+  /** Package name: `@runnerty/executor-http`. */
+  name: string;
+  kind: 'executor' | 'notifier' | 'trigger';
+  /** Short name: `HTTP`, `Amazon S3`. */
+  title: string;
+  description: string;
+  repository: string;
+  docs?: string;
+  tags: string[];
+  /** Runnerty majors it has versions for (`[3, 4]`). */
+  majors: number[];
+  /** What to install for the project's Runnerty major, or undefined when it has no version for it. */
+  support?: { tag: string; range: string; status?: 'stable' | 'beta' | 'alpha' };
+  deprecated?: string;
+  installed: boolean;
+  installedVersion?: string;
+}
+
+export interface ModuleCatalog {
+  modules: CatalogModule[];
+  /** The project's Runnerty major, which `support` refers to. */
+  major: number;
+  /**
+   * Where the list comes from: `remote` (just read from the official URL), `cache` (read from it earlier),
+   * `bundled` (the copy shipped with the Studio: offline, `--offline`, or the official file could not be read).
+   */
+  source: 'remote' | 'cache' | 'bundled';
+  /** The URL of the official list, when it is used. */
+  url?: string;
+  /** When the list was read from `url`. */
+  fetchedAt?: string;
+  /** Why the official list could not be used (the bundled copy is then served). */
+  error?: string;
+}
+
+export interface ModuleAddRequest {
+  /** A package name, and nothing else: no version, path, URL or tarball. */
+  name: string;
+  /**
+   * Also let `runnerty add` apply the module's sample: its config entries, a `plan_<module>_sample.json` and
+   * assets. Default false (`--without_scaffold`): the Studio declares the module itself with a form.
+   */
+  scaffold?: boolean;
+}
+
+/** One `runnerty add <module>` started from the Studio. It installs a package with npm in the project. */
+export interface ModuleAddJob {
+  id: string;
+  name: string;
+  /** The command as run, for the user to read. */
+  command: string;
+  status: 'running' | 'done' | 'failed';
+  exitCode?: number | null;
+  startedAt: string;
+  endedAt?: string;
+  log?: LogLine[];
 }
 
 export interface EnvName {
@@ -124,8 +201,17 @@ export interface DraftFile {
   text: string;
 }
 
-export interface ValidateRequest {
-  /** Files whose content differs from disk. Empty = validate what is on disk. */
+/**
+ * The project as the editor has it, as differences from disk. Empty = what is on disk.
+ * A draft whose id is not a file of the project is a NEW chain file (it must be named by a `chain_path` of the
+ * plan as drafted); `removed` are chain files the draft deletes (the drafted plan no longer names them).
+ */
+export interface DraftSet {
+  drafts?: DraftFile[];
+  removed?: string[];
+}
+
+export interface ValidateRequest extends DraftSet {
   drafts: DraftFile[];
 }
 
@@ -138,18 +224,29 @@ export interface ValidateResult {
 }
 
 export interface SaveFile extends DraftFile {
-  /** Hash of the disk content the edit started from. */
-  baseHash: string;
+  /**
+   * Hash of the disk content the edit started from. `null`: the file does not exist and the save creates it
+   * (a new chain file; a conflict if a file is there by then).
+   */
+  baseHash: string | null;
 }
 
+/**
+ * One transaction: every file is written, created and removed, or none is.
+ * What may be written: the config, the plan, chain files, and (from phase 2) existing `*.test.json` files.
+ * What may be created or removed: chain files only, and only together with the plan that names / stops naming
+ * them (the plan as it will be after this save).
+ */
 export interface SaveRequest {
   files: SaveFile[];
+  /** Chain files to delete, with the hash of the content the user saw. */
+  remove?: { id: string; baseHash: string }[];
   /** Write even though the draft brings new errors of `runnerty validate`. */
   force?: boolean;
 }
 
 export type SaveResult =
-  | { ok: true; files: FileDoc[]; diagnostics: Diagnostic[] }
+  | { ok: true; files: FileDoc[]; removed?: string[]; diagnostics: Diagnostic[] }
   | { ok: false; reason: 'conflict'; conflicts: { id: string; diskHash: string | null }[] }
   | { ok: false; reason: 'validation'; newErrors: Diagnostic[]; diagnostics: Diagnostic[] }
   | { ok: false; reason: 'failed'; error: string; restored: boolean };
@@ -235,6 +332,44 @@ export interface ExplainResult {
   /** How many occurrences were asked for, and the most the CLI gives (100). */
   requested: number;
   limit: number;
+  error?: string;
+}
+
+export interface ExplainRequest extends DraftSet {
+  chain: string;
+  /** 1..100 (default 20). */
+  next?: number;
+  at?: string;
+}
+
+// ───────────────────────────── Tests (runnerty test) ─────────────────────────────
+
+export interface TestRunRequest extends DraftSet {
+  /** Test files to run (ids). Default: every `*.test.json` of the project. */
+  files?: string[];
+  /** Only cases whose name contains this text. */
+  name?: string;
+}
+
+export interface TestCaseResult {
+  /** Absolute path of the test file, and its id when it is a file of the project. */
+  file: string;
+  fileId?: string;
+  name: string;
+  passed: boolean;
+  /** One line per mismatch, as `runnerty test` words them. */
+  failures: string[];
+  /** What happened in the case (`runnerty test --json` → `result`), as the CLI gives it. */
+  result?: unknown;
+  error?: string;
+}
+
+export interface TestRunResult {
+  tests: TestCaseResult[];
+  passed: number;
+  failed: number;
+  skipped: number;
+  /** Set when `runnerty test` itself could not run. */
   error?: string;
 }
 
@@ -398,4 +533,7 @@ export type StudioEvent =
   /** Modules, .env names or the engine changed: ask for /api/project again. */
   | { type: 'project' }
   | { type: 'run'; run: RunSnapshot }
-  | { type: 'run-log'; id: string; lines: LogLine[] };
+  | { type: 'run-log'; id: string; lines: LogLine[] }
+  /** A `runnerty add` job changed (without its log), and its new log lines. */
+  | { type: 'module-add'; job: ModuleAddJob }
+  | { type: 'module-add-log'; id: string; lines: LogLine[] };

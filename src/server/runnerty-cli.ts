@@ -22,6 +22,12 @@ export interface CliOptions {
   timeoutMs?: number;
   env?: Record<string, string | undefined>;
   signal?: AbortSignal;
+  /**
+   * Start it in a process group of its own and end the whole group (SIGTERM on abort, SIGKILL on timeout): for
+   * commands that start processes of their own (`runnerty test` runs each case in a child, `runnerty add` runs npm).
+   * An abort then does not reject: the result comes back with the signal.
+   */
+  group?: boolean;
 }
 
 /** `--name=value`: the value can never be taken as another option. */
@@ -58,25 +64,60 @@ export function spawnRunnerty(project: ProjectContext, args: string[], options: 
     cwd: project.root,
     env: cliEnv(options.env),
     stdio: ['ignore', 'pipe', 'pipe'],
-    signal: options.signal
+    // A group is ended by `killGroup`, never by the signal of spawn (that would end only its first process).
+    signal: options.group ? undefined : options.signal,
+    detached: options.group === true
   });
+}
+
+/** Sends `signal` to the process group of a child started with `group` (to the child alone when it has none). */
+export function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, signal);
+    else child.kill(signal);
+  } catch {
+    try {
+      child.kill(signal);
+    } catch {
+      // gone
+    }
+  }
 }
 
 /** Runs runnerty to its end and collects what it printed. It never rejects for a non-zero exit code. */
 export function runRunnerty(project: ProjectContext, args: string[], options: CliOptions = {}): Promise<CliResult> {
   return new Promise((resolve, reject) => {
+    if (options.group && options.signal?.aborted) {
+      resolve({ code: null, signal: 'SIGTERM', stdout: '', stderr: 'Aborted.' });
+      return;
+    }
     const child = spawnRunnerty(project, args, options);
     let stdout = '';
     let stderr = '';
     child.stdout?.setEncoding('utf8').on('data', chunk => (stdout += chunk));
     child.stderr?.setEncoding('utf8').on('data', chunk => (stderr += chunk));
-    const timer = setTimeout(() => child.kill('SIGKILL'), options.timeoutMs ?? 60_000);
-    child.on('error', error => {
+    const stop = (signal: NodeJS.Signals): void => {
+      if (options.group) killGroup(child, signal);
+      else child.kill(signal);
+    };
+    const timer = setTimeout(() => stop('SIGKILL'), options.timeoutMs ?? 60_000);
+    const onAbort = (): void => {
+      stop('SIGTERM');
+      // What does not end on SIGTERM is ended for sure.
+      setTimeout(() => stop('SIGKILL'), 3000).unref();
+    };
+    if (options.group) options.signal?.addEventListener('abort', onAbort, { once: true });
+    const done = (): void => {
       clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
+    };
+    child.on('error', error => {
+      done();
       reject(error);
     });
     child.on('close', (code, signal) => {
-      clearTimeout(timer);
+      done();
       resolve({ code, signal, stdout, stderr });
     });
   });

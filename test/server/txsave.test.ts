@@ -193,3 +193,88 @@ describe('transactional save', () => {
     }
   });
 });
+
+describe('transactional save: creations and removals', () => {
+  it('creates a file in new folders with its mode, removes another, and leaves no trash', async () => {
+    const created = path.join(root, 'new', 'deep', 'd.json');
+    const result = await transactionalWrite(root, [
+      { path: created, baseHash: null, text: '{ "created": true }\n', mode: 0o640 },
+      { path: path.join(root, 'a.json'), baseHash: hashText('{ "original": 0 }\n'), remove: true }
+    ]);
+    expect(result).toEqual({ ok: true, hashes: [hashText('{ "created": true }\n'), null] });
+    expect(readFileSync(created, 'utf8')).toBe('{ "created": true }\n');
+    expect(statSync(created).mode & 0o777).toBe(0o640);
+    expect(existsSync(path.join(root, 'a.json'))).toBe(false);
+    expect(readdirSync(root).filter(name => name.startsWith('.') && name !== '.runnerty')).toEqual([]);
+    expectClean();
+  });
+
+  it('a file that appears before its creation is a conflict, and the rest is undone', async () => {
+    const created = path.join(root, 'new', 'd.json');
+    const result = await transactionalWrite(
+      root,
+      [
+        { path: path.join(root, 'b.json'), baseHash: hashText('{ "original": 1 }\n'), remove: true },
+        { path: created, baseHash: null, text: '{}\n' }
+      ],
+      {
+        beforeRename: index => {
+          if (index === 1) writeFileSync(created, '{ "someone": "else" }\n');
+        }
+      }
+    );
+    expect(result).toEqual({
+      ok: false,
+      reason: 'conflict',
+      conflicts: [{ path: created, diskHash: hashText('{ "someone": "else" }\n') }]
+    });
+    expect(readFileSync(created, 'utf8')).toBe('{ "someone": "else" }\n');
+    expect(state()).toEqual(original());
+    expect(statSync(path.join(root, 'b.json')).mode & 0o777).toBe(0o640);
+    expectClean();
+  });
+
+  it('death after the removal: recovery restores the removed file with its mode and deletes the created one', async () => {
+    const created = path.join(root, 'new', 'd.json');
+    await expect(
+      transactionalWrite(
+        root,
+        [
+          { path: path.join(root, 'b.json'), baseHash: hashText('{ "original": 1 }\n'), remove: true },
+          { path: created, baseHash: null, text: '{}\n' },
+          { path: path.join(root, 'a.json'), baseHash: hashText('{ "original": 0 }\n'), text: '{ "new": 0 }\n' }
+        ],
+        {
+          beforeRename: index => {
+            if (index === 2) throw new TxDeath('killed');
+          }
+        }
+      )
+    ).rejects.toThrow('killed');
+    expect(existsSync(path.join(root, 'b.json'))).toBe(false);
+    expect(existsSync(created)).toBe(true);
+    const recovery = await recoverInterruptedSaves(root);
+    expect(recovery).toEqual({ restored: ['b.json', 'new/d.json'], untouched: [] });
+    expect(state()).toEqual(original());
+    expect(statSync(path.join(root, 'b.json')).mode & 0o777).toBe(0o640);
+    expect(existsSync(path.join(root, 'new'))).toBe(false);
+    expectClean();
+  });
+
+  it('a removal whose file changed meanwhile is a conflict; one that is gone too', async () => {
+    writeFileSync(path.join(root, 'a.json'), '{ "changed": true }\n');
+    const result = await transactionalWrite(root, [
+      { path: path.join(root, 'a.json'), baseHash: hashText('{ "original": 0 }\n'), remove: true },
+      { path: path.join(root, 'gone.json'), baseHash: hashText('x'), remove: true }
+    ]);
+    expect(result).toEqual({
+      ok: false,
+      reason: 'conflict',
+      conflicts: [
+        { path: path.join(root, 'a.json'), diskHash: hashText('{ "changed": true }\n') },
+        { path: path.join(root, 'gone.json'), diskHash: null }
+      ]
+    });
+    expectClean();
+  });
+});

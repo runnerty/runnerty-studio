@@ -197,13 +197,33 @@ describe('save', () => {
     expect(JSON.parse(readFileSync(b.path, 'utf8')).meta).toEqual({ edited: true });
   });
 
-  it('refuses tests (read only)', async () => {
-    const test = (await docs()).find(doc => doc.kind === 'test')!;
+  it('writes an existing test file (Prettier-formatted, it was stable); never creates or removes one', async () => {
+    const test = (await docs()).find(doc => doc.id === 'tests/customer-segments.test.json')!;
+    expect(test.writable).toBe(true);
+    expect(test.prettierStable).toBe(true);
+    const json = JSON.parse(test.text);
+    json.description = 'edited by the Studio';
     const res = await studio.api('POST', '/api/save', {
-      files: [{ id: test.id, text: test.text, baseHash: test.hash }]
+      files: [{ id: test.id, text: JSON.stringify(json), baseHash: test.hash }]
     });
-    expect(res.status).toBe(403);
-    expect(res.json.code).toBe('read-only');
+    expect(res.json.ok).toBe(true);
+    const text = readFileSync(test.path, 'utf8');
+    const options = { ...(await prettier.resolveConfig(test.path)), filepath: test.path };
+    expect(await prettier.format(text, options)).toBe(text);
+    expect(JSON.parse(text).description).toBe('edited by the Studio');
+    expect(res.json.files[0]).toMatchObject({ id: test.id, kind: 'test', hash: hashText(text) });
+
+    const before = snapshotFiles(demo.dir);
+    const create = await studio.api('POST', '/api/save', {
+      files: [{ id: 'tests/new.test.json', text: '{ "chain": "DEMO_RESET" }', baseHash: null }]
+    });
+    expect(create.status).toBe(403);
+    expect(create.json.code).toBe('test-file');
+    const now = (await docs()).find(doc => doc.id === test.id)!;
+    const remove = await studio.api('POST', '/api/save', { files: [], remove: [{ id: test.id, baseHash: now.hash }] });
+    expect(remove.status).toBe(403);
+    expect(remove.json.code).toBe('not-removable');
+    expect(snapshotFiles(demo.dir)).toEqual(before);
   });
 
   it('keeps CRLF and a missing final newline of a file that is not Prettier-stable', async () => {
