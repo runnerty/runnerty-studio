@@ -1,0 +1,161 @@
+/**
+ * A tiny router on the History API (no dependency). Routes are a closed list; `useRoute()` gives the current one.
+ * Same-origin links (`<a href="/chains/X">`) are handled by a document-level click listener, so components can
+ * use plain anchors (and keep open-in-new-tab, middle click and modifiers working as the browser does them).
+ */
+import { useSyncExternalStore } from 'react';
+
+export type Route =
+  | { name: 'overview' }
+  | { name: 'chains' }
+  /** `process` and `path` point at what to focus (a diagnostic's target): the next wave's canvas and inspector. */
+  | { name: 'chain'; id: string; process?: string; path?: string }
+  | { name: 'schedules'; chain?: string }
+  | { name: 'runs' }
+  | { name: 'run'; id: string }
+  | { name: 'config'; path?: string }
+  | { name: 'modules' }
+  | { name: 'environment' }
+  | { name: 'problems'; level?: string }
+  | { name: 'kit' }
+  | { name: 'not-found'; path: string };
+
+/** Whether the component kit page exists: in development and with the mock, never in a production build. */
+export const kitEnabled = import.meta.env.DEV || import.meta.env.VITE_MOCK === '1';
+
+function decode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+export function parseLocation(pathname: string, search: string): Route {
+  const query = new URLSearchParams(search);
+  const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean).map(decode);
+  const opt = (key: string) => query.get(key) ?? undefined;
+  switch (parts[0]) {
+    case undefined:
+      return { name: 'overview' };
+    case 'chains':
+      if (parts.length === 1) return { name: 'chains' };
+      if (parts.length === 2) return { name: 'chain', id: parts[1], process: opt('process'), path: opt('path') };
+      break;
+    case 'schedules':
+      if (parts.length === 1) return { name: 'schedules', chain: opt('chain') };
+      break;
+    case 'runs':
+      if (parts.length === 1) return { name: 'runs' };
+      if (parts.length === 2) return { name: 'run', id: parts[1] };
+      break;
+    case 'config':
+      if (parts.length === 1) return { name: 'config', path: opt('path') };
+      break;
+    case 'modules':
+    case 'environment':
+      if (parts.length === 1) return { name: parts[0] };
+      break;
+    case 'problems':
+      if (parts.length === 1) return { name: 'problems', level: opt('level') };
+      break;
+    case '_kit':
+      if (parts.length === 1 && kitEnabled) return { name: 'kit' };
+      break;
+  }
+  return { name: 'not-found', path: pathname };
+}
+
+function withQuery(path: string, query: Record<string, string | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v) q.set(k, v);
+  const s = q.toString();
+  return s ? `${path}?${s}` : path;
+}
+
+/** Builders of every in-app href. */
+export const paths = {
+  overview: () => '/',
+  chains: () => '/chains',
+  chain: (id: string, focus?: { process?: string; path?: string }) =>
+    withQuery(`/chains/${encodeURIComponent(id)}`, { process: focus?.process, path: focus?.path }),
+  schedules: (chain?: string) => withQuery('/schedules', { chain }),
+  runs: () => '/runs',
+  run: (id: string) => `/runs/${encodeURIComponent(id)}`,
+  config: (path?: string) => withQuery('/config', { path }),
+  modules: () => '/modules',
+  environment: () => '/environment',
+  problems: (level?: string) => withQuery('/problems', { level }),
+  kit: () => '/_kit'
+};
+
+const listeners = new Set<() => void>();
+let snapshot = { key: '', route: parseLocation('/', '') as Route };
+
+function read(): Route {
+  const key = window.location.pathname + window.location.search;
+  if (key !== snapshot.key) snapshot = { key, route: parseLocation(window.location.pathname, window.location.search) };
+  return snapshot.route;
+}
+
+function emit(): void {
+  listeners.forEach(fn => fn());
+}
+
+function subscribe(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+window.addEventListener('popstate', emit);
+
+/** Go to an in-app path. `replace` does not add a history entry. */
+export function navigate(href: string, options?: { replace?: boolean }): void {
+  const current = window.location.pathname + window.location.search + window.location.hash;
+  if (href === current) return;
+  if (options?.replace) window.history.replaceState(null, '', href);
+  else window.history.pushState(null, '', href);
+  emit();
+  document.getElementById('main')?.scrollTo({ top: 0 });
+}
+
+export function useRoute(): Route {
+  return useSyncExternalStore(subscribe, read, read);
+}
+
+/** The current pathname, for active states in the navigation. */
+export function usePathname(): string {
+  useRoute();
+  return window.location.pathname;
+}
+
+/** Intercepts clicks on same-origin anchors without a target, download or modifier key. Returns the remover. */
+export function installLinkInterception(): () => void {
+  const onClick = (event: MouseEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    const anchor = (event.target as Element | null)?.closest?.('a');
+    if (
+      !anchor ||
+      !anchor.href ||
+      anchor.getAttribute('href')?.startsWith('#') ||
+      anchor.target ||
+      anchor.hasAttribute('download') ||
+      anchor.dataset.external !== undefined
+    )
+      return;
+    const url = new URL(anchor.href);
+    if (url.origin !== window.location.origin || url.pathname.startsWith('/api/')) return;
+    event.preventDefault();
+    navigate(url.pathname + url.search + url.hash);
+  };
+  document.addEventListener('click', onClick);
+  return () => document.removeEventListener('click', onClick);
+}

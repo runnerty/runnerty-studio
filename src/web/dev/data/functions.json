@@ -1,0 +1,1167 @@
+{
+  "functions": [
+    {
+      "group": "values",
+      "name": "GV",
+      "aliases": ["GETVALUE"],
+      "signature": "@GV(name)",
+      "description": "The value with that name. A value that does not exist, or is empty, is an empty text (an absent value); 0 and false are values.",
+      "examples": [
+        {
+          "expression": "@GV(NAME)",
+          "result": "ana"
+        },
+        {
+          "expression": "hello @GV(NAME)",
+          "result": "hello ana"
+        },
+        {
+          "expression": "@GV(MISSING)",
+          "result": ""
+        }
+      ]
+    },
+    {
+      "group": "values",
+      "name": "GVQ",
+      "aliases": ["GETVALUEQUOTED"],
+      "signature": "@GVQ(name, quote)",
+      "description": "The value between quotes (a single quote by default), to write it inside SQL or a command.",
+      "examples": [
+        {
+          "expression": "@GVQ(NAME)",
+          "result": "'ana'"
+        },
+        {
+          "expression": "@GVQ(NAME, \")",
+          "result": "\"ana\""
+        }
+      ]
+    },
+    {
+      "group": "values",
+      "name": "GVESCAPE",
+      "aliases": ["GETVALUEESCAPE"],
+      "signature": "@GVESCAPE(name)",
+      "description": "The value with its quotes, backslashes and line breaks escaped.",
+      "examples": [
+        {
+          "expression": "@GVESCAPE(QUOTED)",
+          "result": "it\\'s"
+        }
+      ]
+    },
+    {
+      "group": "values",
+      "name": "GVUNESCAPE",
+      "aliases": ["GETVALUEUNESCAPE"],
+      "signature": "@GVUNESCAPE(name)",
+      "description": "The value with its escaped quotes and line breaks as they were.",
+      "examples": [
+        {
+          "expression": "@GVUNESCAPE(QUOTED)",
+          "result": "it's"
+        }
+      ]
+    },
+    {
+      "group": "values",
+      "name": "ENV",
+      "aliases": ["GENV"],
+      "signature": "@ENV(name, quote)",
+      "description": "A variable of the environment, optionally between quotes. An empty text if it is not set.",
+      "examples": [
+        {
+          "expression": "@ENV(RUNNERTY_NOT_SET)",
+          "result": ""
+        }
+      ]
+    },
+    {
+      "group": "absent values",
+      "name": "REQUIRED",
+      "aliases": [],
+      "signature": "@REQUIRED(value, name)",
+      "description": "The value, or an error that names it when it is absent (undefined, null or an empty text).",
+      "examples": [
+        {
+          "expression": "@REQUIRED(@GV(NAME), NAME)",
+          "result": "ana"
+        }
+      ]
+    },
+    {
+      "group": "absent values",
+      "name": "COALESCE",
+      "aliases": [],
+      "signature": "@COALESCE(a, b, ...)",
+      "description": "The first value that is present; 0 and false are values. The arguments after it are not evaluated.",
+      "examples": [
+        {
+          "expression": "@COALESCE(@GV(EMPTY), @GV(NAME))",
+          "result": "ana"
+        },
+        {
+          "expression": "@COALESCE(@GV(EMPTY), 0, 9)",
+          "result": "0"
+        }
+      ]
+    },
+    {
+      "group": "absent values",
+      "name": "FIRSTNONBLANK",
+      "aliases": [],
+      "signature": "@FIRSTNONBLANK(a, b, ...)",
+      "description": "The first value with content: a text with only spaces does not count. The arguments after it are not evaluated.",
+      "examples": [
+        {
+          "expression": "@FIRSTNONBLANK(@GV(EMPTY), bob@example.com)",
+          "result": "bob@example.com"
+        }
+      ]
+    },
+    {
+      "group": "absent values",
+      "name": "IFNULL",
+      "aliases": [],
+      "signature": "@IFNULL(value, alternative, otherwise)",
+      "description": "The alternative when the value is empty (also for 0 and false). With a third argument, that one when it is not.",
+      "examples": [
+        {
+          "expression": "@IFNULL(@GV(EMPTY), none)",
+          "result": "none"
+        },
+        {
+          "expression": "@IFNULL(@GV(NAME), none)",
+          "result": "ana"
+        },
+        {
+          "expression": "@IFNULL(@GV(NAME), none, some)",
+          "result": "some"
+        }
+      ]
+    },
+    {
+      "group": "conversions",
+      "name": "NUMBER",
+      "aliases": [],
+      "signature": "@NUMBER(value)",
+      "description": "Strict conversion to a number. What is not a number is an error, also an absent value.",
+      "examples": [
+        {
+          "expression": "@NUMBER(0012)",
+          "result": 12
+        },
+        {
+          "expression": "@ADD(@NUMBER(@GET(@JSONPARSE(@GV(BODY)), total)), 1)",
+          "result": 3
+        }
+      ]
+    },
+    {
+      "group": "conversions",
+      "name": "BOOL",
+      "aliases": [],
+      "signature": "@BOOL(value)",
+      "description": "Strict conversion to a boolean: true/false, 1/0, yes/no, on/off, in any case. Anything else is an error.",
+      "examples": [
+        {
+          "expression": "@BOOL(@GET(@JSONPARSE(@GV(BODY)), ok))",
+          "result": false
+        },
+        {
+          "expression": "@BOOL(YES)",
+          "result": true
+        }
+      ]
+    },
+    {
+      "group": "conditions",
+      "name": "IF",
+      "aliases": [],
+      "signature": "@IF(condition, then, else)",
+      "description": "One value or the other. Only the chosen one is evaluated.",
+      "examples": [
+        {
+          "expression": "@IF(@EQ(@GV(NAME), ana), yes, no)",
+          "result": "yes"
+        },
+        {
+          "expression": "@IF(@BOOL(off), yes, no)",
+          "result": "no"
+        }
+      ]
+    },
+    {
+      "group": "conditions",
+      "name": "EQ",
+      "aliases": [],
+      "signature": "@EQ(a, b)",
+      "description": "Whether two values are equal.",
+      "examples": [
+        {
+          "expression": "@EQ(@GV(NAME), ana)",
+          "result": true
+        }
+      ]
+    },
+    {
+      "group": "conditions",
+      "name": "NE",
+      "aliases": [],
+      "signature": "@NE(a, b)",
+      "description": "Whether two values are different.",
+      "examples": [
+        {
+          "expression": "@NE(@GV(NAME), bob)",
+          "result": true
+        }
+      ]
+    },
+    {
+      "group": "conditions",
+      "name": "GT",
+      "aliases": [],
+      "signature": "@GT(a, b)",
+      "description": "Whether a is greater than b. Written numbers are compared as texts: convert quantities with @NUMBER.",
+      "examples": [
+        {
+          "expression": "@GT(@NUMBER(10), @NUMBER(9))",
+          "result": true
+        },
+        {
+          "expression": "@GT(10, 9)",
+          "result": false
+        }
+      ]
+    },
+    {
+      "group": "conditions",
+      "name": "GTE",
+      "aliases": [],
+      "signature": "@GTE(a, b)",
+      "description": "Whether a is greater than b, or equal.",
+      "examples": [
+        {
+          "expression": "@GTE(@NUMBER(10), @NUMBER(10))",
+          "result": true
+        }
+      ]
+    },
+    {
+      "group": "conditions",
+      "name": "LT",
+      "aliases": [],
+      "signature": "@LT(a, b)",
+      "description": "Whether a is less than b.",
+      "examples": [
+        {
+          "expression": "@LT(@NUMBER(9), @NUMBER(10))",
+          "result": true
+        }
+      ]
+    },
+    {
+      "group": "conditions",
+      "name": "LTE",
+      "aliases": [],
+      "signature": "@LTE(a, b)",
+      "description": "Whether a is less than b, or equal.",
+      "examples": [
+        {
+          "expression": "@LTE(@NUMBER(10), @NUMBER(10))",
+          "result": true
+        }
+      ]
+    },
+    {
+      "group": "conditions",
+      "name": "INCLUDES",
+      "aliases": [],
+      "signature": "@INCLUDES(text, part)",
+      "description": "Whether a text contains another one.",
+      "examples": [
+        {
+          "expression": "@INCLUDES(runnerty, nert)",
+          "result": true
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "CONCAT",
+      "aliases": [],
+      "signature": "@CONCAT(a, b, ...)",
+      "description": "The texts one after another.",
+      "examples": [
+        {
+          "expression": "@CONCAT(a, b, c)",
+          "result": "abc"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "CONCATWS",
+      "aliases": [],
+      "signature": "@CONCATWS(separator, a, b, ...)",
+      "description": "The texts joined with a separator.",
+      "examples": [
+        {
+          "expression": "@CONCATWS(-, a, b, c)",
+          "result": "a-b-c"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "UPPER",
+      "aliases": [],
+      "signature": "@UPPER(text)",
+      "description": "In upper case.",
+      "examples": [
+        {
+          "expression": "@UPPER(hello world)",
+          "result": "HELLO WORLD"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "LOWER",
+      "aliases": [],
+      "signature": "@LOWER(text)",
+      "description": "In lower case.",
+      "examples": [
+        {
+          "expression": "@LOWER(HELLO)",
+          "result": "hello"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "TRIM",
+      "aliases": [],
+      "signature": "@TRIM(text)",
+      "description": "Without the spaces at both ends (and without single quotes).",
+      "examples": [
+        {
+          "expression": "@TRIM('  a b  ')",
+          "result": "a b"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "LTRIM",
+      "aliases": [],
+      "signature": "@LTRIM(text)",
+      "description": "Without the spaces at the start.",
+      "examples": [
+        {
+          "expression": "@CONCAT(@LTRIM('  a  '), |)",
+          "result": "a  |"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "RTRIM",
+      "aliases": [],
+      "signature": "@RTRIM(text)",
+      "description": "Without the spaces at the end.",
+      "examples": [
+        {
+          "expression": "@CONCAT(|, @RTRIM('  a  '))",
+          "result": "|  a"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "LPAD",
+      "aliases": [],
+      "signature": "@LPAD(text, length, fill)",
+      "description": "Filled on the left up to a length.",
+      "examples": [
+        {
+          "expression": "@LPAD(7, 3, 0)",
+          "result": "007"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "RPAD",
+      "aliases": [],
+      "signature": "@RPAD(text, length, fill)",
+      "description": "Filled on the right up to a length.",
+      "examples": [
+        {
+          "expression": "@RPAD(7, 3, 0)",
+          "result": "700"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "SUBSTR",
+      "aliases": [],
+      "signature": "@SUBSTR(text, start, length)",
+      "description": "A part of a text, from a position (the first is 0).",
+      "examples": [
+        {
+          "expression": "@SUBSTR(runnerty, 0, 3)",
+          "result": "run"
+        },
+        {
+          "expression": "@SUBSTR(runnerty, 3)",
+          "result": "nerty"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "LENGTH",
+      "aliases": [],
+      "signature": "@LENGTH(text)",
+      "description": "The number of characters.",
+      "examples": [
+        {
+          "expression": "@LENGTH(runnerty)",
+          "result": 8
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "INDEXOF",
+      "aliases": [],
+      "signature": "@INDEXOF(text, part)",
+      "description": "Where a text is found inside another one (the first is 0), or -1.",
+      "examples": [
+        {
+          "expression": "@INDEXOF(runnerty, n)",
+          "result": 2
+        },
+        {
+          "expression": "@INDEXOF(runnerty, x)",
+          "result": -1
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "REPLACE",
+      "aliases": [],
+      "signature": "@REPLACE(text, search, replacement, flags)",
+      "description": "Replaces the first match; with flags the search is a regular expression (g: every match).",
+      "examples": [
+        {
+          "expression": "@REPLACE(a-b-c, -, +)",
+          "result": "a+b-c"
+        },
+        {
+          "expression": "@REPLACE(a-b-c, -, +, g)",
+          "result": "a+b+c"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "QUOTE",
+      "aliases": [],
+      "signature": "@QUOTE(text, quote)",
+      "description": "The text between quotes (a single quote by default).",
+      "examples": [
+        {
+          "expression": "@QUOTE(it is)",
+          "result": "'it is'"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "CHARCODE",
+      "aliases": [],
+      "signature": "@CHARCODE(text)",
+      "description": "The code of the first character.",
+      "examples": [
+        {
+          "expression": "@CHARCODE(a)",
+          "result": 97
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "ESCAPE",
+      "aliases": [],
+      "signature": "@ESCAPE(text)",
+      "description": "With quotes, backslashes and line breaks escaped.",
+      "examples": [
+        {
+          "expression": "@ESCAPE(@GV(QUOTED))",
+          "result": "it\\'s"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "UNESCAPE",
+      "aliases": [],
+      "signature": "@UNESCAPE(text)",
+      "description": "With the escaped quotes and line breaks as they were.",
+      "examples": [
+        {
+          "expression": "@UNESCAPE(@ESCAPE(@GV(QUOTED)))",
+          "result": "it's"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "HTMLESCAPE",
+      "aliases": [],
+      "signature": "@HTMLESCAPE(text)",
+      "description": "With &, <, >, \" and ' as HTML entities.",
+      "examples": [
+        {
+          "expression": "@HTMLESCAPE(@GV(HTML))",
+          "result": "&lt;b&gt;&amp;&lt;/b&gt;"
+        }
+      ]
+    },
+    {
+      "group": "text",
+      "name": "HTMLUNESCAPE",
+      "aliases": [],
+      "signature": "@HTMLUNESCAPE(text)",
+      "description": "With the HTML entities as characters.",
+      "examples": [
+        {
+          "expression": "@HTMLUNESCAPE(&lt;b&gt;)",
+          "result": "<b>"
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "ADD",
+      "aliases": [],
+      "signature": "@ADD(a, b, ...)",
+      "description": "The sum.",
+      "examples": [
+        {
+          "expression": "@ADD(2, 3)",
+          "result": 5
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "SUBTRACT",
+      "aliases": [],
+      "signature": "@SUBTRACT(a, b, ...)",
+      "description": "The first number minus the others.",
+      "examples": [
+        {
+          "expression": "@SUBTRACT(5, 3)",
+          "result": 2
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "MULTIPLY",
+      "aliases": [],
+      "signature": "@MULTIPLY(a, b)",
+      "description": "The product.",
+      "examples": [
+        {
+          "expression": "@MULTIPLY(2, 3)",
+          "result": 6
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "DIVIDE",
+      "aliases": [],
+      "signature": "@DIVIDE(a, b)",
+      "description": "The division.",
+      "examples": [
+        {
+          "expression": "@DIVIDE(7, 2)",
+          "result": 3.5
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "MODULUS",
+      "aliases": [],
+      "signature": "@MODULUS(a, b)",
+      "description": "The remainder of the division.",
+      "examples": [
+        {
+          "expression": "@MODULUS(7, 3)",
+          "result": 1
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "ROUND",
+      "aliases": [],
+      "signature": "@ROUND(number)",
+      "description": "Rounded to the nearest whole number.",
+      "examples": [
+        {
+          "expression": "@ROUND(1.5)",
+          "result": 2
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "CEIL",
+      "aliases": [],
+      "signature": "@CEIL(number)",
+      "description": "Rounded up.",
+      "examples": [
+        {
+          "expression": "@CEIL(1.2)",
+          "result": 2
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "FLOOR",
+      "aliases": [],
+      "signature": "@FLOOR(number)",
+      "description": "Rounded down.",
+      "examples": [
+        {
+          "expression": "@FLOOR(1.8)",
+          "result": 1
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "ABS",
+      "aliases": [],
+      "signature": "@ABS(number)",
+      "description": "Without its sign.",
+      "examples": [
+        {
+          "expression": "@ABS(-3)",
+          "result": 3
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "MAX",
+      "aliases": [],
+      "signature": "@MAX(a, b, ...)",
+      "description": "The greatest.",
+      "examples": [
+        {
+          "expression": "@MAX(1, 5, 3)",
+          "result": 5
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "MIN",
+      "aliases": [],
+      "signature": "@MIN(a, b, ...)",
+      "description": "The smallest.",
+      "examples": [
+        {
+          "expression": "@MIN(1, 5, 3)",
+          "result": 1
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "POW",
+      "aliases": [],
+      "signature": "@POW(base, exponent)",
+      "description": "A number raised to another.",
+      "examples": [
+        {
+          "expression": "@POW(2, 3)",
+          "result": 8
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "SQRT",
+      "aliases": [],
+      "signature": "@SQRT(number)",
+      "description": "The square root.",
+      "examples": [
+        {
+          "expression": "@SQRT(9)",
+          "result": 3
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "EXP",
+      "aliases": [],
+      "signature": "@EXP(number)",
+      "description": "e raised to the number.",
+      "examples": [
+        {
+          "expression": "@EXP(0)",
+          "result": 1
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "LOG",
+      "aliases": [],
+      "signature": "@LOG(number)",
+      "description": "The natural logarithm.",
+      "examples": [
+        {
+          "expression": "@LOG(1)",
+          "result": 0
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "SIN",
+      "aliases": [],
+      "signature": "@SIN(radians)",
+      "description": "The sine.",
+      "examples": [
+        {
+          "expression": "@SIN(0)",
+          "result": 0
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "COS",
+      "aliases": [],
+      "signature": "@COS(radians)",
+      "description": "The cosine.",
+      "examples": [
+        {
+          "expression": "@COS(0)",
+          "result": 1
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "TAN",
+      "aliases": [],
+      "signature": "@TAN(radians)",
+      "description": "The tangent.",
+      "examples": [
+        {
+          "expression": "@TAN(0)",
+          "result": 0
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "ASIN",
+      "aliases": [],
+      "signature": "@ASIN(number)",
+      "description": "The arcsine.",
+      "examples": [
+        {
+          "expression": "@ASIN(0)",
+          "result": 0
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "ACOS",
+      "aliases": [],
+      "signature": "@ACOS(number)",
+      "description": "The arccosine.",
+      "examples": [
+        {
+          "expression": "@ACOS(1)",
+          "result": 0
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "ATAN",
+      "aliases": [],
+      "signature": "@ATAN(number)",
+      "description": "The arctangent.",
+      "examples": [
+        {
+          "expression": "@ATAN(0)",
+          "result": 0
+        }
+      ]
+    },
+    {
+      "group": "numbers",
+      "name": "RANDOM",
+      "aliases": [],
+      "signature": "@RANDOM(decimals, min, max)",
+      "description": "A random number, optionally with a number of decimals (then it is a text) and between two numbers.",
+      "examples": [
+        {
+          "expression": "@RANDOM(0, 1, 6)",
+          "like": "^[1-6]$"
+        }
+      ]
+    },
+    {
+      "group": "dates",
+      "name": "GETDATE",
+      "aliases": [],
+      "signature": "@GETDATE(format, lang, period, increment, uppercase)",
+      "description": "The current date with a format of moment.js, optionally in a language and moved a number of periods (days, months...).",
+      "examples": [
+        {
+          "expression": "@GETDATE(YYYY-MM-DD HH:mm)",
+          "like": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}$"
+        },
+        {
+          "expression": "@GETDATE(YYYYMM, en, months, -1)",
+          "like": "^\\d{6}$"
+        }
+      ]
+    },
+    {
+      "group": "dates",
+      "name": "SCHEDULED_AT",
+      "aliases": ["SCHEDULEDAT"],
+      "signature": "@SCHEDULED_AT(format, lang, period, increment, uppercase)",
+      "description": "The date for which the execution was scheduled (CHAIN_SCHEDULED_AT), with the arguments of @GETDATE: an execution recovered later keeps its own date. Without a scheduled date, the current one.",
+      "examples": [
+        {
+          "expression": "@SCHEDULED_AT(YYYY-MM)",
+          "result": "2026-01"
+        },
+        {
+          "expression": "@SCHEDULED_AT(YYYYMM, en, months, -1)",
+          "result": "202512"
+        },
+        {
+          "expression": "@SCHEDULED_AT(MMMM, es)",
+          "result": "enero"
+        }
+      ]
+    },
+    {
+      "group": "dates",
+      "name": "DATEFORMAT",
+      "aliases": [],
+      "signature": "@DATEFORMAT(date, format, output_format, lang, period, increment, uppercase)",
+      "description": "A date written with a format, in another format, optionally moved a number of periods.",
+      "examples": [
+        {
+          "expression": "@DATEFORMAT(20260131, YYYYMMDD, DD/MM/YYYY)",
+          "result": "31/01/2026"
+        },
+        {
+          "expression": "@DATEFORMAT(20260131, YYYYMMDD, YYYY-MM-DD, en, months, 1)",
+          "result": "2026-02-28"
+        }
+      ]
+    },
+    {
+      "group": "dates",
+      "name": "LASTDAY",
+      "aliases": [],
+      "signature": "@LASTDAY(date, format, output_format, lang, uppercase)",
+      "description": "The last day of the month of a date.",
+      "examples": [
+        {
+          "expression": "@LASTDAY(20260215, YYYYMMDD, YYYY-MM-DD)",
+          "result": "2026-02-28"
+        }
+      ]
+    },
+    {
+      "group": "objects and lists",
+      "name": "GET",
+      "aliases": [],
+      "signature": "@GET(object, path)",
+      "description": "A property of an object or a list by its path, keeping its type. What does not exist is absent. A JSON text is an error: parse it first with @JSONPARSE.",
+      "examples": [
+        {
+          "expression": "@GET(@GV(ORDER), lines.1.sku)",
+          "result": "B2"
+        },
+        {
+          "expression": "@GET(@GV(ORDER), id)",
+          "result": 7
+        },
+        {
+          "expression": "@GET(@JSONPARSE(@GV(BODY)), total)",
+          "result": "2"
+        }
+      ]
+    },
+    {
+      "group": "objects and lists",
+      "name": "JSONPARSE",
+      "aliases": [],
+      "signature": "@JSONPARSE(text)",
+      "description": "The value that a JSON text describes. An empty text is absent; an invalid one is an error.",
+      "examples": [
+        {
+          "expression": "@JSONPARSE(@GV(BODY))",
+          "result": {
+            "total": "2",
+            "ok": "false"
+          }
+        }
+      ]
+    },
+    {
+      "group": "objects and lists",
+      "name": "STRINGIFY",
+      "aliases": ["JSONSTRINGIFY"],
+      "signature": "@STRINGIFY(value)",
+      "description": "The JSON text of a value.",
+      "examples": [
+        {
+          "expression": "@STRINGIFY(@GV(ORDER))",
+          "result": "{\"id\":7,\"lines\":[{\"sku\":\"A1\"},{\"sku\":\"B2\"}]}"
+        }
+      ]
+    },
+    {
+      "group": "objects and lists",
+      "name": "FOROF",
+      "aliases": [],
+      "signature": "@FOROF(list, 'template')",
+      "description": "One result for each element of a list, from a template between single quotes that reads the fields of the element: an object for a JSON template, or the value that the template gives.",
+      "examples": [
+        {
+          "expression": "@FOROF(@GV(ROWS), '{\"row\":\"@GV(id)\"}')",
+          "result": [
+            {
+              "row": 1
+            },
+            {
+              "row": 2
+            }
+          ]
+        },
+        {
+          "expression": "@FOROF(@GV(ROWS), 'id-@GV(id)')",
+          "result": ["id-1", "id-2"]
+        }
+      ]
+    },
+    {
+      "group": "paths and urls",
+      "name": "PATHPARSE",
+      "aliases": [],
+      "signature": "@PATHPARSE(path, part)",
+      "description": "A part of a path: dir, base, name, ext or root.",
+      "examples": [
+        {
+          "expression": "@PATHPARSE(@GV(PATH), base)",
+          "result": "file.csv"
+        },
+        {
+          "expression": "@PATHPARSE(@GV(PATH), name)",
+          "result": "file"
+        },
+        {
+          "expression": "@PATHPARSE(@GV(PATH), dir)",
+          "result": "/data/in"
+        }
+      ]
+    },
+    {
+      "group": "paths and urls",
+      "name": "PATHJOIN",
+      "aliases": [],
+      "signature": "@PATHJOIN(a, b, ...)",
+      "description": "The pieces as one path.",
+      "examples": [
+        {
+          "expression": "@PATHJOIN(/data, in, file.csv)",
+          "result": "/data/in/file.csv"
+        }
+      ]
+    },
+    {
+      "group": "paths and urls",
+      "name": "PATHNORMALIZE",
+      "aliases": [],
+      "signature": "@PATHNORMALIZE(path)",
+      "description": "A path without \"..\", \".\" or repeated separators.",
+      "examples": [
+        {
+          "expression": "@PATHNORMALIZE(/data//in/../out)",
+          "result": "/data/out"
+        }
+      ]
+    },
+    {
+      "group": "paths and urls",
+      "name": "URLPARSE",
+      "aliases": [],
+      "signature": "@URLPARSE(url, part)",
+      "description": "A part of a URL: protocol, hostname, port, pathname, search, hash, host, origin, href.",
+      "examples": [
+        {
+          "expression": "@URLPARSE(@GV(URL), hostname)",
+          "result": "example.com"
+        },
+        {
+          "expression": "@URLPARSE(@GV(URL), pathname)",
+          "result": "/a/b"
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "UUID",
+      "aliases": ["UUIDV4"],
+      "signature": "@UUID()",
+      "description": "A random UUID (version 4).",
+      "examples": [
+        {
+          "expression": "@UUID()",
+          "like": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "UUIDV1",
+      "aliases": [],
+      "signature": "@UUIDV1()",
+      "description": "A UUID of version 1 (from the time).",
+      "examples": [
+        {
+          "expression": "@UUIDV1()",
+          "like": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "UUIDV3",
+      "aliases": [],
+      "signature": "@UUIDV3(name, namespace)",
+      "description": "The UUID of version 3 (MD5) of a name in a namespace: always the same for the same name.",
+      "examples": [
+        {
+          "expression": "@UUIDV3(name, @GV(NAMESPACE))",
+          "result": "c6437ef1-5b86-3a4e-a071-c2d4ad414e65"
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "UUIDV5",
+      "aliases": [],
+      "signature": "@UUIDV5(name, namespace)",
+      "description": "The UUID of version 5 (SHA-1) of a name in a namespace: always the same for the same name.",
+      "examples": [
+        {
+          "expression": "@UUIDV5(name, @GV(NAMESPACE))",
+          "result": "9b8edca0-90f2-5031-8e5d-3f708834696c"
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "UUIDVALIDATE",
+      "aliases": [],
+      "signature": "@UUIDVALIDATE(text)",
+      "description": "Whether a text is a UUID.",
+      "examples": [
+        {
+          "expression": "@UUIDVALIDATE(@GV(NAMESPACE))",
+          "result": true
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "UUIDVERSION",
+      "aliases": [],
+      "signature": "@UUIDVERSION(uuid)",
+      "description": "The version of a UUID.",
+      "examples": [
+        {
+          "expression": "@UUIDVERSION(@GV(NAMESPACE))",
+          "result": 1
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "HASH",
+      "aliases": [],
+      "signature": "@HASH(text, algorithm, encoding)",
+      "description": "The hash of a text with an algorithm of OpenSSL (md5, sha256...), in hex by default, or base64.",
+      "examples": [
+        {
+          "expression": "@HASH(runnerty, md5)",
+          "result": "225125e553521d761ae8f72af221f0b5"
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "ENCRYPT",
+      "aliases": [],
+      "signature": "@ENCRYPT(text, algorithm, key)",
+      "description": "The text encrypted with an algorithm of OpenSSL and a key of its length (32 bytes for aes-256). Use aes-256-gcm (or chacha20-poly1305): it gives iv:tag:text in hex, and @DECRYPT refuses a text that has been changed. The others give iv:text, without that check (CBC, CTR). Each call gives a different text.",
+      "examples": [
+        {
+          "expression": "@ENCRYPT(secret, aes-256-gcm, @GV(KEY))",
+          "like": "^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$"
+        },
+        {
+          "expression": "@ENCRYPT(secret, aes-256-cbc, @GV(KEY))",
+          "like": "^[0-9a-f]{32}:[0-9a-f]+$"
+        }
+      ]
+    },
+    {
+      "group": "identifiers and cryptography",
+      "name": "DECRYPT",
+      "aliases": [],
+      "signature": "@DECRYPT(text, algorithm, key)",
+      "description": "The text that @ENCRYPT encrypted with the same algorithm and key. With aes-256-gcm (or another authenticated algorithm), a text that has been changed, or another key, is an error.",
+      "examples": [
+        {
+          "expression": "@DECRYPT(@ENCRYPT(secret, aes-256-gcm, @GV(KEY)), aes-256-gcm, @GV(KEY))",
+          "result": "secret"
+        },
+        {
+          "expression": "@DECRYPT(@ENCRYPT(secret, aes-256-cbc, @GV(KEY)), aes-256-cbc, @GV(KEY))",
+          "result": "secret"
+        }
+      ]
+    }
+  ]
+}

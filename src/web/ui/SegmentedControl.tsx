@@ -1,0 +1,64 @@
+import type { ReactNode } from 'react';
+import { ToggleGroup } from 'radix-ui';
+import { cn } from './cn.ts';
+
+export interface SegmentOption<T extends string> {
+  value: T;
+  label: ReactNode;
+  disabled?: boolean;
+  /** Accessible name when the label is only an icon. */
+  ariaLabel?: string;
+}
+
+export interface SegmentedControlProps<T extends string> {
+  value: T;
+  onValueChange: (value: T) => void;
+  options: SegmentOption<T>[];
+  /** Accessible name of the group. */
+  label: string;
+  size?: 'sm' | 'md';
+  className?: string;
+  /** Stretch the segments to fill the width. */
+  fill?: boolean;
+}
+
+/** One choice among a few, as a dark track with the chosen segment as a white pill. Arrow keys move. */
+export function SegmentedControl<T extends string>({
+  value,
+  onValueChange,
+  options,
+  label,
+  size = 'md',
+  className,
+  fill
+}: SegmentedControlProps<T>) {
+  return (
+    <ToggleGroup.Root
+      type="single"
+      value={value}
+      onValueChange={next => {
+        if (next) onValueChange(next as T); // clicking the chosen one gives '': keep the choice
+      }}
+      aria-label={label}
+      className={cn('inline-flex rounded-control border border-line bg-tile p-[3px]', fill && 'flex w-full', className)}
+    >
+      {options.map(option => (
+        <ToggleGroup.Item
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+          aria-label={option.ariaLabel}
+          className={cn(
+            'inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium text-fg-2 transition-colors duration-(--rs-fast)',
+            'hover:text-fg disabled:opacity-40 [&_svg]:size-3.5',
+            'data-[state=on]:bg-pill data-[state=on]:text-on-light data-[state=on]:shadow-[0_1px_2px_rgba(0,0,0,0.4)]',
+            size === 'sm' ? 'h-6 px-2.5 text-2xs' : 'h-7 px-3 text-xs',
+            fill && 'flex-1'
+          )}
+        >
+          {option.label}
+        </ToggleGroup.Item>
+      ))}
+    </ToggleGroup.Root>
+  );
+}

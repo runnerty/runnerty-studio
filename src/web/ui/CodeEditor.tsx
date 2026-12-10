@@ -1,0 +1,348 @@
+import { useEffect, useImperativeHandle, useRef } from 'react';
+import type { Ref } from 'react';
+import { Annotation, Compartment, EditorSelection, EditorState } from '@codemirror/state';
+import type { Extension } from '@codemirror/state';
+import {
+  EditorView,
+  drawSelection,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers
+} from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import {
+  bracketMatching,
+  foldGutter,
+  foldKeymap,
+  HighlightStyle,
+  indentOnInput,
+  syntaxHighlighting
+} from '@codemirror/language';
+import { json } from '@codemirror/lang-json';
+import { lintGutter, setDiagnostics } from '@codemirror/lint';
+import type { Diagnostic as CmDiagnostic } from '@codemirror/lint';
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { tags as t } from '@lezer/highlight';
+import { cn } from './cn.ts';
+
+/** A mark in the text: a diagnostic of `runnerty validate` located in this file. Offsets are UTF-16 positions. */
+export interface EditorMarker {
+  from: number;
+  to: number;
+  severity: 'error' | 'warning' | 'info';
+  message: string;
+  /** Shown under the message (a suggestion). */
+  hint?: string;
+}
+
+export interface CodeEditorHandle {
+  focus(): void;
+  /** Select a range and scroll it into view. */
+  select(from: number, to?: number): void;
+  /** The CodeMirror view, for the cases this wrapper does not cover. */
+  view(): EditorView | null;
+}
+
+export interface CodeEditorProps {
+  value: string;
+  /** Called on every edit by the user (not when `value` changes from outside). */
+  onChange?: (text: string) => void;
+  readOnly?: boolean;
+  /** Lint marks (squiggles and gutter icons). Pass a stable array; it is diffed by reference. */
+  markers?: EditorMarker[];
+  /**
+   * Undo/redo owned by the caller (the document store). When given, the editor has no history of its own and
+   * Mod-Z / Mod-Shift-Z / Mod-Y call these: one history for every way of editing a file.
+   */
+  onUndo?: () => void;
+  onRedo?: () => void;
+  /** Accessible name of the text area. */
+  label: string;
+  className?: string;
+  handle?: Ref<CodeEditorHandle>;
+  /** `json` (default) or plain text. */
+  language?: 'json' | 'text';
+}
+
+/** Marks a transaction that came from the `value` prop, so it is not echoed back through onChange. */
+const External = Annotation.define<boolean>();
+
+const theme = EditorView.theme(
+  {
+    '&': {
+      height: '100%',
+      fontSize: '12px',
+      backgroundColor: 'transparent',
+      color: 'var(--rs-fg)'
+    },
+    '.cm-scroller': { fontFamily: 'var(--rs-font-mono)', lineHeight: '19px', overflow: 'auto' },
+    '.cm-content': { padding: '10px 0', caretColor: 'var(--rs-fg)' },
+    '.cm-line': { padding: '0 14px 0 6px' },
+    '&.cm-focused': { outline: 'none' },
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--rs-fg)', borderLeftWidth: '1.5px' },
+    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': {
+      backgroundColor: 'rgba(47, 107, 255, 0.30) !important'
+    },
+    '.cm-activeLine': { backgroundColor: 'rgba(255,255,255,0.025)' },
+    '.cm-selectionMatch': { backgroundColor: 'rgba(255,255,255,0.08)' },
+    '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
+      backgroundColor: 'rgba(255,255,255,0.10)',
+      outline: '1px solid rgba(255,255,255,0.18)'
+    },
+    '.cm-gutters': {
+      backgroundColor: 'transparent',
+      color: 'var(--rs-fg-4)',
+      border: 'none',
+      fontSize: '11px'
+    },
+    '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 14px', minWidth: '40px' },
+    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--rs-fg-2)' },
+    '.cm-foldGutter .cm-gutterElement': { color: 'var(--rs-fg-4)', padding: '0 4px' },
+    '.cm-foldPlaceholder': {
+      backgroundColor: 'var(--rs-tile-hover)',
+      border: 'none',
+      color: 'var(--rs-fg-2)',
+      padding: '0 6px',
+      borderRadius: '4px'
+    },
+    '.cm-lint-marker': {
+      width: '7px',
+      height: '7px',
+      borderRadius: '50%',
+      backgroundImage: 'none !important',
+      content: 'none',
+      margin: '6px 0 0 3px'
+    },
+    '.cm-lint-marker-error': { backgroundColor: 'var(--rs-error)' },
+    '.cm-lint-marker-warning': { backgroundColor: 'var(--rs-warning)' },
+    '.cm-lint-marker-info': { backgroundColor: 'var(--rs-info)' },
+    '.cm-gutter-lint': { width: '16px' },
+    '.cm-gutter-lint .cm-gutterElement': { padding: '0 0 0 4px' },
+    '.cm-lintRange-error': {
+      backgroundImage: 'none',
+      textDecoration: 'underline wavy var(--rs-error)',
+      textDecorationThickness: '1px',
+      textUnderlineOffset: '3px'
+    },
+    '.cm-lintRange-warning': {
+      backgroundImage: 'none',
+      textDecoration: 'underline wavy var(--rs-warning)',
+      textDecorationThickness: '1px',
+      textUnderlineOffset: '3px'
+    },
+    '.cm-lintRange-info': {
+      backgroundImage: 'none',
+      textDecoration: 'underline dotted var(--rs-info)',
+      textUnderlineOffset: '3px'
+    },
+    '.cm-tooltip': {
+      backgroundColor: 'var(--rs-raised)',
+      border: '1px solid var(--rs-line-strong)',
+      borderRadius: '8px',
+      boxShadow: 'var(--rs-shadow-float)',
+      color: 'var(--rs-fg)',
+      fontFamily: 'var(--rs-font-sans)',
+      fontSize: '12px',
+      overflow: 'hidden'
+    },
+    '.cm-diagnostic': { padding: '6px 10px', borderLeftWidth: '3px', maxWidth: '440px' },
+    '.cm-diagnostic-error': { borderLeftColor: 'var(--rs-error)' },
+    '.cm-diagnostic-warning': { borderLeftColor: 'var(--rs-warning)' },
+    '.cm-diagnostic-info': { borderLeftColor: 'var(--rs-info)' },
+    '.cm-diagnosticSource': { color: 'var(--rs-fg-3)', fontSize: '11px' },
+    '.cm-panels': { backgroundColor: 'var(--rs-card)', color: 'var(--rs-fg)', borderColor: 'var(--rs-line)' },
+    '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--rs-line)' },
+    '.cm-search': { fontFamily: 'var(--rs-font-sans)', fontSize: '12px', padding: '6px 10px' },
+    '.cm-textfield': {
+      backgroundColor: 'var(--rs-tile)',
+      border: '1px solid var(--rs-line-strong)',
+      borderRadius: '6px',
+      color: 'var(--rs-fg)',
+      padding: '3px 6px'
+    },
+    '.cm-button': {
+      backgroundImage: 'none',
+      backgroundColor: 'var(--rs-tile)',
+      border: '1px solid var(--rs-line-strong)',
+      borderRadius: '6px',
+      color: 'var(--rs-fg-2)'
+    },
+    '.cm-searchMatch': { backgroundColor: 'rgba(34, 184, 214, 0.22)' },
+    '.cm-searchMatch-selected': { backgroundColor: 'rgba(47, 107, 255, 0.45)' }
+  },
+  { dark: true }
+);
+
+/** Syntax colours: keys white, strings cyan, numbers and literals blue; punctuation recedes. */
+const highlight = HighlightStyle.define([
+  { tag: t.propertyName, color: 'rgba(255,255,255,0.92)' },
+  { tag: t.string, color: '#7fd4e6' },
+  { tag: [t.number, t.bool, t.null], color: '#8fb0ff' },
+  { tag: [t.punctuation, t.separator, t.bracket, t.squareBracket, t.brace], color: 'rgba(255,255,255,0.38)' },
+  { tag: t.invalid, color: 'var(--rs-error)' }
+]);
+
+function editableExtensions(readOnly: boolean): Extension {
+  return [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
+}
+
+function toCm(markers: EditorMarker[], length: number): CmDiagnostic[] {
+  return markers.map(m => {
+    const from = Math.max(0, Math.min(m.from, length));
+    const to = Math.max(from, Math.min(m.to, length));
+    return {
+      from,
+      to,
+      severity: m.severity,
+      message: m.message,
+      source: m.hint
+    };
+  });
+}
+
+/**
+ * CodeMirror 6 for JSON, themed with the tokens. Controlled: `value` is the text; edits come back through
+ * `onChange`. When the value changes from outside (undo, a reload), only the changed span is replaced, so the
+ * cursor stays where it was.
+ */
+export function CodeEditor({
+  value,
+  onChange,
+  readOnly = false,
+  markers,
+  onUndo,
+  onRedo,
+  label,
+  className,
+  handle,
+  language = 'json'
+}: CodeEditorProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const editable = useRef(new Compartment());
+  // Callbacks read through refs: the editor is created once.
+  const callbacks = useRef({ onChange, onUndo, onRedo });
+  callbacks.current = { onChange, onUndo, onRedo };
+  const ownHistory = !onUndo;
+
+  useEffect(() => {
+    if (!host.current) return;
+    const historyKeys = ownHistory
+      ? [history(), keymap.of(historyKeymap)]
+      : [
+          keymap.of([
+            { key: 'Mod-z', run: () => (callbacks.current.onUndo?.(), true), preventDefault: true },
+            { key: 'Mod-Shift-z', run: () => (callbacks.current.onRedo?.(), true), preventDefault: true },
+            { key: 'Mod-y', run: () => (callbacks.current.onRedo?.(), true), preventDefault: true }
+          ])
+        ];
+    const view = new EditorView({
+      parent: host.current,
+      state: EditorState.create({
+        doc: value,
+        extensions: [
+          lineNumbers(),
+          foldGutter({
+            markerDOM: open => {
+              const span = document.createElement('span');
+              span.textContent = open ? '⌄' : '›';
+              span.style.cssText = 'display:inline-block;width:10px;text-align:center;cursor:pointer';
+              return span;
+            }
+          }),
+          lintGutter(),
+          highlightActiveLineGutter(),
+          highlightSpecialChars(),
+          drawSelection(),
+          indentOnInput(),
+          bracketMatching(),
+          closeBrackets(),
+          highlightActiveLine(),
+          highlightSelectionMatches(),
+          historyKeys,
+          keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
+          language === 'json' ? json() : [],
+          syntaxHighlighting(highlight),
+          theme,
+          editable.current.of(editableExtensions(readOnly)),
+          EditorView.contentAttributes.of({ 'aria-label': label }),
+          EditorView.updateListener.of(update => {
+            if (!update.docChanged) return;
+            if (update.transactions.some(tr => tr.annotation(External))) return;
+            callbacks.current.onChange?.(update.state.doc.toString());
+          })
+        ]
+      })
+    });
+    viewRef.current = view;
+    return () => {
+      view.destroy();
+      viewRef.current = null;
+    };
+    // The editor is built once per language/history mode; value and readOnly are synced below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language, ownHistory, label]);
+
+  // Outside value → replace only the span that differs.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (current === value) return;
+    let start = 0;
+    const max = Math.min(current.length, value.length);
+    while (start < max && current.charCodeAt(start) === value.charCodeAt(start)) start++;
+    let endA = current.length;
+    let endB = value.length;
+    while (endA > start && endB > start && current.charCodeAt(endA - 1) === value.charCodeAt(endB - 1)) {
+      endA--;
+      endB--;
+    }
+    view.dispatch({
+      changes: { from: start, to: endA, insert: value.slice(start, endB) },
+      annotations: External.of(true)
+    });
+  }, [value]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: editable.current.reconfigure(editableExtensions(readOnly)) });
+  }, [readOnly]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch(setDiagnostics(view.state, toCm(markers ?? [], view.state.doc.length)));
+    // Set when the markers change; CodeMirror maps them through later edits itself.
+  }, [markers]);
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      focus: () => viewRef.current?.focus(),
+      select: (from, to) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const length = view.state.doc.length;
+        const a = Math.max(0, Math.min(from, length));
+        const b = Math.max(a, Math.min(to ?? from, length));
+        view.dispatch({
+          selection: EditorSelection.range(a, b),
+          effects: EditorView.scrollIntoView(a, { y: 'center' })
+        });
+        view.focus();
+      },
+      view: () => viewRef.current
+    }),
+    []
+  );
+
+  return (
+    <div
+      ref={host}
+      className={cn('h-full min-h-0 overflow-hidden', readOnly && '[&_.cm-content]:opacity-80', className)}
+    />
+  );
+}

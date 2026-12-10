@@ -1,0 +1,137 @@
+/**
+ * The frame of the chain page, with named regions for the next wave:
+ *
+ *   header       title, description, badges (fixed)
+ *   toolbar      ghost buttons left, one primary right
+ *   banner       conflict / read-only notices
+ *   outline      left column (processes, Start), 232 px
+ *   canvas       the middle: today the chain's JSON; the graph replaces it
+ *   inspector    right column, 340 px
+ *   bottomPanel  tabs Problems / Run / Next runs, collapsible (see ChainBottomPanel)
+ *
+ * Every region but `canvas` is optional; missing columns give their width to the canvas.
+ */
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { IconButton, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '../../ui/index.ts';
+
+export interface ChainPageLayoutProps {
+  header: ReactNode;
+  toolbar?: ReactNode;
+  banner?: ReactNode;
+  outline?: ReactNode;
+  canvas: ReactNode;
+  inspector?: ReactNode;
+  bottomPanel?: ReactNode;
+}
+
+export function ChainPageLayout({
+  header,
+  toolbar,
+  banner,
+  outline,
+  canvas,
+  inspector,
+  bottomPanel
+}: ChainPageLayoutProps) {
+  return (
+    <div className="flex h-full min-h-[640px] flex-col">
+      <div className="flex shrink-0 flex-col gap-4 px-6 pt-5 pb-4">
+        {header}
+        {toolbar}
+        {banner}
+      </div>
+      <div
+        className={cn('grid min-h-0 flex-1 gap-3 px-6')}
+        style={{
+          gridTemplateColumns: [outline ? '232px' : null, 'minmax(0, 1fr)', inspector ? '340px' : null]
+            .filter(Boolean)
+            .join(' ')
+        }}
+      >
+        {outline && (
+          <aside aria-label="Outline" className="min-h-0 overflow-hidden rounded-card border border-line bg-card">
+            {outline}
+          </aside>
+        )}
+        <section
+          aria-label="Chain"
+          className="flex min-h-0 flex-col overflow-hidden rounded-card border border-line bg-card"
+        >
+          {canvas}
+        </section>
+        {inspector && (
+          <aside aria-label="Inspector" className="min-h-0 overflow-y-auto rounded-card border border-line bg-card">
+            {inspector}
+          </aside>
+        )}
+      </div>
+      {bottomPanel && <div className="shrink-0 px-6 pt-3 pb-4">{bottomPanel}</div>}
+    </div>
+  );
+}
+
+export type BottomTab = 'problems' | 'run' | 'next';
+
+export interface ChainBottomPanelProps {
+  problems: ReactNode;
+  run: ReactNode;
+  next: ReactNode;
+  problemCount?: number;
+  /** Controlled tab (the next wave opens "Run" when a run starts). */
+  tab?: BottomTab;
+  onTabChange?: (tab: BottomTab) => void;
+  defaultOpen?: boolean;
+  /** Height of the open panel in px. */
+  height?: number;
+}
+
+/** The bottom panel of the chain page: Problems · Run · Next runs, collapsible. */
+export function ChainBottomPanel({
+  problems,
+  run,
+  next,
+  problemCount,
+  tab,
+  onTabChange,
+  defaultOpen = true,
+  height = 176
+}: ChainBottomPanelProps) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [own, setOwn] = useState<BottomTab>('problems');
+  const current = tab ?? own;
+  const change = (value: string) => {
+    setOwn(value as BottomTab);
+    onTabChange?.(value as BottomTab);
+    setOpen(true);
+  };
+  return (
+    <Tabs value={current} onValueChange={change} className="overflow-hidden rounded-card border border-line bg-card">
+      <div className="flex items-center gap-2 border-b border-line px-2 py-1.5">
+        <TabsList aria-label="Chain panels">
+          <TabsTrigger value="problems" count={problemCount}>
+            Problems
+          </TabsTrigger>
+          <TabsTrigger value="run">Run</TabsTrigger>
+          <TabsTrigger value="next">Next runs</TabsTrigger>
+        </TabsList>
+        <div className="flex-1" />
+        <IconButton
+          size="sm"
+          label={open ? 'Collapse panel' : 'Expand panel'}
+          icon={open ? <ChevronDown /> : <ChevronUp />}
+          onClick={() => setOpen(o => !o)}
+          aria-expanded={open}
+        />
+      </div>
+      {open && (
+        <div className="overflow-y-auto" style={{ height }}>
+          <TabsContent value="problems">{problems}</TabsContent>
+          <TabsContent value="run">{run}</TabsContent>
+          <TabsContent value="next">{next}</TabsContent>
+        </div>
+      )}
+    </Tabs>
+  );
+}

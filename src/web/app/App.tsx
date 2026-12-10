@@ -1,0 +1,110 @@
+import { Suspense, lazy, useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Toaster, TooltipProvider } from '../ui/index.ts';
+import { queryClient, keys } from '../client/queries.ts';
+import { useConnection } from '../client/connection.ts';
+import { connectEvents, onReconnect, onStudioEvent } from '../client/events.ts';
+import { useDocuments } from '../store/documents.ts';
+import { installEditorShortcuts } from '../store/shortcuts.ts';
+import { installLinkInterception, useRoute } from './router.ts';
+import type { Route } from './router.ts';
+import { Shell } from './Shell.tsx';
+import { CommandPalette, useCommandPaletteShortcut } from './CommandPalette.tsx';
+import { SaveReviewDialog } from './SaveReviewDialog.tsx';
+import { SessionExpired, Splash, Unreachable } from './StatusScreens.tsx';
+import { OverviewPage } from '../features/overview/OverviewPage.tsx';
+import { ChainsPage } from '../features/chains/ChainsPage.tsx';
+import { ChainPage } from '../features/chains/ChainPage.tsx';
+import { SchedulesPage } from '../features/schedules/SchedulesPage.tsx';
+import { ProblemsPage } from '../features/problems/ProblemsPage.tsx';
+import { ConfigPage } from '../features/config/ConfigPage.tsx';
+import { ModulesPage } from '../features/project/ModulesPage.tsx';
+import { EnvironmentPage } from '../features/project/EnvironmentPage.tsx';
+import { RunsPage, RunDetailSlot } from '../features/runs-slot/RunsPage.tsx';
+import { NotFoundPage } from '../features/project/NotFoundPage.tsx';
+
+const KitPage = lazy(() => import('../features/kit/KitPage.tsx'));
+
+function Page({ route }: { route: Route }) {
+  switch (route.name) {
+    case 'overview':
+      return <OverviewPage />;
+    case 'chains':
+      return <ChainsPage />;
+    case 'chain':
+      return <ChainPage key={route.id} id={route.id} focus={{ process: route.process, path: route.path }} />;
+    case 'schedules':
+      return <SchedulesPage chain={route.chain} />;
+    case 'runs':
+      return <RunsPage />;
+    case 'run':
+      return <RunDetailSlot id={route.id} />;
+    case 'config':
+      return <ConfigPage path={route.path} />;
+    case 'modules':
+      return <ModulesPage />;
+    case 'environment':
+      return <EnvironmentPage />;
+    case 'problems':
+      return <ProblemsPage level={route.level} />;
+    case 'kit':
+      return (
+        <Suspense fallback={null}>
+          <KitPage />
+        </Suspense>
+      );
+    case 'not-found':
+      return <NotFoundPage path={route.path} />;
+  }
+}
+
+/** The app once the session is open: documents, the event stream, shortcuts. */
+function Studio() {
+  const route = useRoute();
+  useCommandPaletteShortcut();
+  useEffect(() => {
+    void useDocuments.getState().load();
+    const off = [
+      connectEvents(),
+      onStudioEvent(event => {
+        if (event.type === 'files') useDocuments.getState().handleFiles(event.changed, event.removed);
+        else if (event.type === 'project') void queryClient.invalidateQueries({ queryKey: keys.project });
+      }),
+      onReconnect(() => {
+        void useDocuments.getState().resync();
+        void queryClient.invalidateQueries({ queryKey: keys.project });
+      }),
+      installEditorShortcuts(),
+      installLinkInterception()
+    ];
+    return () => off.forEach(fn => fn());
+  }, []);
+  return (
+    <>
+      <Shell>
+        <Page route={route} />
+      </Shell>
+      <SaveReviewDialog />
+      <CommandPalette />
+    </>
+  );
+}
+
+function Gate() {
+  const session = useConnection(s => s.session);
+  if (session === 'starting') return <Splash />;
+  if (session === 'expired') return <SessionExpired />;
+  if (session === 'unreachable') return <Unreachable />;
+  return <Studio />;
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider delayDuration={350}>
+        <Gate />
+        <Toaster />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}

@@ -1,0 +1,461 @@
+{
+  "planFile": "/projects/demo/plan.json",
+  "diagnostics": [],
+  "chains": [
+    {
+      "id": "ORDERS_PIPELINE",
+      "name": "Pending orders: score, approve and report",
+      "file": "/projects/demo/chains/orders-pipeline.json",
+      "queue": "shop_db",
+      "starts": ["schedule */10 * * * * (Europe/Madrid), deadline 5m"],
+      "deadlines": [],
+      "notifications": ["on_start", "on_end", "on_deadline", "on_fail"],
+      "inherited": ["on_fail"],
+      "processes": [
+        {
+          "id": "GET_PENDING",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "",
+          "when": "",
+          "expect": "",
+          "retries": 1,
+          "retry_delay": "5s",
+          "timeout": {
+            "delay": "2m",
+            "action": "error"
+          },
+          "notifications": ["on_end", "on_fail_childs", "on_fail"],
+          "outputs": ["count"],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications", "retries", "retry_delay", "timeout"]
+        },
+        {
+          "id": "NOTHING_TO_DO",
+          "executor": "shell_default",
+          "executor_type": "@runnerty-executor-shell",
+          "depends_on": "GET_PENDING",
+          "when": "@GV(OUT__GET_PENDING__count) = 0",
+          "expect": "",
+          "retries": 1,
+          "retry_delay": "5s",
+          "timeout": {
+            "delay": "2m",
+            "action": "error"
+          },
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications", "retries", "retry_delay", "timeout"]
+        },
+        {
+          "id": "REPORT",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "GET_PENDING finished",
+          "when": "@GV(OUT__GET_PENDING__count) > 0",
+          "expect": "",
+          "retries": 1,
+          "retry_delay": "5s",
+          "timeout": {
+            "delay": "2m",
+            "action": "error"
+          },
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {
+            "report": "orders_report.csv"
+          },
+          "output_share": [],
+          "inherited": ["notifications", "retries", "retry_delay", "timeout"]
+        },
+        {
+          "id": "RECORD_RUN",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "REPORT",
+          "when": "",
+          "expect": "@GV(PROCESS_EXEC_DB_AFFECTEDROWS) = 1",
+          "retries": 1,
+          "retry_delay": "5s",
+          "timeout": {
+            "delay": "2m",
+            "action": "error"
+          },
+          "notifications": ["on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications", "retries", "retry_delay", "timeout"]
+        }
+      ]
+    },
+    {
+      "id": "ORDERS_PIPELINE__PER_ORDER",
+      "name": "PER_ORDER",
+      "file": "/projects/demo/chains/orders-pipeline.json",
+      "iterable": "parallel",
+      "max_parallel": 3,
+      "starts": ["after ORDERS_PIPELINE › GET_PENDING"],
+      "deadlines": [],
+      "notifications": ["on_fail"],
+      "inherited": ["on_fail"],
+      "processes": [
+        {
+          "id": "SCORE",
+          "executor": "js_default",
+          "executor_type": "@runnerty-executor-js",
+          "depends_on": "",
+          "when": "",
+          "expect": "@GV(PROCESS_EXEC_DECISION) in [\"approved\",\"review\",\"rejected\"]",
+          "retries": 1,
+          "retry_delay": "5s",
+          "timeout": {
+            "delay": "2m",
+            "action": "error"
+          },
+          "notifications": ["on_fail"],
+          "outputs": ["score", "decision", "reasons"],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications", "retries", "retry_delay", "timeout"]
+        },
+        {
+          "id": "SAVE",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "SCORE",
+          "when": "",
+          "expect": "@GV(PROCESS_EXEC_DB_AFFECTEDROWS) = 1",
+          "retries": 1,
+          "retry_delay": "5s",
+          "timeout": {
+            "delay": "2m",
+            "action": "error"
+          },
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications", "retries", "retry_delay", "timeout"]
+        },
+        {
+          "id": "ALERT",
+          "executor": "shell_default",
+          "executor_type": "@runnerty-executor-shell",
+          "depends_on": "SAVE",
+          "when": "@GV(OUT__SCORE__decision) in [\"review\",\"rejected\"]",
+          "expect": "",
+          "retries": 1,
+          "retry_delay": "5s",
+          "timeout": {
+            "delay": "2m",
+            "action": "error"
+          },
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications", "retries", "retry_delay", "timeout"]
+        }
+      ]
+    },
+    {
+      "id": "CUSTOMER_SEGMENTS",
+      "name": "Customer segments: MySQL → JavaScript → CSV",
+      "file": "/projects/demo/chains/customer-segments.json",
+      "starts": ["schedule 0 7 * * 1-5 (Europe/Madrid)"],
+      "deadlines": [],
+      "notifications": ["on_start", "on_end", "on_fail"],
+      "inherited": ["on_fail"],
+      "processes": [
+        {
+          "id": "GET_CUSTOMERS",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "",
+          "when": "",
+          "expect": "@GV(PROCESS_EXEC_DB_COUNTROWS) > 0",
+          "notifications": ["on_fail"],
+          "outputs": ["rows"],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "SEGMENT",
+          "executor": "js_default",
+          "executor_type": "@runnerty-executor-js",
+          "depends_on": "GET_CUSTOMERS",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_fail"],
+          "outputs": ["customers"],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "TO_CSV",
+          "executor": "json2csv_default",
+          "executor_type": "@runnerty-executor-json2csv",
+          "depends_on": "SEGMENT",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_fail"],
+          "outputs": [],
+          "files": {
+            "segments": "customer_segments_@SCHEDULED_AT(YYYY-MM-DD).csv"
+          },
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "SHOW",
+          "executor": "shell_default",
+          "executor_type": "@runnerty-executor-shell",
+          "depends_on": "TO_CSV",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        }
+      ]
+    },
+    {
+      "id": "STOCK_ALERTS",
+      "name": "Products under their minimum stock",
+      "file": "/projects/demo/chains/stock-alerts.json",
+      "queue": "shop_db",
+      "starts": ["schedule 30 8 * * 1-5 (Europe/Madrid)"],
+      "deadlines": [],
+      "notifications": ["on_start", "on_end", "on_fail"],
+      "inherited": ["on_fail"],
+      "processes": [
+        {
+          "id": "GET_LOW_STOCK",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_fail"],
+          "outputs": ["count"],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "SUMMARY",
+          "executor": "shell_default",
+          "executor_type": "@runnerty-executor-shell",
+          "depends_on": "GET_LOW_STOCK",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        }
+      ]
+    },
+    {
+      "id": "STOCK_ALERTS__SAVE_ALERT",
+      "name": "SAVE_ALERT",
+      "file": "/projects/demo/chains/stock-alerts.json",
+      "iterable": "serie",
+      "starts": ["after STOCK_ALERTS › GET_LOW_STOCK"],
+      "deadlines": [],
+      "notifications": ["on_fail"],
+      "inherited": ["on_fail"],
+      "processes": [
+        {
+          "id": "SAVE_ALERT",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        }
+      ]
+    },
+    {
+      "id": "RETRIES_AND_TIMEOUTS",
+      "name": "Retries, a timeout and a fallback",
+      "file": "/projects/demo/chains/retries-and-timeouts.json",
+      "starts": [],
+      "deadlines": [],
+      "notifications": ["on_start", "on_end", "on_fail"],
+      "inherited": ["on_fail"],
+      "processes": [
+        {
+          "id": "FLAKY",
+          "executor": "shell_default",
+          "executor_type": "@runnerty-executor-shell",
+          "depends_on": "",
+          "when": "",
+          "expect": "",
+          "retries": 2,
+          "retry_delay": "2s",
+          "notifications": ["on_retry", "on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "SLOW",
+          "executor": "wait_default",
+          "executor_type": "@runnerty-executor-wait",
+          "depends_on": "",
+          "when": "",
+          "expect": "",
+          "timeout": {
+            "delay": "2s",
+            "action": "error"
+          },
+          "chain_action_on_fail": "continue",
+          "notifications": ["on_timeout", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": []
+        },
+        {
+          "id": "FALLBACK",
+          "executor": "shell_default",
+          "executor_type": "@runnerty-executor-shell",
+          "depends_on": "SLOW failed",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "CLOSE",
+          "executor": "shell_default",
+          "executor_type": "@runnerty-executor-shell",
+          "depends_on": "FLAKY and FALLBACK finished",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        }
+      ]
+    },
+    {
+      "id": "WEBHOOK_NEW_ORDER",
+      "name": "A new order arrives by HTTP",
+      "file": "/projects/demo/chains/webhook-new-order.json",
+      "starts": ["server POST webhooks/orders"],
+      "deadlines": [],
+      "notifications": ["on_start", "on_end", "on_fail"],
+      "inherited": ["on_fail"],
+      "processes": [
+        {
+          "id": "INSERT_ORDER",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "",
+          "when": "",
+          "expect": "@GV(PROCESS_EXEC_DB_AFFECTEDROWS) = 1",
+          "retries": 0,
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        }
+      ]
+    },
+    {
+      "id": "DEMO_RESET",
+      "name": "Leave the shop as it was created (to run the demo again)",
+      "file": "/projects/demo/chains/demo-reset.json",
+      "queue": "shop_db",
+      "starts": [],
+      "deadlines": [],
+      "notifications": ["on_start", "on_end", "on_fail"],
+      "inherited": ["on_fail"],
+      "processes": [
+        {
+          "id": "ORDERS_PENDING",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "REMOVE_WEBHOOK_ORDERS",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "ORDERS_PENDING",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "EMPTY_RUNS",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "REMOVE_WEBHOOK_ORDERS",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        },
+        {
+          "id": "EMPTY_ALERTS",
+          "executor": "mysql_shop",
+          "executor_type": "@runnerty-executor-mysql",
+          "depends_on": "EMPTY_RUNS",
+          "when": "",
+          "expect": "",
+          "notifications": ["on_end", "on_fail"],
+          "outputs": [],
+          "files": {},
+          "output_share": [],
+          "inherited": ["notifications"]
+        }
+      ]
+    }
+  ],
+  "queues": [
+    {
+      "queue": "shop_db",
+      "limit": 1,
+      "chains": ["ORDERS_PIPELINE", "STOCK_ALERTS", "DEMO_RESET"],
+      "processes": []
+    }
+  ]
+}

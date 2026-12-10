@@ -1,0 +1,86 @@
+/*
+ * Design tokens of Runnerty Studio. Every colour, radius and size of the app goes through these variables:
+ * a light theme is one more selector that sets them again (`:root[data-theme='light'] { … }`).
+ *
+ * Text is white at three opacities (100 / 65 / 45 %) plus a faint one for disabled things: hierarchy comes
+ * from weight and opacity, not from colour. There is ONE accent (blue) for the primary action and the selection;
+ * cyan and white are the secondary series of charts.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, from the back to the front */
+  --rs-bg-app: #121214; /* behind everything: the sidebar sits on it */
+  --rs-bg: #09090a; /* the main panel */
+  --rs-card: #111113;
+  --rs-tile: #17171a;
+  --rs-tile-hover: #1d1d21;
+  --rs-raised: #1a1a1e; /* menus, popovers, dialogs */
+  --rs-overlay: rgba(0, 0, 0, 0.62);
+
+  /* Hairlines */
+  --rs-line: rgba(255, 255, 255, 0.07);
+  --rs-line-strong: rgba(255, 255, 255, 0.12);
+  --rs-line-focus: rgba(255, 255, 255, 0.22);
+
+  /* Text */
+  --rs-fg: rgba(255, 255, 255, 0.96);
+  --rs-fg-2: rgba(255, 255, 255, 0.65);
+  --rs-fg-3: rgba(255, 255, 255, 0.45);
+  --rs-fg-4: rgba(255, 255, 255, 0.26);
+  --rs-on-light: #0b0b0c; /* text on the white pill */
+  --rs-pill: #f4f4f5; /* the active navigation item */
+
+  /* Accent and series */
+  --rs-accent: #2f6bff;
+  --rs-accent-hover: #4a7dff;
+  --rs-accent-press: #275ee6;
+  --rs-accent-fg: #ffffff;
+  --rs-accent-soft: rgba(47, 107, 255, 0.16);
+  --rs-accent-line: rgba(92, 140, 255, 0.55);
+  --rs-cyan: #22b8d6;
+  --rs-white-series: #e4e4e7;
+
+  /* States (runs and diagnostics) */
+  --rs-running: #3b7bff;
+  --rs-end: #57b58a;
+  --rs-error: #f0524f;
+  --rs-warning: #e9a23b;
+  --rs-waiting: #e9a23b;
+  --rs-info: #6aa8ff;
+  --rs-ignored: rgba(255, 255, 255, 0.34);
+  --rs-unknown: rgba(255, 255, 255, 0.34);
+  --rs-error-soft: rgba(240, 82, 79, 0.12);
+  --rs-warning-soft: rgba(233, 162, 59, 0.12);
+  --rs-info-soft: rgba(106, 168, 255, 0.12);
+  --rs-end-soft: rgba(87, 181, 138, 0.12);
+
+  /* Radius */
+  --rs-radius-card: 12px;
+  --rs-radius-control: 8px;
+  --rs-radius-small: 6px;
+
+  /* Type */
+  --rs-font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --rs-font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* Layout */
+  --rs-sidebar-width: 244px;
+  --rs-topbar-height: 44px;
+
+  /* Motion */
+  --rs-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --rs-fast: 120ms;
+  --rs-medium: 200ms;
+
+  /* Shadows: almost none on a dark theme, only for things that float */
+  --rs-shadow-float: 0 12px 40px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --rs-focus-ring: 0 0 0 2px var(--rs-bg), 0 0 0 4px rgba(76, 130, 255, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --rs-fast: 0ms;
+    --rs-medium: 0ms;
+  }
+}
