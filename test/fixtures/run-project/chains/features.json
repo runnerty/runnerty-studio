@@ -1,0 +1,38 @@
+{
+  "id": "FEATURES",
+  "name": "Outputs, files, when, retries, custom values and until",
+  "processes": [
+    {
+      "id": "PRODUCE",
+      "exec": {
+        "id": "shell_default",
+        "command": "printf '%s' \"$GREETING\" > \"$REPORT\" && printf '%s' \"$GREETING\"",
+        "env": { "GREETING": "@GV(greeting)", "REPORT": "@FILE(report)" }
+      },
+      "outputs": { "said": "@GV(PROCESS_EXEC_MSG_OUTPUT)", "size": "42" },
+      "files": { "report": "report.txt" }
+    },
+    {
+      "id": "NEVER",
+      "depends_process": ["PRODUCE"],
+      "when": { "@GV(greeting)": { "$eq": "never-given" } },
+      "exec": { "id": "shell_default", "command": "echo never" }
+    },
+    {
+      "id": "FLAKY",
+      "depends_process": ["PRODUCE"],
+      "retries": 2,
+      "retry_delay": "200ms",
+      "exec": {
+        "id": "shell_default",
+        "command": "test \"$ATTEMPT\" -ge 1",
+        "env": { "ATTEMPT": "@GV(PROCESS_RETRIES_COUNT)" }
+      }
+    },
+    {
+      "id": "LAST",
+      "depends_process": ["FLAKY"],
+      "exec": { "id": "shell_default", "command": "echo last" }
+    }
+  ]
+}

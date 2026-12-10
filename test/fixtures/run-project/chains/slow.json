@@ -1,0 +1,8 @@
+{
+  "id": "SLOW",
+  "name": "A process that sleeps for a minute",
+  "processes": [
+    { "id": "NAP", "exec": { "id": "shell_default", "command": "sleep 60" } },
+    { "id": "AFTER", "depends_process": ["NAP"], "exec": { "id": "shell_default", "command": "echo after" } }
+  ]
+}

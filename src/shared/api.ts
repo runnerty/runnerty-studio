@@ -309,16 +309,7 @@ export interface RunRequest {
  * (API lost, engine died before the last read, a row that cannot be matched): never guessed from logs.
  */
 export type ProcessRunStatus =
-  | 'waiting'
-  | 'queued'
-  | 'running'
-  | 'retrying'
-  | 'end'
-  | 'error'
-  | 'ignored'
-  | 'skipped'
-  | 'stopped'
-  | 'unknown';
+  'waiting' | 'queued' | 'running' | 'retrying' | 'end' | 'error' | 'ignored' | 'skipped' | 'stopped' | 'unknown';
 
 export type RunScalar = string | number | boolean | null;
 
@@ -334,6 +325,7 @@ export interface ProcessRunState {
   msgOutput?: string;
   errOutput?: string;
   outputs?: Record<string, RunScalar>;
+  /** Declared files: `name` is the key of the process's `files` (`report`), `path` where this run wrote it. */
   files?: { name: string; path: string }[];
 }
 
@@ -344,7 +336,9 @@ export interface RowRunState {
   index: number | null;
   /** Value of `item_key` for the row (the engine's execId), when there is one. */
   key?: string;
-  status: ChainRunStatus;
+  /** `waiting`: the row has not started yet. */
+  status: ChainRunStatus | 'waiting';
+  reason?: string;
   startedAt?: string;
   endedAt?: string;
   processes: ProcessRunState[];
@@ -354,7 +348,8 @@ export interface ForEachRunState {
   /** Id of the for_each process (the container). */
   id: string;
   from: string;
-  status: 'waiting' | 'running' | 'end' | 'error' | 'stopped' | 'unknown';
+  /** `skipped` / `ignored`: its `from` process did not run or did not end well, so there are no rows. */
+  status: 'waiting' | 'running' | 'end' | 'error' | 'stopped' | 'skipped' | 'ignored' | 'unknown';
   reason?: string;
   total?: number;
   pending?: number;
@@ -387,6 +382,8 @@ export interface RunSnapshot {
   processes: ProcessRunState[];
   forEach: ForEachRunState[];
   exitCode?: number | null;
+  /** Signal that ended the engine, when one did. */
+  exitSignal?: string | null;
   /** Grows with every change, so a client can drop stale snapshots. */
   revision: number;
   log?: LogLine[];

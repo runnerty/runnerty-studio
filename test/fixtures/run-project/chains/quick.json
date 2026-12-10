@@ -1,0 +1,12 @@
+{
+  "id": "QUICK",
+  "name": "One process that ends in milliseconds",
+  "triggers": [{ "id": "server_default", "server": { "id": "hooks", "path": "/quick", "method": "post" } }],
+  "processes": [
+    {
+      "id": "ECHO",
+      "exec": { "id": "shell_default", "command": "echo hello" },
+      "notifications": { "on_end": [{ "id": "console_default", "message": "@GV(PROCESS_ID) said hello" }] }
+    }
+  ]
+}

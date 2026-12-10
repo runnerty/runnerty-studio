@@ -1,0 +1,19 @@
+{
+  "general": {
+    "files": { "path": ".runnerty/files", "retention": "1d" },
+    "servers": [{ "id": "hooks", "host": "127.0.0.1", "port": 39871, "endpoint": "/hooks" }],
+    "api": { "port": 39872, "users": [{ "user": "admin", "password": "not-used-by-the-studio" }], "secret": "fixture" }
+  },
+  "triggers": [{ "id": "server_default", "type": "@runnerty-trigger-server" }],
+  "executors": [{ "id": "shell_default", "type": "@runnerty-executor-shell" }],
+  "notifiers": [{ "id": "console_default", "type": "@runnerty-notifier-console" }],
+  "defaults": {
+    "process": {
+      "notifications": {
+        "on_fail": [
+          { "id": "console_default", "mode": "error", "message": "@GV(CHAIN_ID) › @GV(PROCESS_ID) failed" }
+        ]
+      }
+    }
+  }
+}

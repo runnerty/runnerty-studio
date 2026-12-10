@@ -11,10 +11,24 @@ const webPort = process.env.STUDIO_WEB_PORT ?? '5173';
 const token = process.env.STUDIO_TOKEN ?? randomBytes(24).toString('hex');
 const webOrigin = `http://127.0.0.1:${webPort}`;
 
-const env = { ...process.env, STUDIO_TOKEN: token, STUDIO_DEV_ORIGIN: webOrigin, STUDIO_API: `http://127.0.0.1:${apiPort}`, STUDIO_WEB_PORT: webPort };
+const env = {
+  ...process.env,
+  STUDIO_TOKEN: token,
+  STUDIO_DEV_ORIGIN: webOrigin,
+  STUDIO_API: `http://127.0.0.1:${apiPort}`,
+  STUDIO_WEB_PORT: webPort
+};
 const server = spawn(
   process.execPath,
-  ['--watch-path=src/server', '--watch-path=src/shared', '--watch-path=src/cli.ts', 'src/cli.ts', project, `--port=${apiPort}`, '--no-open'],
+  [
+    '--watch-path=src/server',
+    '--watch-path=src/shared',
+    '--watch-path=src/cli.ts',
+    'src/cli.ts',
+    project,
+    `--port=${apiPort}`,
+    '--no-open'
+  ],
   { cwd: root, env, stdio: 'inherit' }
 );
 const web = spawn(path.join(root, 'node_modules', '.bin', 'vite'), [], { cwd: root, env, stdio: 'inherit' });

@@ -1,0 +1,38 @@
+{
+  "id": "ROWS",
+  "name": "A for_each whose second row fails",
+  "processes": [
+    {
+      "id": "GET_ROWS",
+      "exec": {
+        "id": "shell_default",
+        "command": "echo '[{\"code\":\"A\"},{\"code\":\"B\"},{\"code\":\"C\"}]'",
+        "outputJSON": true
+      }
+    },
+    {
+      "id": "PER_ROW",
+      "for_each": {
+        "from": "GET_ROWS",
+        "item_key": "code",
+        "max_parallel": 2,
+        "on_error": "continue",
+        "processes": [
+          {
+            "id": "STEP",
+            "exec": {
+              "id": "shell_default",
+              "command": "test \"$CODE\" != B",
+              "env": { "CODE": "@ITEM(code)" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "SUMMARY",
+      "depends_process": { "$finalized": "PER_ROW" },
+      "exec": { "id": "shell_default", "command": "echo summary" }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "chains": [
+    { "chain_path": "chains/quick.json" },
+    { "chain_path": "chains/rows.json" },
+    { "chain_path": "chains/slow.json" },
+    { "chain_path": "chains/features.json" }
+  ]
+}

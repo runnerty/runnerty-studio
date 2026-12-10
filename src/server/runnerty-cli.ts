@@ -91,14 +91,27 @@ export async function runRunnertyJson<T>(
   args: string[],
   options: CliOptions = {}
 ): Promise<{ data?: T; error?: string; code: number | null }> {
-  const result = await runRunnerty(project, [...args.filter(arg => arg !== '--json'), '--json'], options);
+  // `--json` goes before the `--` separator: after it, it would be one more positional.
+  const separator = args.indexOf('--');
+  const optionArgs = (separator === -1 ? args : args.slice(0, separator)).filter(arg => arg !== '--json');
+  const positionalArgs = separator === -1 ? [] : args.slice(separator);
+  const result = await runRunnerty(project, [...optionArgs, '--json', ...positionalArgs], options);
   const text = result.stdout.trim();
   if (!text) {
-    return { error: result.stderr.trim() || `runnerty exited with code ${result.code} and no output`, code: result.code };
+    return {
+      error: result.stderr.trim() || `runnerty exited with code ${result.code} and no output`,
+      code: result.code
+    };
   }
   try {
     const data = JSON.parse(text) as T & { error?: string };
-    if (data && typeof data === 'object' && !Array.isArray(data) && typeof data.error === 'string' && Object.keys(data).length === 1) {
+    if (
+      data &&
+      typeof data === 'object' &&
+      !Array.isArray(data) &&
+      typeof data.error === 'string' &&
+      Object.keys(data).length === 1
+    ) {
       return { error: data.error, code: result.code };
     }
     return { data, code: result.code };
