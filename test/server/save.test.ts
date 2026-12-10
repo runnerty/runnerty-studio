@@ -197,7 +197,7 @@ describe('save', () => {
     expect(JSON.parse(readFileSync(b.path, 'utf8')).meta).toEqual({ edited: true });
   });
 
-  it('writes an existing test file (Prettier-formatted, it was stable); never creates or removes one', async () => {
+  it('writes an existing test file (Prettier-formatted, it was stable)', async () => {
     const test = (await docs()).find(doc => doc.id === 'tests/customer-segments.test.json')!;
     expect(test.writable).toBe(true);
     expect(test.prettierStable).toBe(true);
@@ -213,17 +213,7 @@ describe('save', () => {
     expect(JSON.parse(text).description).toBe('edited by the Studio');
     expect(res.json.files[0]).toMatchObject({ id: test.id, kind: 'test', hash: hashText(text) });
 
-    const before = snapshotFiles(demo.dir);
-    const create = await studio.api('POST', '/api/save', {
-      files: [{ id: 'tests/new.test.json', text: '{ "chain": "DEMO_RESET" }', baseHash: null }]
-    });
-    expect(create.status).toBe(403);
-    expect(create.json.code).toBe('test-file');
-    const now = (await docs()).find(doc => doc.id === test.id)!;
-    const remove = await studio.api('POST', '/api/save', { files: [], remove: [{ id: test.id, baseHash: now.hash }] });
-    expect(remove.status).toBe(403);
-    expect(remove.json.code).toBe('not-removable');
-    expect(snapshotFiles(demo.dir)).toEqual(before);
+    // (creating and removing test files: save-tests.test.ts)
   });
 
   it('keeps CRLF and a missing final newline of a file that is not Prettier-stable', async () => {

@@ -117,7 +117,7 @@ describe('draft sets with new and removed chain files', () => {
     expect(JSON.stringify(result)).not.toContain('.runnerty/studio');
   });
 
-  it('refuses hostile ids for a new file, and removing what is not a chain', async () => {
+  it('refuses hostile ids for a new file, and removing what is not a chain or test file', async () => {
     writeFileSync(path.join(demo.dir, '..', 'outside.json'), '{}');
     mkdirSync(path.join(demo.dir, '..', 'elsewhere'), { recursive: true });
     symlinkSync(path.join(demo.dir, '..', 'elsewhere'), path.join(demo.dir, 'linked'));
@@ -131,7 +131,9 @@ describe('draft sets with new and removed chain files', () => {
       'node_modules/x.json',
       '.runnerty/x.json',
       'chains/.hidden.json',
-      'tests/new.test.json',
+      'tests/.hidden.test.json',
+      'node_modules/x.test.json',
+      '.test.json',
       'chains/x.txt',
       'package.json',
       ''
@@ -140,7 +142,7 @@ describe('draft sets with new and removed chain files', () => {
       const res = await studio.api('POST', '/api/validate', { drafts: [{ id, text: '{}' }] });
       expect([400, 403, 404], id).toContain(res.status);
     }
-    for (const id of ['config.json', 'plan.json', 'tests/orders-pipeline.test.json', 'chains/none.json']) {
+    for (const id of ['config.json', 'plan.json', 'chains/none.json', 'tests/none.test.json']) {
       const res = await studio.api('POST', '/api/validate', { drafts: [], removed: [id] });
       expect([403, 404], id).toContain(res.status);
     }

@@ -3,25 +3,35 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FileDoc, FileKind } from '../shared/api.ts';
 import type { ProjectContext } from './context.ts';
-import { chainFilesNamed, resolveId, resolveNewChainPath, toId } from './documents.ts';
+import {
+  chainFilesNamed,
+  isTestFileId,
+  resolveId,
+  resolveNewChainPath,
+  resolveNewTestPath,
+  toId
+} from './documents.ts';
 import { formatForSave } from './format.ts';
 import { HttpError } from './router.ts';
 
 /**
  * The checks of a save, before anything is validated or written. The rules:
  *
- *   - WRITE (`baseHash`: a hash): an existing, writable document: the config, the plan, a chain file or a test file
- *     (`*.test.json`: written only when it exists, never created or removed);
- *   - CREATE (`baseHash: null`): a NEW chain file only (`resolveNewChainPath`: a plain `.json` path inside the root,
- *     real path checked through its deepest existing folder, not a test, not under node_modules or a dot-folder, no
- *     existing file), and only when the plan AS IT WILL BE after this save (the plan or config draft of the request,
- *     else the disk) names it by a `chain_path`;
- *   - REMOVE (`remove: [{ id, baseHash }]`): a chain file of the project only, and only when that plan no longer
- *     names it;
+ *   - WRITE (`baseHash`: a hash): an existing, writable document: the config, the plan, a chain file or a test file;
+ *   - CREATE (`baseHash: null`):
+ *       - a NEW chain file (`resolveNewChainPath`: a plain `.json` path inside the root, real path checked through
+ *         its deepest existing folder, not a test, not under node_modules or a dot-folder, no existing file), only
+ *         when the plan AS IT WILL BE after this save (the plan or config draft of the request, else the disk) names
+ *         it by a `chain_path`;
+ *       - a NEW test file (phase 4; `resolveNewTestPath`: the same path rules, a name that ends in `.test.json`):
+ *         anywhere inside the root but node_modules and dot-folders; no plan names it, none is checked;
+ *   - REMOVE (`remove: [{ id, baseHash }]`): a chain file of the project, only when that plan no longer names it; or
+ *     a test file of the project (phase 4);
  *   - an id at most once in the whole request; a stale hash, or a file to create that is there by then, is a
  *     conflict (nothing is written).
- * A created file is formatted like the project's chain files (Prettier when they are stable under it, their end of
- * line, a final newline) and gets their mode when they all share one (else 0644).
+ * A created file is formatted like the project's files of its kind (chain files; test files, or the chain files
+ * when there is none): Prettier when they are stable under it, their end of line, a final newline; and gets their
+ * mode when they all share one (else 0644). The journal and the rollback are the same for every kind (txsave.ts).
  */
 
 export interface PreparedWrite {
@@ -35,7 +45,7 @@ export interface PreparedWrite {
 export interface PreparedCreate {
   id: string;
   path: string;
-  kind: 'chain';
+  kind: 'chain' | 'test';
   text: string;
   mode: number;
 }
@@ -43,6 +53,7 @@ export interface PreparedCreate {
 export interface PreparedRemove {
   id: string;
   path: string;
+  kind: 'chain' | 'test';
   baseHash: string;
 }
 
@@ -54,11 +65,16 @@ function bad(message: string, code = 'bad-request'): HttpError {
   return new HttpError(400, message, code);
 }
 
-/** Mode, end of line and Prettier of the project's chain files: what a new one gets. */
-function chainConvention(docs: FileDoc[]): { mode: number; prettierStable: boolean; eol: '\n' | '\r\n' } {
-  const chains = docs.filter(doc => doc.kind === 'chain');
+/** Mode, end of line and Prettier of the project's files of a kind: what a new one gets. */
+function convention(
+  docs: FileDoc[],
+  kind: 'chain' | 'test'
+): { mode: number; prettierStable: boolean; eol: '\n' | '\r\n' } {
+  const own = docs.filter(doc => doc.kind === kind);
+  // (the first test file of a project is written like its chain files)
+  const like = own.length > 0 || kind === 'chain' ? own : docs.filter(doc => doc.kind === 'chain');
   const modes = new Set<number>();
-  for (const doc of chains) {
+  for (const doc of like) {
     try {
       modes.add(statSync(doc.path).mode & 0o777);
     } catch {
@@ -67,8 +83,8 @@ function chainConvention(docs: FileDoc[]): { mode: number; prettierStable: boole
   }
   return {
     mode: modes.size === 1 ? [...modes][0] : 0o644,
-    prettierStable: chains.length > 0 && chains.filter(doc => doc.prettierStable).length * 2 >= chains.length,
-    eol: chains.filter(doc => doc.eol === '\r\n').length * 2 > chains.length ? '\r\n' : '\n'
+    prettierStable: like.length > 0 && like.filter(doc => doc.prettierStable).length * 2 >= like.length,
+    eol: like.filter(doc => doc.eol === '\r\n').length * 2 > like.length ? '\r\n' : '\n'
   };
 }
 
@@ -90,7 +106,7 @@ export async function prepareSave(
   };
   const conflicts: { id: string; diskHash: string | null }[] = [];
   const writes: { doc: FileDoc; baseHash: string; text: string }[] = [];
-  const creates: { id: string; path: string; text: string }[] = [];
+  const creates: { id: string; path: string; kind: 'chain' | 'test'; text: string }[] = [];
   const removes: PreparedRemove[] = [];
 
   for (const file of files as unknown[]) {
@@ -113,13 +129,18 @@ export async function prepareSave(
         conflicts.push({ id: doc.id, diskHash: doc.hash });
         continue;
       }
-      creates.push({ id: item.id, path: resolveNewChainPath(project.root, docs, item.id), text: item.text });
+      const kind = isTestFileId(item.id) ? 'test' : 'chain';
+      const file =
+        kind === 'test'
+          ? resolveNewTestPath(project.root, docs, item.id)
+          : resolveNewChainPath(project.root, docs, item.id);
+      creates.push({ id: item.id, path: file, kind, text: item.text });
       continue;
     }
     if (!doc) {
       throw new HttpError(
         404,
-        `No file of the project has the id "${item.id}" (to create a chain file, give \`baseHash: null\`).`,
+        `No file of the project has the id "${item.id}" (to create a chain or test file, give \`baseHash: null\`).`,
         'unknown-file'
       );
     }
@@ -156,19 +177,19 @@ export async function prepareSave(
       }
       throw new HttpError(
         403,
-        `${item.id} is not a chain file of the project: the Studio removes chain files only.`,
+        `${item.id} is not a chain or test file of the project: the Studio removes those only.`,
         'not-removable'
       );
     }
-    if (doc.kind !== 'chain') {
+    if (doc.kind !== 'chain' && doc.kind !== 'test') {
       throw new HttpError(
         403,
-        `${doc.id} is the ${doc.kind} file: the Studio removes chain files only.`,
+        `${doc.id} is the ${doc.kind} file: the Studio removes chain and test files only.`,
         'not-removable'
       );
     }
     if (doc.hash !== item.baseHash) conflicts.push({ id: doc.id, diskHash: doc.hash });
-    else removes.push({ id: doc.id, path: doc.path, baseHash: item.baseHash });
+    else removes.push({ id: doc.id, path: doc.path, kind: doc.kind, baseHash: item.baseHash });
   }
 
   // A stale member: nothing else matters, the user must see the disk first.
@@ -178,15 +199,16 @@ export async function prepareSave(
   const draftOf = (kind: FileKind): string | undefined => writes.find(item => item.doc.kind === kind)?.text;
   const configText = draftOf('config') ?? (await readFile(project.configPath, 'utf8').catch(() => ''));
   const planDraft = writes.find(item => item.doc.kind === 'plan');
-  const createdPaths = new Set(creates.map(item => item.path));
+  const createdPaths = new Set(creates.filter(item => item.kind === 'chain').map(item => item.path));
   const named = chainFilesNamed(project.root, project.configPath, configText, {
     planText: planPath =>
       planDraft && planDraft.doc.path === planPath ? planDraft.text : readFileSyncOrEmpty(planPath),
     // A file to remove still counts as there: the plan must not name it at all.
     exists: file => createdPaths.has(file) || isFile(file)
   });
+  // (test files: no plan names them)
   for (const item of creates) {
-    if (!named?.has(item.path)) {
+    if (item.kind === 'chain' && !named?.has(item.path)) {
       throw new HttpError(
         400,
         `${item.id} is not named by a chain_path of the plan as it will be after this save: a new chain file is ` +
@@ -196,7 +218,7 @@ export async function prepareSave(
     }
   }
   for (const item of removes) {
-    if (named?.has(item.path)) {
+    if (item.kind === 'chain' && named?.has(item.path)) {
       throw new HttpError(
         400,
         `${item.id} is still named by a chain_path of the plan as it will be after this save: remove its entry ` +
@@ -206,7 +228,7 @@ export async function prepareSave(
     }
   }
 
-  const convention = chainConvention(docs);
+  const conventions = { chain: convention(docs, 'chain'), test: convention(docs, 'test') };
   const formattedWrites = await Promise.all(
     writes.map(async item => ({
       id: item.doc.id,
@@ -217,21 +239,19 @@ export async function prepareSave(
     }))
   );
   const formattedCreates = await Promise.all(
-    creates.map(async item => ({
-      id: toId(project.root, item.path),
-      path: item.path,
-      kind: 'chain' as const,
-      mode: convention.mode,
-      text: await formatForSave(
-        {
-          path: item.path,
-          prettierStable: convention.prettierStable,
-          eol: convention.eol,
-          text: convention.eol
-        },
-        item.text
-      )
-    }))
+    creates.map(async item => {
+      const like = conventions[item.kind];
+      return {
+        id: toId(project.root, item.path),
+        path: item.path,
+        kind: item.kind,
+        mode: like.mode,
+        text: await formatForSave(
+          { path: item.path, prettierStable: like.prettierStable, eol: like.eol, text: like.eol },
+          item.text
+        )
+      };
+    })
   );
   return { writes: formattedWrites, creates: formattedCreates, removes };
 }

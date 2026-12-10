@@ -20,6 +20,9 @@ import { hashText, isInside, toId } from './documents.ts';
  *      name next to it;
  *   4. the trash files and the journal are deleted.
  *
+ * The entries carry no kind: config, plan, chain files and (phase 4) test files are written, created and removed
+ * the same way; which ones a save may touch is decided before (save.ts).
+ *
  * A failure midway puts back what was already done (files rewritten, created files deleted with the folders made
  * for them, removed files renamed back). If the process dies midway, `recoverInterruptedSaves` finds the journal at
  * the next start and undoes the whole operation.

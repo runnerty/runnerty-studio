@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Diagnostic, DraftFile, DraftSet, FileDoc, ValidateResult } from '../shared/api.ts';
 import type { ProjectContext } from './context.ts';
-import { isInside, resolveNewChainPath, toId } from './documents.ts';
+import { isInside, isTestFileId, resolveNewChainPath, resolveNewTestPath, toId } from './documents.ts';
 import { HttpError } from './router.ts';
 import { projectArgs, runRunnertyJson } from './runnerty-cli.ts';
 import { createShadow, type Shadow, type ShadowDrafts } from './shadow.ts';
@@ -38,8 +38,12 @@ export interface ResolvedDrafts {
   byId: Map<string, string>;
   /** Ids of the chain files the draft deletes. */
   removed: string[];
-  /** id → text of the test files that differ from disk (they do not change what validate says). */
+  /** id → text of the test files that differ from disk, new ones included (they do not change what validate says). */
   tests: Map<string, string>;
+  /** id → absolute path where it will be, of the NEW test files of the draft set (in the order given). */
+  createdTests: Map<string, string>;
+  /** Ids of the test files the draft deletes (no shadow copy, no test run). */
+  removedTests: string[];
 }
 
 /** A DraftSet as a route gets it (phase 1 sent a bare list of drafts). */
@@ -58,16 +62,20 @@ export function draftSetOf(value: unknown): DraftSet {
 /**
  * Resolves a draft set against the documents on disk:
  *   - a draft of a document that differs from it is kept (config, plan, chain; a test apart, in `tests`);
- *   - a draft whose id is no document is a NEW chain file (`resolveNewChainPath`: a plain `.json` path inside the
- *     root, not a test, not under node_modules or a dot-folder, not an existing file). Whether the drafted plan
- *     names it is not checked here: a live draft can be half done; one that is not named is simply not read;
- *   - `removed` are ids of chain files of the project.
+ *   - a draft whose id is no document is a NEW test file when the id ends in `.test.json` (`resolveNewTestPath`;
+ *     a shadow copy named by where it will be, in `shadow.tests`, as for a test with a draft), else a NEW chain
+ *     file (`resolveNewChainPath`: a plain `.json` path inside the root, not under node_modules or a dot-folder,
+ *     not an existing file). Whether the drafted plan names a new chain is not checked here: a live draft can be
+ *     half done; one that is not named is simply not read;
+ *   - `removed` are ids of chain or test files of the project. A removed test file is only recorded
+ *     (`removedTests`): validate does not read test files, and a test run leaves it out.
  */
 export function resolveDrafts(root: string, docs: FileDoc[], set: DraftSet | DraftFile[] | undefined): ResolvedDrafts {
   const { drafts, removed } = draftSetOf(set);
   const shadow: ShadowDrafts = { chains: new Map(), created: new Map(), removed: new Set(), tests: new Map() };
   const byId = new Map<string, string>();
   const tests = new Map<string, string>();
+  const createdTests = new Map<string, string>();
   const seen = new Set<string>();
   for (const draft of drafts ?? []) {
     if (!draft || typeof draft.id !== 'string' || typeof draft.text !== 'string') {
@@ -76,6 +84,13 @@ export function resolveDrafts(root: string, docs: FileDoc[], set: DraftSet | Dra
     if (seen.has(draft.id)) throw new HttpError(400, `The draft "${draft.id}" is given twice.`, 'bad-request');
     seen.add(draft.id);
     const doc = docs.find(item => item.id === draft.id);
+    if (!doc && isTestFileId(draft.id)) {
+      const file = resolveNewTestPath(root, docs, draft.id);
+      tests.set(draft.id, draft.text);
+      createdTests.set(draft.id, file);
+      shadow.tests?.set(file, draft.text);
+      continue;
+    }
     if (!doc) {
       const file = resolveNewChainPath(root, docs, draft.id);
       byId.set(draft.id, draft.text);
@@ -94,18 +109,28 @@ export function resolveDrafts(root: string, docs: FileDoc[], set: DraftSet | Dra
     else shadow.chains.set(doc.path, draft.text);
   }
   const removedIds: string[] = [];
+  const removedTests: string[] = [];
   for (const id of removed ?? []) {
     if (typeof id !== 'string') throw new HttpError(400, '`removed` must be a list of file ids.', 'bad-request');
     if (seen.has(id)) throw new HttpError(400, `"${id}" is both drafted and removed.`, 'bad-request');
     seen.add(id);
     const doc = docs.find(item => item.id === id);
     if (!doc) throw new HttpError(404, `No file of the project has the id "${id}".`, 'unknown-file');
-    if (doc.kind !== 'chain')
-      throw new HttpError(403, `Only chain files can be removed: ${id} is the ${doc.kind} file.`, 'not-removable');
+    if (doc.kind === 'test') {
+      removedTests.push(id);
+      continue;
+    }
+    if (doc.kind !== 'chain') {
+      throw new HttpError(
+        403,
+        `Only chain and test files can be removed: ${id} is the ${doc.kind} file.`,
+        'not-removable'
+      );
+    }
     removedIds.push(id);
     shadow.removed?.add(doc.path);
   }
-  return { shadow, byId, removed: removedIds.sort(), tests };
+  return { shadow, byId, removed: removedIds.sort(), tests, createdTests, removedTests };
 }
 
 function mapDiagnostic(root: string, raw: RawDiagnostic, shadow: Shadow | null): Diagnostic {

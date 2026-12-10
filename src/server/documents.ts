@@ -69,13 +69,18 @@ export function resolveId(root: string, id: unknown): string {
   return real;
 }
 
+/** Whether a file id names a test file (`*.test.json`). */
+export function isTestFileId(id: unknown): boolean {
+  return typeof id === 'string' && id.endsWith('.test.json');
+}
+
 /**
- * Where a NEW chain file of the id would be (a draft or a save that creates it). Refused: an id that is not the
- * plain relative path of a `.json` file (no `.`/`..` segments, no symlinked folder: its real path must have that
- * same id), a test file (`*.test.json`: never created), a path under `node_modules` or a dot-folder, and a file that
- * exists already (`docs` are the documents: an existing chain is no new one; any other file is not the Studio's).
+ * Where a NEW file of the id would be, for both kinds the Studio creates: an id that is the plain relative path of
+ * a `.json` file (no `.`/`..` segments, no symlinked folder: its real path must have that same id), not under
+ * `node_modules` or a dot-folder (`runnerty test` never looks there), and no file that exists already (`docs` are
+ * the documents: an existing one is no new one; any other file is not the Studio's).
  */
-export function resolveNewChainPath(root: string, docs: Pick<FileDoc, 'id'>[], id: unknown): string {
+function resolveNewPath(root: string, docs: Pick<FileDoc, 'id'>[], id: unknown, kind: 'chain' | 'test'): string {
   const file = resolveId(root, id);
   const given = id as string;
   if (toId(root, file) !== given) {
@@ -85,15 +90,19 @@ export function resolveNewChainPath(root: string, docs: Pick<FileDoc, 'id'>[], i
       'bad-id'
     );
   }
-  if (!given.endsWith('.json'))
-    throw new HttpError(400, `A new chain file must be a .json file: "${given}" is not.`, 'not-a-chain-path');
-  if (given.endsWith('.test.json'))
-    throw new HttpError(403, `"${given}" is a test file: the Studio never creates or removes them.`, 'test-file');
+  if (kind === 'chain') {
+    if (!given.endsWith('.json'))
+      throw new HttpError(400, `A new chain file must be a .json file: "${given}" is not.`, 'not-a-chain-path');
+    if (isTestFileId(given))
+      throw new HttpError(403, `"${given}" is a test file (*.test.json), not a chain file.`, 'test-file');
+  } else if (!isTestFileId(given) || path.posix.basename(given) === '.test.json') {
+    throw new HttpError(400, `A new test file must end in .test.json: "${given}" does not.`, 'not-a-test-path');
+  }
   const parts = given.split('/');
   if (parts.some(part => part === 'node_modules' || part.startsWith('.') || part === '')) {
     throw new HttpError(
       403,
-      `"${given}" is under node_modules or a dot-folder: no chain file is created there.`,
+      `"${given}" is under node_modules or a dot-folder: no ${kind} file is created there.`,
       'forbidden-path'
     );
   }
@@ -102,11 +111,27 @@ export function resolveNewChainPath(root: string, docs: Pick<FileDoc, 'id'>[], i
   if (existsSync(file) || lstatOrNull(file)) {
     throw new HttpError(
       403,
-      `"${given}" exists and is not a chain file of the project: the Studio does not write it.`,
+      `"${given}" exists and is not a ${kind} file of the project: the Studio does not write it.`,
       'exists'
     );
   }
   return file;
+}
+
+/**
+ * Where a NEW chain file of the id would be (a draft or a save that creates it): `resolveNewPath`, and a `.json`
+ * file that is not a test (`*.test.json`).
+ */
+export function resolveNewChainPath(root: string, docs: Pick<FileDoc, 'id'>[], id: unknown): string {
+  return resolveNewPath(root, docs, id, 'chain');
+}
+
+/**
+ * Where a NEW test file of the id would be (phase 4): `resolveNewPath`, and a name that ends in `.test.json`. It is
+ * created anywhere inside the root but node_modules and dot-folders; no plan names it.
+ */
+export function resolveNewTestPath(root: string, docs: Pick<FileDoc, 'id'>[], id: unknown): string {
+  return resolveNewPath(root, docs, id, 'test');
 }
 
 function lstatOrNull(file: string): boolean {
@@ -393,7 +418,8 @@ export async function documentPaths(project: ProjectContext): Promise<DocumentPa
 
 export async function readFileDoc(root: string, file: string, kind: FileKind): Promise<FileDoc> {
   const text = await readFile(file, 'utf8');
-  // Test files are writable too (phase 2): the Studio changes them only with operations that keep them in step.
+  // Test files are writable (phase 2) and can be created and removed (phase 4): a created one is a document as soon
+  // as it is on disk (findTestFiles).
   const reason = readOnlyReasonOf(text);
   const doc: FileDoc = {
     id: toId(root, file),
