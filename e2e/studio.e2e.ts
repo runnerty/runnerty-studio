@@ -49,6 +49,7 @@ const CHAINS = [
 ];
 const RETRIES_FILE = 'chains/retries-and-timeouts.json';
 const ORDERS_FILE = 'chains/orders-pipeline.json';
+const ORDERS_TEST_FILE = 'tests/orders-pipeline.test.json';
 
 interface ChainProcess {
   id: string;
@@ -350,23 +351,53 @@ test('7. a hand edit of the file shows up, and a conflict asks which version to 
   expect(await page.evaluate(() => (window as unknown as { e2eMark?: string }).e2eMark)).toBe('not reloaded');
 });
 
-test('8. a rename is refused when the id is named in another file', async ({ page, studio }) => {
+test('8. a rename reaches every file that names the id, previewed first', async ({ page, studio }) => {
   const original = fixtureFile(ORDERS_FILE);
+  const originalTest = fixtureFile(ORDERS_TEST_FILE);
   await openChain(page, studio, 'ORDERS_PIPELINE');
   await selectBlock(page, 'PER_ORDER/SAVE');
   await inspector(page).getByRole('button', { name: 'Rename SAVE' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('New id').fill('SAVE_ORDER');
-  await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(dialog.getByText('tests/orders-pipeline.test.json:87')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close' }).first().click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const ask = page.getByRole('dialog');
+  await ask.getByLabel('New id').fill('SAVE_ORDER');
+  await ask.getByRole('button', { name: 'Continue' }).click();
 
+  // The preview names the chain and the test file (line 87 holds `"process": "SAVE"`).
+  const preview = page.getByRole('dialog', { name: 'Rename SAVE to SAVE_ORDER' });
+  await expect(preview).toBeVisible();
+  await expect(preview.getByText(ORDERS_FILE)).toBeVisible();
+  await expect(preview.getByText(ORDERS_TEST_FILE)).toBeVisible();
+  await expect(preview.getByText(':87', { exact: true })).toBeVisible();
+
+  // Cancel changes nothing.
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectAllSaved(page);
-  await expect(block(page, 'PER_ORDER/SAVE')).toBeVisible();
-  await expect(block(page, 'PER_ORDER/SAVE_ORDER')).toHaveCount(0);
   expect(await draftText(page, 'ORDERS_PIPELINE')).toBe(original);
-  expect(readProjectFile(studio.dir, ORDERS_FILE)).toBe(original);
+
+  // Rename, save: both files change, validate and the 9 cases still pass.
+  await inspector(page).getByRole('button', { name: 'Rename SAVE' }).click();
+  await page.getByRole('dialog').getByLabel('New id').fill('SAVE_ORDER');
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('dialog', { name: 'Rename SAVE to SAVE_ORDER' }).getByRole('button', { name: 'Rename' }).click();
+  await expect(block(page, 'PER_ORDER/SAVE_ORDER')).toBeVisible();
+  await expect(block(page, 'PER_ORDER/SAVE')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+S');
+  await expectAllSaved(page);
+
+  const chain = readProjectFile(studio.dir, ORDERS_FILE);
+  const tests = readProjectFile(studio.dir, ORDERS_TEST_FILE);
+  expect(chain).toContain('"id": "SAVE_ORDER"');
+  expect(chain).not.toMatch(/"SAVE"/);
+  expect(tests).toContain('"process": "SAVE_ORDER"');
+  expect(tests).not.toMatch(/"SAVE"/);
+  // Only lines that named SAVE changed: same number of lines in both files.
+  expect(chain.split('\n').length).toBe(original.split('\n').length);
+  expect(tests.split('\n').length).toBe(originalTest.split('\n').length);
+  expect((await validate(studio.dir)).diagnostics.filter(d => d.level === 'error')).toEqual([]);
+  const results = await runTests(studio.dir);
+  expect(results.failed).toBe(0);
+  expect(results.passed).toBe(9);
 });
 
 test('9. schedules shows the next 20 and the limit of the CLI', async ({ page, studio }) => {

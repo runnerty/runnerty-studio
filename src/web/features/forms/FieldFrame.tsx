@@ -16,6 +16,13 @@ export interface FormEnv {
    * of the file while the user goes on editing (the query of a SQL executor switched to a file, for instance).
    */
   scope?: string;
+  /** The quick fixes of a diagnostic ("Fix: …" buttons), shown with it wherever it is. */
+  renderFixes?: (diagnostic: FieldDiagnostic) => ReactNode;
+  /**
+   * What a shell command or a query says as it is typed, before validate runs: data written in its text
+   * ("This is data: pass it through env"), with a one-click fix.
+   */
+  renderNudge?: (path: JsonPath, text: string, language: 'shell' | 'sql') => ReactNode;
 }
 
 const FormContext = createContext<FormEnv>({ disabled: false, diagnostics: [] });
@@ -173,6 +180,8 @@ export function Note({
 
 /** A diagnostic of validate under its field, with its suggestion. */
 export function DiagnosticNote({ diagnostic, action }: { diagnostic: FieldDiagnostic; action?: ReactNode }) {
+  const { renderFixes } = useFormEnv();
+  const fixes = renderFixes?.(diagnostic);
   const tone =
     diagnostic.level === 'error' ? 'text-error' : diagnostic.level === 'warning' ? 'text-warning' : 'text-info';
   const Icon = diagnostic.level === 'error' ? CircleAlert : diagnostic.level === 'warning' ? TriangleAlert : Info;
@@ -192,7 +201,12 @@ export function DiagnosticNote({ diagnostic, action }: { diagnostic: FieldDiagno
       <div className="min-w-0 flex-1">
         <p className={tone}>{diagnostic.message}</p>
         {diagnostic.suggestion && <p className="mt-0.5 text-fg-2">→ {diagnostic.suggestion}</p>}
-        {action && <div className="mt-1">{action}</div>}
+        {(action || fixes) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {action}
+            {fixes}
+          </div>
+        )}
       </div>
     </div>
   );

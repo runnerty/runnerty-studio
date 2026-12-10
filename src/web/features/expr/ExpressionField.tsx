@@ -1,15 +1,15 @@
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { Annotation, Compartment, EditorState } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import { EditorView, drawSelection, keymap, placeholder as placeholderExt } from '@codemirror/view';
 import { defaultKeymap } from '@codemirror/commands';
 import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
-import { BookOpen, Equal } from 'lucide-react';
+import { BookOpen, Equal, TriangleAlert } from 'lucide-react';
 import { useDocuments } from '../../store/documents.ts';
 import { cn } from '../../ui/index.ts';
-import { completionSource, fieldTheme, highlighter, setFieldData } from './editor.ts';
-import type { FieldLanguage } from './editor.ts';
+import { completionSource, fieldProblems, fieldTheme, highlighter, setFieldData } from './editor.ts';
+import type { FieldData, FieldLanguage } from './editor.ts';
 import { useExprScope, useFunctionCatalog } from './scope.tsx';
 import { ResolvePopover } from './ResolvePopover.tsx';
 import { FunctionCatalog } from './FunctionCatalog.tsx';
@@ -90,7 +90,7 @@ export function ExpressionField({
     const extensions: Extension[] = [
       drawSelection(),
       highlighter,
-      autocompletion({ override: [completionSource], icons: false, activateOnTyping: true, maxRenderedOptions: 80 }),
+      autocompletion({ override: [completionSource], icons: false, activateOnTyping: true, maxRenderedOptions: 200 }),
       keymap.of([
         ...completionKeymap,
         { key: 'Mod-z', run: () => (store().undo(), true), preventDefault: true },
@@ -171,9 +171,28 @@ export function ExpressionField({
     });
   }, [value, multi]);
 
+  const data = useMemo<FieldData>(
+    () => ({
+      known,
+      functions,
+      items: scope.items,
+      language,
+      ...(scope.readable ? { readable: scope.readable } : {}),
+      ...(scope.inRows !== undefined ? { inRows: scope.inRows } : {}),
+      ...(scope.self ? { self: scope.self } : {})
+    }),
+    [known, functions, scope, language]
+  );
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: setFieldData.of({ known, functions, items: scope.items, language }) });
-  }, [known, functions, scope.items, language, multi]);
+    viewRef.current?.dispatch({ effects: setFieldData.of(data) });
+  }, [data, multi]);
+  const problems = useMemo(() => {
+    const seen = new Set<string>();
+    // (an unknown function is underlined in red; validate says it under the field, with its fix)
+    return fieldProblems(value, data).filter(
+      problem => problem.kind !== 'function' && !seen.has(problem.message) && Boolean(seen.add(problem.message))
+    );
+  }, [value, data]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: editable.current.reconfigure(editableExtensions(disabled)) });
@@ -208,7 +227,7 @@ export function ExpressionField({
     </div>
   );
 
-  return (
+  const field = (
     <div
       className={cn(
         'relative min-w-0 rounded-control border border-line bg-tile transition-colors',
@@ -230,6 +249,23 @@ export function ExpressionField({
         onClick={() => viewRef.current?.focus()}
       />
       {actions}
+    </div>
+  );
+  if (bare || problems.length === 0) return field;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {field}
+      <ul className="flex flex-col gap-0.5" aria-label={`Problems of ${label}`}>
+        {problems.map(problem => (
+          <li
+            key={problem.message}
+            className={cn('flex items-start gap-1 text-2xs', problem.level === 'error' ? 'text-error' : 'text-warning')}
+          >
+            <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">{problem.message}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

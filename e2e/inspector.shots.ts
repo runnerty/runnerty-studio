@@ -293,21 +293,20 @@ if (only !== 'shots' && only !== 'popovers') {
   await afterEdit('invalid JSON writes nothing', d => processOf(d, 'GET_PENDING').priority === 5);
   await page.keyboard.press('Backspace');
 
-  // 10. Rename SAVE: refused, with the reference in the test file
+  // 10. Rename SAVE: the preview lists every file (the test too); Cancel changes nothing
   await select('ORDERS_PIPELINE', { kind: 'node', key: 'PER_ORDER/SAVE' });
   const beforeRename = await text(ORDERS);
   await page.getByRole('button', { name: 'Rename SAVE' }).click();
   await page.getByLabel('New id').fill('SAVE_ORDER');
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.waitForTimeout(400);
-  check(
-    'rename refused with the reference dialog',
-    (await page.getByRole('dialog').getByText('tests/orders-pipeline.test.json:87').count()) > 0
-  );
-  await page.screenshot({ path: `${out}/edit-rename-refused.png` });
-  console.log('edit-rename-refused.png');
-  await page.getByRole('button', { name: 'Close' }).first().click();
-  check('rename changed nothing', (await text(ORDERS)) === beforeRename);
+  await page.waitForTimeout(500);
+  const preview = page.getByRole('dialog', { name: 'Rename SAVE to SAVE_ORDER' });
+  check('rename preview lists the test file', (await preview.getByText('tests/orders-pipeline.test.json').count()) > 0);
+  await page.screenshot({ path: `${out}/edit-rename-preview.png` });
+  console.log('edit-rename-preview.png');
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await page.waitForTimeout(300);
+  check('cancelled rename changed nothing', (await text(ORDERS)) === beforeRename);
 
   // 12. Undo everything
   for (let n = 0; n < 200; n++) {
@@ -334,15 +333,18 @@ if (only !== 'shots' && only !== 'popovers') {
   );
   check('planted key of CLOSE kept', exportText.includes('"x_close_keep": "planted"'));
 
-  // 14. Rename EXPORT (named only in its own file): summary, then apply; references follow
+  // 14. Rename EXPORT: the preview, then apply; references follow
   await select('ORDER_EXPORT', { kind: 'node', key: 'EXPORT' });
   await page.getByRole('button', { name: 'Rename EXPORT' }).click();
   await page.getByLabel('New id').fill('EXTRACT');
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(500);
   await page.screenshot({ path: `${out}/edit-rename-summary.png` });
   console.log('edit-rename-summary.png');
-  await page.getByRole('button', { name: 'Rename', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Rename EXPORT to EXTRACT' })
+    .getByRole('button', { name: 'Rename', exact: true })
+    .click();
   await page.waitForTimeout(600);
   const renamed = await text('chains/order-export.json');
   check(

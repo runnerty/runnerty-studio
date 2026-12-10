@@ -115,7 +115,7 @@ function installOverrides(): void {
         process: 'ALERT',
         path: 'exec.command',
         message:
-          'The command of ALERT writes @ITEM(customer), a field of the row of the for_each, into its text: the shell runs what it contains.',
+          '@ITEM(customer) can come from outside the plan (a field of the row of the for_each) and is written in the text of a shell command: it is run as shell.',
         suggestion: 'Give it in "env" ("env": { "CUSTOMER": "@ITEM(customer)" }) and write "$CUSTOMER" in the command.'
       });
       return json(result);
@@ -147,7 +147,12 @@ function Harness() {
   );
   useEffect(() => {
     if (status === 'ready') useEditorSelection.getState().select(chainId, parseSelection(params.get('sel')));
-  }, [status, chainId]);
+    // (the status only: a chain renamed in the inspector is followed below, keeping its selection)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+  // Follow the chain the inspector selects (a chain renamed with Rename…).
+  const selected = useEditorSelection(state => state.chainId);
+  if (selected && selected !== chainId && chains.includes(selected)) setChainId(selected);
   if (status !== 'ready') return <p className="p-6 text-xs text-fg-3">Loading {status}</p>;
   return (
     <div className="grid h-screen grid-cols-[220px_340px_minmax(0,1fr)] gap-3 bg-canvas p-3">
@@ -176,7 +181,10 @@ function Controls({ chains, chainId, onChain }: { chains: string[]; chainId: str
         size="sm"
         label="Chain"
         value={chainId}
-        onValueChange={onChain}
+        onValueChange={id => {
+          onChain(id);
+          useEditorSelection.getState().select(id, { kind: 'chain' });
+        }}
         options={chains.map(id => ({ value: id, label: id }))}
       />
       <div className="flex gap-1">
@@ -241,6 +249,8 @@ const harness = {
   select: (chainId: string, selection: EditorSelection, focusPath?: (string | number)[]) =>
     useEditorSelection.getState().select(chainId, selection, focusPath ?? null),
   text: (fileId: string) => currentText(useDocuments.getState(), fileId),
+  /** Replaces the draft of a file (to plant a case), as one undo step. */
+  setText: (fileId: string, text: string) => useDocuments.getState().applyChange(fileId, text, { label: 'Harness' }),
   undo: () => useDocuments.getState().undo(),
   redo: () => useDocuments.getState().redo(),
   past: () => useDocuments.getState().past.map(entry => entry.label)

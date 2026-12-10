@@ -88,7 +88,8 @@ export function useElementDiagnostics(editor: ChainEditor, node: GraphNode): Fie
         level: d.level,
         code: d.code,
         message: d.message,
-        ...(d.suggestion ? { suggestion: d.suggestion } : {})
+        ...(d.suggestion ? { suggestion: d.suggestion } : {}),
+        source: d
       });
     }
     for (const problem of node.problems) {
@@ -141,22 +142,64 @@ export function inheritedValue(
   return undefined;
 }
 
-/** Notifications inherited event by event (process: chain defaults then config; chain: config `defaults.chain`). */
+/** Where an inherited notification list comes from. */
+export interface InheritedNotifications {
+  list: unknown;
+  from: Inherited['from'];
+  /** Exactly where, for the user: `defaults_processes of the chain`, `defaults.process of the config`. */
+  where: string;
+}
+
+/**
+ * Notifications inherited event by event: a process takes the chain's `defaults_processes`, then the config's
+ * `defaults.process`; the chain's own `defaults_processes` takes the config's `defaults.process`; the chain takes
+ * the config's `defaults.chain`. The first that has the event wins (an empty list too: it silences).
+ */
 export function inheritedNotifications(
   project: ProjectModel,
   chain: Record<string, unknown> | null,
   level: 'process' | 'defaults' | 'chain'
-): Record<string, { list: unknown; from: Inherited['from'] }> {
-  const out: Record<string, { list: unknown; from: Inherited['from'] }> = {};
-  const add = (notifications: unknown, from: Inherited['from']) => {
+): Record<string, InheritedNotifications> {
+  const out: Record<string, InheritedNotifications> = {};
+  const add = (notifications: unknown, from: Inherited['from'], where: string) => {
     if (!isObject(notifications)) return;
-    for (const [event, list] of Object.entries(notifications)) if (!(event in out)) out[event] = { list, from };
+    for (const [event, list] of Object.entries(notifications)) if (!(event in out)) out[event] = { list, from, where };
   };
   if (level === 'process' && chain && isObject(chain.defaults_processes))
-    add(chain.defaults_processes.notifications, 'chain defaults');
+    add(chain.defaults_processes.notifications, 'chain defaults', 'defaults_processes of the chain');
   const config = level === 'chain' ? project.config.defaults.chain : project.config.defaults.process;
-  if (isObject(config)) add(config.notifications, 'config defaults');
+  if (isObject(config))
+    add(
+      config.notifications,
+      'config defaults',
+      level === 'chain' ? 'defaults.chain of the config' : 'defaults.process of the config'
+    );
   return out;
+}
+
+/** Edit distance of two short texts (for "did you mean"). */
+export function distance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    let previous = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const current = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+      previous = current;
+    }
+  }
+  return row[b.length];
+}
+
+/** The closest of some names to a text, when it is close enough to be a typo. */
+export function closest(text: string, names: readonly string[]): string | undefined {
+  let best: { name: string; score: number } | undefined;
+  for (const name of names) {
+    const score = distance(text.toLowerCase(), name.toLowerCase());
+    if (!best || score < best.score) best = { name, score };
+  }
+  return best && best.score <= Math.max(2, Math.ceil(best.name.length / 3)) ? best.name : undefined;
 }
 
 // ───────────────────────────── Modules ─────────────────────────────

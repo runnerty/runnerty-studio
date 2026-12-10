@@ -1,49 +1,34 @@
-import { useId, useMemo } from 'react';
 import { Plus, X } from 'lucide-react';
-import { deepEqual, isObject, type JsonPath } from '../../../../shared/jsonedit.ts';
+import { isObject, type JsonPath } from '../../../../shared/jsonedit.ts';
 import { indexChain } from '../../../../shared/model/index.ts';
-import { useExplain } from '../../../client/queries.ts';
-import { IconButton, Select, Skeleton, cn } from '../../../ui/index.ts';
+import { IconButton, Select } from '../../../ui/index.ts';
 import {
   AddButton,
   EnumWidget,
   FieldFrame,
-  FxToggle,
   JsonWidget,
   Note,
   OtherProperties,
   PlainInput,
   SchemaForm,
-  Suggestions,
   TextWidget,
   hintsFor,
-  scheduleHints,
   serverHints,
   useFormEnv
 } from '../../forms/index.ts';
-import { savedValue, schemaFromValue, useElement, useModuleOf } from '../model.ts';
-import { LinkButton, Muted, Section } from '../parts.tsx';
-
-const TIME_ZONES: string[] = (() => {
-  try {
-    return ['UTC', 'local', ...Intl.supportedValuesOf('timeZone')];
-  } catch {
-    return ['UTC', 'local', 'Europe/Madrid', 'Europe/London', 'America/New_York'];
-  }
-})();
+import { schemaFromValue, useElement, useModuleOf } from '../model.ts';
+import { Muted, Section } from '../parts.tsx';
+import { CronBuilder } from './schedule/CronBuilder.tsx';
+import { Calendars, Reading, ScheduleBuilder, configValue } from './schedule/ScheduleBuilder.tsx';
+import { TimeZonePicker } from './schedule/TimeZonePicker.tsx';
 
 /** Triggers, depends_chains and deadlines: how and by when the chain starts. */
 export function StartsTab() {
   const { editor, value, set } = useElement();
   const { disabled } = useFormEnv();
   const triggers = value.triggers;
-  const tzList = useId();
-  const calendarList = useId();
-  const calendars = editor.project.config.calendars.map(calendar => calendar.name);
   return (
     <>
-      <Suggestions id={tzList} values={TIME_ZONES} />
-      <Suggestions id={calendarList} values={calendars} />
       <Section
         title="Triggers"
         path="triggers"
@@ -59,8 +44,6 @@ export function StartsTab() {
                 key={index}
                 index={index}
                 trigger={trigger}
-                tzList={tzList}
-                calendarList={calendarList}
                 onRemove={() => {
                   const rest = (triggers ?? []).filter((_, at) => at !== index);
                   set(['triggers'], rest.length ? rest : undefined, 'Remove trigger');
@@ -98,24 +81,12 @@ export function StartsTab() {
         )}
       </Section>
       <DependsChains />
-      <Deadlines tzList={tzList} calendarList={calendarList} />
+      <Deadlines />
     </>
   );
 }
 
-function TriggerCard({
-  index,
-  trigger,
-  tzList,
-  calendarList,
-  onRemove
-}: {
-  index: number;
-  trigger: unknown;
-  tzList: string;
-  calendarList: string;
-  onRemove: () => void;
-}) {
+function TriggerCard({ index, trigger, onRemove }: { index: number; trigger: unknown; onRemove: () => void }) {
   const { editor, set } = useElement();
   const { disabled } = useFormEnv();
   const path: JsonPath = ['triggers', index];
@@ -160,9 +131,9 @@ function TriggerCard({
         />
       </div>
       {type === '@runnerty-trigger-schedule' ? (
-        <ScheduleForm index={index} trigger={object} tzList={tzList} calendarList={calendarList} />
+        <ScheduleBuilder index={index} trigger={object} />
       ) : type === '@runnerty-trigger-server' ? (
-        <ServerForm index={index} trigger={object} calendarList={calendarList} />
+        <ServerForm index={index} trigger={object} />
       ) : (
         <SchemaForm
           schema={params ?? schemaFromValue(object, ['id'])}
@@ -174,145 +145,6 @@ function TriggerCard({
         />
       )}
     </div>
-  );
-}
-
-const SCHEDULE_KEYS = [
-  'id',
-  'schedule_interval',
-  'start_date',
-  'end_date',
-  'deadline',
-  'missed',
-  'interrupted',
-  'missed_max_age',
-  'calendars'
-];
-
-function ScheduleForm({
-  index,
-  trigger,
-  tzList,
-  calendarList
-}: {
-  index: number;
-  trigger: Record<string, unknown>;
-  tzList: string;
-  calendarList: string;
-}) {
-  const { set } = useElement();
-  const path: JsonPath = ['triggers', index];
-  const hint = scheduleHints.fields ?? {};
-  const interval = trigger.schedule_interval;
-  const calendars = isObject(trigger.calendars) ? trigger.calendars : {};
-  const others = Object.keys(trigger).filter(key => !SCHEDULE_KEYS.includes(key));
-  return (
-    <>
-      <FieldFrame
-        label="When (cron)"
-        path={[...path, 'schedule_interval']}
-        deep
-        required
-        help={hint.schedule_interval?.help}
-      >
-        {ids =>
-          typeof interval === 'string' || interval === undefined ? (
-            <div className="flex flex-col gap-1.5">
-              <PlainInput
-                id={ids.id}
-                describedBy={ids.describedBy}
-                value={interval}
-                placeholder="*/10 * * * *"
-                onChange={next => set([...path, 'schedule_interval'], next ?? '')}
-              />
-              <LinkButton onClick={() => set([...path, 'schedule_interval'], { rule: interval ?? '', tz: 'UTC' })}>
-                Add a time zone
-              </LinkButton>
-              <Muted>Without a time zone, the one of the machine.</Muted>
-            </div>
-          ) : isObject(interval) && typeof interval.rule === 'string' ? (
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5">
-              <PlainInput
-                id={ids.id}
-                label="Cron rule"
-                value={interval.rule}
-                placeholder="*/10 * * * *"
-                onChange={next => set([...path, 'schedule_interval', 'rule'], next ?? '')}
-              />
-              <PlainInput
-                label="Time zone"
-                value={typeof interval.tz === 'string' ? interval.tz : undefined}
-                placeholder="Europe/Madrid"
-                list={tzList}
-                onChange={next => set([...path, 'schedule_interval', 'tz'], next)}
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              <Note tone="warning">
-                A recurrence object of node-schedule: it runs, but the durable scheduler does not record or recover it.
-                Prefer cron.
-              </Note>
-              <JsonWidget
-                value={interval}
-                label="schedule_interval"
-                onChange={next => set([...path, 'schedule_interval'], next)}
-              />
-            </div>
-          )
-        }
-      </FieldFrame>
-      <NextOccurrences index={index} />
-      <div className="grid grid-cols-2 gap-3">
-        <Plain path={[...path, 'start_date']} label="From" value={trigger.start_date} placeholder="ISO date" />
-        <Plain path={[...path, 'end_date']} label="Until" value={trigger.end_date} placeholder="ISO date" />
-      </div>
-      <Plain
-        path={[...path, 'deadline']}
-        label="Deadline"
-        value={trigger.deadline}
-        placeholder="90m"
-        help={hint.deadline?.help}
-      />
-      <Choice
-        path={[...path, 'missed']}
-        label="Missed occurrences"
-        value={trigger.missed}
-        options={['all', 'last', 'skip']}
-        help={hint.missed?.help}
-      />
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
-        <Choice
-          path={[...path, 'interrupted']}
-          label="If interrupted"
-          value={trigger.interrupted}
-          options={['hold', 'rerun']}
-        />
-        <Plain
-          path={[...path, 'missed_max_age']}
-          label="Missed max age"
-          value={trigger.missed_max_age}
-          placeholder="6h"
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Plain
-          path={[...path, 'calendars', 'allow']}
-          label="Only on calendar"
-          value={calendars.allow}
-          list={calendarList}
-          placeholder="none"
-        />
-        <Plain
-          path={[...path, 'calendars', 'disallow']}
-          label="Never on calendar"
-          value={calendars.disallow}
-          list={calendarList}
-          placeholder="none"
-        />
-      </div>
-      {others.length > 0 && <OtherProperties value={trigger} keys={others} path={path} onSet={set} />}
-    </>
   );
 }
 
@@ -354,130 +186,7 @@ function Plain({
   );
 }
 
-function Choice({
-  path,
-  label,
-  value,
-  options,
-  help
-}: {
-  path: JsonPath;
-  label: string;
-  value: unknown;
-  options: string[];
-  help?: string;
-}) {
-  const { set } = useElement();
-  const { disabled } = useFormEnv();
-  const expression = typeof value === 'string' && !options.includes(value);
-  return (
-    <FieldFrame
-      label={label}
-      path={path}
-      help={help}
-      actions={
-        <>
-          {value !== undefined && (
-            <LinkButton disabled={disabled} onClick={() => set(path, undefined)} title="Use the one of the config">
-              Config default
-            </LinkButton>
-          )}
-          <FxToggle on={expression} disabled={disabled || !expression} onChange={() => set(path, undefined)} />
-        </>
-      }
-    >
-      {ids => (
-        <EnumWidget
-          id={ids.id}
-          label={label}
-          value={value}
-          options={options.map(option => ({ value: option }))}
-          fx={expression}
-          segmented
-          onChange={next => set(path, next)}
-        />
-      )}
-    </FieldFrame>
-  );
-}
-
-/** The next 5 occurrences of the SAVED chain (`explain`), with a note when the draft differs. */
-function NextOccurrences({ index }: { index: number }) {
-  const { editor, value } = useElement();
-  const explain = useExplain(editor.chain.id ?? undefined, 5);
-  const saved = savedValue(editor, ['triggers', index]);
-  const differs = !deepEqual(saved, (value.triggers as unknown[] | undefined)?.[index]);
-  const trigger = explain.data?.triggers[index];
-  const tz = (() => {
-    const item = (value.triggers as unknown[] | undefined)?.[index];
-    const interval = isObject(item) ? item.schedule_interval : undefined;
-    return isObject(interval) && typeof interval.tz === 'string' && interval.tz !== 'local' ? interval.tz : undefined;
-  })();
-  const format = useMemo(() => {
-    try {
-      return new Intl.DateTimeFormat('en-GB', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: tz
-      });
-    } catch {
-      return new Intl.DateTimeFormat('en-GB', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    }
-  }, [tz]);
-  return (
-    <div className="flex flex-col gap-1.5 rounded-small bg-tile px-2.5 py-2">
-      <div className="flex items-center gap-2 text-2xs text-fg-3">
-        <span className="font-medium text-fg-2">Next occurrences</span>
-        {tz && <span>({tz})</span>}
-        <span className="ml-auto">saved version</span>
-      </div>
-      {explain.isLoading && <Skeleton className="h-16" />}
-      {explain.data?.error && <p className="text-2xs text-error">{explain.data.error}</p>}
-      {trigger?.occurrences && trigger.occurrences.length === 0 && <Muted>No occurrence ahead.</Muted>}
-      {trigger?.occurrences && (
-        <ol className="flex flex-col">
-          {trigger.occurrences.slice(0, 5).map(occurrence => (
-            <li
-              key={occurrence.at}
-              className={cn(
-                'flex items-center gap-2 font-mono text-[11px]',
-                occurrence.runs ? 'text-fg' : 'text-fg-3 line-through'
-              )}
-            >
-              <span className="tabular">{format.format(new Date(occurrence.at))}</span>
-              {!occurrence.runs && (
-                <span className="truncate font-sans text-2xs no-underline">{occurrence.reasons[0]}</span>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-      {!explain.isLoading && !trigger?.occurrences && !explain.data?.error && (
-        <Muted>Not a schedule the CLI can explain.</Muted>
-      )}
-      {differs && <p className="text-2xs text-warning">The draft differs: save to see its occurrences.</p>}
-    </div>
-  );
-}
-
-function ServerForm({
-  index,
-  trigger,
-  calendarList
-}: {
-  index: number;
-  trigger: Record<string, unknown>;
-  calendarList: string;
-}) {
+function ServerForm({ index, trigger }: { index: number; trigger: Record<string, unknown> }) {
   const { editor, set } = useElement();
   const { disabled } = useFormEnv();
   const path: JsonPath = ['triggers', index];
@@ -485,7 +194,6 @@ function ServerForm({
   const servers = editor.project.config.servers;
   const hint = serverHints.fields?.server?.fields ?? {};
   const others = Object.keys(trigger).filter(key => !['id', 'server', 'calendars'].includes(key));
-  const calendars = isObject(trigger.calendars) ? trigger.calendars : {};
   if (trigger.server !== undefined && !server)
     return <JsonWidget value={trigger.server} label="Server" onChange={next => set([...path, 'server'], next)} />;
   const serverId = typeof server?.id === 'string' ? server.id : undefined;
@@ -542,22 +250,7 @@ function ServerForm({
         )}
       </FieldFrame>
       <Note>The body and the query of a request become custom values: pass them to commands through env.</Note>
-      <div className="grid grid-cols-2 gap-3">
-        <Plain
-          path={[...path, 'calendars', 'allow']}
-          label="Only on calendar"
-          value={calendars.allow}
-          list={calendarList}
-          placeholder="none"
-        />
-        <Plain
-          path={[...path, 'calendars', 'disallow']}
-          label="Never on calendar"
-          value={calendars.disallow}
-          list={calendarList}
-          placeholder="none"
-        />
-      </div>
+      <Calendars path={[...path, 'calendars']} value={trigger.calendars} />
       {server && Object.keys(server).some(key => !['id', 'path', 'method'].includes(key)) && (
         <OtherProperties
           value={server}
@@ -679,9 +372,9 @@ function DependsChains() {
   );
 }
 
-/** `deadlines`: by these dates an execution must have ended well. */
-function Deadlines({ tzList, calendarList }: { tzList: string; calendarList: string }) {
-  const { value, set } = useElement();
+/** `deadlines`: by these dates an execution must have ended well. Each `at` with the compact cron builder. */
+function Deadlines() {
+  const { editor, value, set } = useElement();
   const { disabled } = useFormEnv();
   const raw = value.deadlines;
   if (raw !== undefined && !Array.isArray(raw))
@@ -692,12 +385,16 @@ function Deadlines({ tzList, calendarList }: { tzList: string; calendarList: str
     );
   const items = (raw ?? []) as unknown[];
   const replace = (next: unknown[]) => set(['deadlines'], next.length ? next : undefined, 'Edit deadlines');
+  const durable = configValue(editor.project, ['general', 'scheduler', 'durable']) === true;
   return (
     <Section
       title="Deadlines"
       path="deadlines"
       description="At each date an execution asked for within the window must have ended well, else on_deadline. Durable scheduler only."
     >
+      {!durable && items.length > 0 && (
+        <Note tone="warning">general.scheduler.durable is off in the config: deadlines are not checked.</Note>
+      )}
       {items.length === 0 && <Muted>None.</Muted>}
       {items.map((item, index) => {
         const path: JsonPath = ['deadlines', index];
@@ -705,57 +402,66 @@ function Deadlines({ tzList, calendarList }: { tzList: string; calendarList: str
           return (
             <JsonWidget key={index} value={item} label={`Deadline ${index + 1}`} onChange={next => set(path, next)} />
           );
-        const calendars = isObject(item.calendars) ? item.calendars : {};
         const others = Object.keys(item).filter(key => !['id', 'at', 'tz', 'within', 'calendars'].includes(key));
+        const at = typeof item.at === 'string' ? item.at : undefined;
+        const tz = typeof item.tz === 'string' ? item.tz : undefined;
         return (
           <div
             key={index}
             className="flex flex-col gap-2.5 rounded-control border border-line p-2.5"
             data-field-path={`deadlines[${index}]`}
+            role="group"
+            aria-label={`Deadline ${index + 1}`}
           >
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1.5">
               <Plain path={[...path, 'id']} label="Id" value={item.id} placeholder="morning" />
-              <Plain path={[...path, 'at']} label="At (cron)" value={item.at} placeholder="30 7 * * 1-5" />
+              <Plain path={[...path, 'within']} label="Within" value={item.within} placeholder="8h" />
               <IconButton
                 size="sm"
                 label={`Remove deadline ${index + 1}`}
                 icon={<X />}
                 disabled={disabled}
                 className="mb-0.5 size-7 text-fg-3"
-                onClick={() => replace(items.filter((_, at) => at !== index))}
+                onClick={() => replace(items.filter((_, position) => position !== index))}
               />
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Plain
-                path={[...path, 'tz']}
-                label="Time zone"
-                value={item.tz}
-                placeholder="Europe/Madrid"
-                list={tzList}
-              />
-              <Plain path={[...path, 'within']} label="Within" value={item.within} placeholder="8h" />
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Plain
-                path={[...path, 'calendars', 'allow']}
-                label="Only on calendar"
-                value={calendars.allow}
-                list={calendarList}
-                placeholder="none"
-              />
-              <Plain
-                path={[...path, 'calendars', 'disallow']}
-                label="Never on calendar"
-                value={calendars.disallow}
-                list={calendarList}
-                placeholder="none"
-              />
-            </div>
+            <FieldFrame label="At" path={[...path, 'at']} required>
+              {() =>
+                item.at !== undefined && typeof item.at !== 'string' ? (
+                  <JsonWidget value={item.at} label="At" onChange={next => set([...path, 'at'], next)} />
+                ) : at?.includes('@') ? (
+                  <PlainInput label="At" value={at} onChange={next => set([...path, 'at'], next ?? '')} />
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <CronBuilder
+                      compact
+                      rule={at ?? ''}
+                      label={`Deadline ${index + 1}`}
+                      disabled={disabled}
+                      onChange={next => set([...path, 'at'], next, `Edit deadlines[${index}].at`)}
+                    />
+                    <Reading rule={at ?? ''} tz={tz} />
+                  </div>
+                )
+              }
+            </FieldFrame>
+            <FieldFrame label="Time zone" path={[...path, 'tz']}>
+              {ids => (
+                <TimeZonePicker
+                  id={ids.id}
+                  label={`Time zone of deadline ${index + 1}`}
+                  value={tz}
+                  disabled={disabled}
+                  onChange={next => set([...path, 'tz'], next)}
+                />
+              )}
+            </FieldFrame>
+            <Calendars path={[...path, 'calendars']} value={item.calendars} />
             {others.length > 0 && <OtherProperties value={item} keys={others} path={path} onSet={set} />}
           </div>
         );
       })}
-      <AddButton disabled={disabled} onClick={() => replace([...items, { at: '0 9 * * 1-5' }])}>
+      <AddButton disabled={disabled} onClick={() => replace([...items, { at: '30 7 * * 1-5', within: '8h' }])}>
         Add deadline
       </AddButton>
     </Section>

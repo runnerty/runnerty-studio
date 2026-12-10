@@ -8,7 +8,7 @@ import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import type { DecorationSet, ViewUpdate } from '@codemirror/view';
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import type { FunctionEntry } from '../../../shared/api.ts';
-import type { ScopeItem } from './scope.tsx';
+import type { Readable, ScopeItem } from './scope.tsx';
 
 export type FieldLanguage = 'text' | 'shell' | 'sql';
 
@@ -18,6 +18,75 @@ export interface FieldData {
   functions: FunctionEntry[];
   items: ScopeItem[];
   language: FieldLanguage;
+  /** What the element can read (see ExprScope); undefined: nothing is said about @OUT/@FILE. */
+  readable?: Record<string, Readable>;
+  inRows?: boolean;
+  self?: string;
+}
+
+/** Something wrong in the text of a field, as it is typed. */
+export interface FieldProblem {
+  /** `function`: an unknown function (validate reports it too, with its fix); `producer`: @OUT/@FILE; `item`: @ITEM. */
+  kind: 'function' | 'producer' | 'item';
+  from: number;
+  to: number;
+  level: 'error' | 'warning';
+  message: string;
+}
+
+const PRODUCER = /@(OUTQ?|FILEQ?|FILESIZEQ?)\(\s*([^(),@\s]+)\s*,\s*[^()@]*\)/gi;
+const ITEM_CALL = /@ITEMQ?\(\s*[^()@\s]*\s*\)/gi;
+
+/**
+ * The problems of a text: an unknown function, `@OUT/@FILE` of a process it cannot read or does not wait for,
+ * `@ITEM` in a process that does not run per row.
+ */
+export function fieldProblems(text: string, data: FieldData): FieldProblem[] {
+  if (!text.includes('@')) return [];
+  const problems: FieldProblem[] = [];
+  if (data.known) {
+    for (const match of text.matchAll(FUNCTION_CALL)) {
+      if (data.known.has(match[1].toUpperCase())) continue;
+      problems.push({
+        kind: 'function',
+        from: match.index,
+        to: match.index + match[0].length,
+        level: 'error',
+        message: `@${match[1]} is not a function of the engine: it stays as text.`
+      });
+    }
+  }
+  if (data.readable) {
+    for (const match of text.matchAll(PRODUCER)) {
+      const id = match[2];
+      if (id === data.self) continue;
+      const found = data.readable[id];
+      const at = { kind: 'producer' as const, from: match.index, to: match.index + match[0].length };
+      if (!found)
+        problems.push({
+          ...at,
+          level: 'error',
+          message: `${match[0]}: there is no process ${id} that ${data.self ?? 'it'} can read.`
+        });
+      else if (!found.waits)
+        problems.push({
+          ...at,
+          level: 'warning',
+          message: `${match[0]}: ${data.self ?? 'it'} does not wait for ${id}, so it may read it empty. Make it depend on ${id}.`
+        });
+    }
+  }
+  if (data.inRows === false) {
+    for (const match of text.matchAll(ITEM_CALL))
+      problems.push({
+        kind: 'item',
+        from: match.index,
+        to: match.index + match[0].length,
+        level: 'warning',
+        message: `${match[0]} reads nothing here: ${data.self ?? 'this process'} does not run per row of a for_each.`
+      });
+  }
+  return problems;
 }
 
 export const setFieldData = StateEffect.define<FieldData>();
@@ -40,10 +109,10 @@ const markKeyword = Decoration.mark({ class: 'cm-x-kw' });
 const markPlaceholder = Decoration.mark({ class: 'cm-x-ph' });
 const markVariable = Decoration.mark({ class: 'cm-x-var' });
 
-function unknownMark(name: string): Decoration {
+function problemMark(problem: FieldProblem): Decoration {
   return Decoration.mark({
-    class: 'cm-x-unknown',
-    attributes: { title: `@${name} is not a function of the engine: it stays as text` }
+    class: problem.level === 'error' ? 'cm-x-unknown' : 'cm-x-warn',
+    attributes: { title: problem.message }
   });
 }
 
@@ -78,15 +147,13 @@ function decorate(view: EditorView): DecorationSet {
   const data = view.state.field(fieldData);
   const text = view.state.doc.toString();
   const marks: { from: number; to: number; deco: Decoration }[] = [];
+  const problems = fieldProblems(text, data);
   for (const match of text.matchAll(FUNCTION_CALL)) {
     const name = match[1];
     const known = !data.known || data.known.has(name.toUpperCase());
-    marks.push({
-      from: match.index,
-      to: match.index + match[0].length,
-      deco: known ? markFunction : unknownMark(name)
-    });
+    if (known) marks.push({ from: match.index, to: match.index + match[0].length, deco: markFunction });
   }
+  for (const problem of problems) marks.push({ from: problem.from, to: problem.to, deco: problemMark(problem) });
   if (data.language === 'sql') {
     for (const match of text.matchAll(SQL_KEYWORDS))
       marks.push({ from: match.index, to: match.index + match[0].length, deco: markKeyword });
@@ -96,7 +163,8 @@ function decorate(view: EditorView): DecorationSet {
     for (const match of text.matchAll(SHELL_VARIABLE))
       marks.push({ from: match.index, to: match.index + match[0].length, deco: markVariable });
   }
-  marks.sort((a, b) => a.from - b.from || a.to - b.to);
+  // A problem wins over the plain highlight of the same call (no overlapping marks).
+  marks.sort((a, b) => a.from - b.from || b.to - a.to);
   const builder = new RangeSetBuilder<Decoration>();
   let last = -1;
   for (const mark of marks) {
@@ -155,12 +223,23 @@ export function completionSource(context: CompletionContext): CompletionResult |
   return { from: word.from, options: [...values, ...functions], validFor: /^@\w*$/ };
 }
 
+const SECTION_RANK: Record<ScopeItem['section'], number> = {
+  Outputs: 0,
+  Files: 0,
+  Row: 0,
+  Values: 1,
+  'Not waited for': 2,
+  Environment: 2,
+  Engine: 4
+};
+
 function valueOption(item: ScopeItem): Completion {
   return {
     label: item.text,
     detail: item.detail,
-    type: 'variable',
-    section: { name: item.section, rank: item.section === 'Engine' ? 3 : 1 }
+    type: item.section === 'Not waited for' ? 'warning' : 'variable',
+    ...(item.info ? { info: item.info } : {}),
+    section: { name: item.section, rank: SECTION_RANK[item.section] }
   };
 }
 
@@ -204,6 +283,11 @@ export const fieldTheme = EditorView.theme(
     '.cm-x-unknown': {
       color: 'var(--rs-error)',
       textDecoration: 'underline wavy var(--rs-error)',
+      textDecorationThickness: '1px',
+      textUnderlineOffset: '3px'
+    },
+    '.cm-x-warn': {
+      textDecoration: 'underline wavy var(--rs-warning)',
       textDecorationThickness: '1px',
       textUnderlineOffset: '3px'
     },

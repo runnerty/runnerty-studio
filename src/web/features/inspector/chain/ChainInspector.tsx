@@ -1,7 +1,9 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { isObject, parsePathString, type JsonPath } from '../../../../shared/jsonedit.ts';
 import type { StartNode } from '../../../../shared/model/index.ts';
-import { Badge, SegmentedControl, Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/index.ts';
+import { PenLine } from 'lucide-react';
+import { Badge, Button, SegmentedControl, Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/index.ts';
+import { openRenameChain } from '../../chain-actions/actions.tsx';
 import type { ChainEditor } from '../../chain-editor/useChainEditor.ts';
 import { useEditorSelection } from '../../chain-editor/selection.ts';
 import { ExprScopeProvider, buildScope, useEnvNames } from '../../expr/index.ts';
@@ -20,6 +22,7 @@ import {
   useFormEnv,
   type Schema
 } from '../../forms/index.ts';
+import { useInspectorFormEnv } from '../env.tsx';
 import { JsonTab } from '../JsonTab.tsx';
 import {
   ElementProvider,
@@ -81,6 +84,7 @@ export function ChainInspector({
     [editor.project, editor.graph, envNames, editor.doc.text]
   );
   const element = { editor, base: [], value, set: makeSetter(editor, []) };
+  const formEnv = useInspectorFormEnv(editor, node, diagnostics);
   const [tab, setTab] = useState(() => chainTabFor(focusPath) ?? 'general');
   const [lastTick, setLastTick] = useState(focusTick);
   const [jsonFocus, setJsonFocus] = useState<{ path: JsonPath; tick: number } | null>(null);
@@ -97,7 +101,7 @@ export function ChainInspector({
 
   return (
     <ElementProvider value={element}>
-      <FormEnvProvider value={{ disabled: !editor.writable, diagnostics }}>
+      <FormEnvProvider value={formEnv}>
         <ExprScopeProvider scope={scope}>
           <div ref={root} className="flex min-h-0 flex-1 flex-col">
             <div className="flex shrink-0 flex-col gap-1 px-3.5 pt-3.5 pb-2.5">
@@ -190,12 +194,28 @@ function GeneralSection() {
       <FieldFrame
         label="Id"
         path={['id']}
-        help="Other chains and tests refer to it: renaming a chain is not available yet."
+        help="Other chains and tests name it: Rename changes it everywhere, with a preview first."
       >
         {() => (
-          <code className="truncate rounded-control border border-dashed border-line px-2.5 py-1.5 font-mono text-xs text-fg-2">
-            {editor.chain.id}
-          </code>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <code className="min-w-0 flex-1 truncate rounded-control border border-dashed border-line px-2.5 py-1.5 font-mono text-xs text-fg-2">
+              {editor.chain.id}
+            </code>
+            <Button
+              size="sm"
+              icon={<PenLine />}
+              disabled={disabled || !editor.chain.id}
+              onClick={() => {
+                const chainId = editor.chain.id;
+                if (!chainId) return;
+                void openRenameChain(chainId).then(next => {
+                  if (next) useEditorSelection.getState().select(next, { kind: 'chain' });
+                });
+              }}
+            >
+              Rename…
+            </Button>
+          </div>
         )}
       </FieldFrame>
       <FieldFrame label="Name" path={['name']}>
@@ -390,7 +410,7 @@ function DefaultsTab() {
   const defaults = value.defaults_processes;
   const prefix = 'defaults_processes.';
   const defaultsEnv = {
-    disabled: env.disabled,
+    ...env,
     diagnostics: env.diagnostics
       .filter(d => d.path.startsWith(prefix))
       .map(d => ({ ...d, path: d.path.slice(prefix.length) }))

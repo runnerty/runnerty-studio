@@ -1,16 +1,28 @@
+import type { ReactNode } from 'react';
 import type { Diagnostic } from '../../../shared/api.ts';
+import type { QuickFix } from '../../../shared/model/index.ts';
 import { cn } from '../../ui/index.ts';
 import { LevelIcon, diagnosticWhere } from '../../app/diagnostics.tsx';
+import { QuickFixButtons } from './quickfix.tsx';
 
-/** One diagnostic as a row: level icon, code, `CHAIN › PROCESS  path`, message and suggestion. */
+/** One diagnostic as a row: level icon, code, `CHAIN › PROCESS  path`, message and suggestion; its fixes below. */
 export function DiagnosticRow({
   diagnostic: d,
   onSelect,
-  showFile
+  showFile,
+  fixes = true,
+  knownFixes,
+  extra
 }: {
   diagnostic: Diagnostic;
   onSelect?: (d: Diagnostic) => void;
   showFile?: boolean;
+  /** Show its quick fixes ("Fix: …"). */
+  fixes?: boolean;
+  /** Its fixes, when the caller already has them. */
+  knownFixes?: QuickFix[];
+  /** More after the fixes (a chip, a link). */
+  extra?: ReactNode;
 }) {
   const where = diagnosticWhere(d);
   const body = (
@@ -31,8 +43,9 @@ export function DiagnosticRow({
     </>
   );
   const classes = 'flex w-full gap-2.5 px-4 py-2.5 text-left';
-  if (!onSelect) return <div className={classes}>{body}</div>;
-  return (
+  const main = !onSelect ? (
+    <div className={classes}>{body}</div>
+  ) : (
     <button
       type="button"
       onClick={() => onSelect(d)}
@@ -41,22 +54,44 @@ export function DiagnosticRow({
       {body}
     </button>
   );
+  if (!extra && (!fixes || (knownFixes && knownFixes.length === 0))) return main;
+  return (
+    <div className="flex flex-col">
+      {main}
+      <div className="-mt-1 flex flex-wrap items-center gap-1.5 pr-4 pb-2.5 pl-[42px] empty:hidden">
+        {fixes && <QuickFixButtons diagnostic={d} fixes={knownFixes} />}
+        {extra}
+      </div>
+    </div>
+  );
 }
 
 export function DiagnosticList({
   diagnostics,
   onSelect,
-  showFile
+  showFile,
+  fixes = true,
+  fixesOf
 }: {
   diagnostics: Diagnostic[];
   onSelect?: (d: Diagnostic) => void;
   showFile?: boolean;
+  /** Show the quick fixes of each one (default). */
+  fixes?: boolean;
+  /** The fixes of each one, when the caller already has them. */
+  fixesOf?: (d: Diagnostic) => QuickFix[];
 }) {
   return (
     <ul className="flex flex-col divide-y divide-line">
       {diagnostics.map((d, i) => (
         <li key={`${d.code}:${d.chain}:${d.process}:${d.path}:${i}`}>
-          <DiagnosticRow diagnostic={d} onSelect={onSelect} showFile={showFile} />
+          <DiagnosticRow
+            diagnostic={d}
+            onSelect={onSelect}
+            showFile={showFile}
+            fixes={fixes}
+            knownFixes={fixesOf?.(d)}
+          />
         </li>
       ))}
     </ul>

@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react';
-import { FileWarning, PenLine, Trash2 } from 'lucide-react';
+import { PenLine, Trash2 } from 'lucide-react';
 import {
   deleteProcess,
   findProcessReferences,
-  renameProcess,
-  type OperationResult,
+  renameProcessEverywhere,
   type ProcessReference,
   type ReferenceKind
 } from '../../../shared/model/index.ts';
 import { Button, Dialog, Input, toast } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection } from '../chain-editor/selection.ts';
+import { confirmProjectChange } from '../changes/index.ts';
 
 const KIND: Record<ReferenceKind, string> = {
   depends_process: 'dependency',
@@ -51,7 +51,11 @@ export function ReferenceList({ references }: { references: ProcessReference[] }
   );
 }
 
-/** Rename a process: refused with the list when it is named outside its file; otherwise a summary, then apply. */
+/**
+ * Rename a process everywhere: its chain, other chains and the tests. The new id first (checked here), then the
+ * preview of every place that changes (`confirmProjectChange`), then one undoable change; the selection follows
+ * the new key. A file that has to change and is read only: the preview says so and nothing changes.
+ */
 export function RenameDialog({
   editor,
   nodeKey,
@@ -66,113 +70,82 @@ export function RenameDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [text, setText] = useState(currentId);
-  const [result, setResult] = useState<OperationResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const references = useMemo(
     () => (open ? findProcessReferences(editor.project, { chain: editor.chain, process: nodeKey }) : []),
     [open, editor.project, editor.chain, nodeKey]
   );
+  const files = new Set(references.map(reference => reference.fileId)).size;
   const close = () => {
     onOpenChange(false);
-    setResult(null);
+    setError(null);
     setText(currentId);
   };
-  const check = () => setResult(renameProcess(editor.doc, nodeKey, text.trim(), editor.project));
-  const refusal = result && !result.ok ? result : null;
-  const ready = result && result.ok ? result : null;
-
-  if (refusal?.reason === 'external-references') {
-    const external = (refusal.references ?? []).filter(reference => reference.fileId !== editor.file.id);
-    return (
-      <Dialog
-        open={open}
-        onOpenChange={next => (next ? onOpenChange(true) : close())}
-        title={`${currentId} is named in other files`}
-        description="Renaming across files comes later: nothing was changed."
-        icon={<FileWarning />}
-        tone="warning"
-        size="md"
-        footer={<Button onClick={close}>Close</Button>}
-      >
-        <div className="flex flex-col gap-3">
-          <p className="text-xs text-fg-2">
-            Renaming {currentId} to {text.trim()} would break these references outside {editor.file.id}:
-          </p>
-          <ReferenceList references={external} />
-          {refusal.references && refusal.references.length > external.length && (
-            <>
-              <p className="text-xs text-fg-3">And in this file:</p>
-              <ReferenceList references={refusal.references.filter(reference => reference.fileId === editor.file.id)} />
-            </>
-          )}
-        </div>
-      </Dialog>
-    );
-  }
+  const next = text.trim();
+  const check = async () => {
+    const chainId = editor.chain.id;
+    if (!chainId) return;
+    const result = renameProcessEverywhere(editor.project, chainId, nodeKey, next);
+    if (!result.ok && ['invalid-id', 'duplicate-id', 'not-found'].includes(result.reason)) {
+      setError(result.message);
+      return;
+    }
+    close();
+    const applied = await confirmProjectChange(result, {
+      title: `Rename ${currentId} to ${next}`,
+      confirmLabel: 'Rename'
+    });
+    if (applied?.key) useEditorSelection.getState().select(chainId, { kind: 'node', key: applied.key });
+  };
 
   return (
     <Dialog
       open={open}
-      onOpenChange={next => (next ? onOpenChange(true) : close())}
-      title={ready ? `Rename ${currentId} to ${text.trim()}` : `Rename ${currentId}`}
-      description={
-        ready ? 'Its references in this file are renamed with it.' : 'Its references in this chain are renamed with it.'
-      }
+      onOpenChange={value => (value ? onOpenChange(true) : close())}
+      title={`Rename ${currentId}`}
+      description="Everything that names it is renamed with it: this chain, other chains and the tests."
       icon={<PenLine />}
       size="md"
       footer={
         <>
           <Button onClick={close}>Cancel</Button>
-          {ready ? (
-            <Button
-              variant="primary"
-              onClick={() => {
-                const applied = editor.apply(ready, { label: ready.summary });
-                if (applied.ok && applied.key && editor.chain.id)
-                  useEditorSelection.getState().select(editor.chain.id, { kind: 'node', key: applied.key });
-                close();
-              }}
-            >
-              Rename
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={check} disabled={text.trim() === '' || text.trim() === currentId}>
-              Continue
-            </Button>
-          )}
+          <Button variant="primary" onClick={() => void check()} disabled={next === '' || next === currentId}>
+            Continue
+          </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
-        {!ready && (
-          <form
-            className="flex flex-col gap-1.5"
-            onSubmit={event => {
-              event.preventDefault();
-              check();
+        <form
+          className="flex flex-col gap-1.5"
+          onSubmit={event => {
+            event.preventDefault();
+            if (next !== '' && next !== currentId) void check();
+          }}
+        >
+          <label htmlFor="rename-process" className="text-xs font-medium text-fg-2">
+            New id
+          </label>
+          <Input
+            id="rename-process"
+            mono
+            autoFocus
+            value={text}
+            aria-invalid={Boolean(error)}
+            onChange={event => {
+              setText(event.target.value);
+              setError(null);
             }}
-          >
-            <label htmlFor="rename-process" className="text-xs font-medium text-fg-2">
-              New id
-            </label>
-            <Input
-              id="rename-process"
-              mono
-              autoFocus
-              value={text}
-              aria-invalid={Boolean(refusal)}
-              onChange={event => {
-                setText(event.target.value);
-                setResult(null);
-              }}
-            />
-            {refusal && <p className="text-2xs text-error">{refusal.message}</p>}
-          </form>
-        )}
+          />
+          {error && <p className="text-2xs text-error">{error}</p>}
+        </form>
         <div className="flex flex-col gap-1.5">
           <p className="text-xs text-fg-3">
-            {ready ? 'These references change with it:' : `References to ${currentId}:`}
+            {references.length === 0
+              ? `Nothing else names ${currentId}.`
+              : `${references.length} ${references.length === 1 ? 'place names' : 'places name'} it, in ${files} ${files === 1 ? 'file' : 'files'}. Continue shows each change before it is made.`}
           </p>
-          <ReferenceList references={references} />
+          {references.length > 0 && <ReferenceList references={references} />}
         </div>
       </div>
     </Dialog>

@@ -15,6 +15,7 @@ import {
   type FieldDiagnostic
 } from '../forms/index.ts';
 import { DeleteDialog, RenameDialog } from './dialogs.tsx';
+import { useInspectorFormEnv } from './env.tsx';
 import { ForEachSection } from './ForEachSection.tsx';
 import { JsonTab } from './JsonTab.tsx';
 import {
@@ -68,6 +69,7 @@ export function ProcessInspector({
     [editor.project, editor.graph, node.key, envNames, editor.doc.text]
   );
   const element = { editor, base, value: node.value, set: makeSetter(editor, base) };
+  const formEnv = useInspectorFormEnv(editor, node, diagnostics, `${editor.file.id}#${node.key}`);
   const isContainer = node.kind === 'container';
   const tabs = isContainer
     ? ['general', 'flow', 'notify', 'json']
@@ -94,7 +96,7 @@ export function ProcessInspector({
 
   return (
     <ElementProvider value={element}>
-      <FormEnvProvider value={{ disabled: !editor.writable, diagnostics, scope: `${editor.file.id}#${node.key}` }}>
+      <FormEnvProvider value={formEnv}>
         <ExprScopeProvider scope={scope}>
           <div ref={root} className="flex min-h-0 flex-1 flex-col">
             <Header editor={editor} node={node} diagnostics={diagnostics} />

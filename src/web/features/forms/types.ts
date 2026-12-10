@@ -1,4 +1,4 @@
-import type { JsonSchema } from '../../../shared/api.ts';
+import type { Diagnostic, JsonSchema } from '../../../shared/api.ts';
 
 export type Schema = JsonSchema;
 
@@ -76,4 +76,6 @@ export interface FieldDiagnostic {
   code: string;
   message: string;
   suggestion?: string;
+  /** The diagnostic of validate it comes from (its quick fixes); none for problems of the graph. */
+  source?: Diagnostic;
 }

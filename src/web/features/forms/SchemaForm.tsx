@@ -234,7 +234,7 @@ export interface SchemaFieldProps {
 }
 
 export function SchemaField({ name, schema, hint, value, required, path, onSet, siblings, label }: SchemaFieldProps) {
-  const { disabled } = useFormEnv();
+  const { disabled, renderNudge } = useFormEnv();
   const secret = SECRET_KEY.test(name);
   const widget =
     secret && (value === undefined || typeof value === 'string') ? 'secret' : widgetFor(schema, hint, value);
@@ -271,19 +271,24 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
       return (
         <FieldFrame {...common}>
           {ids => (
-            <TextWidget
-              value={value as string | undefined}
-              onChange={set}
-              label={title}
-              labelledBy={ids.labelId}
-              describedBy={ids.describedBy}
-              invalid={ids.invalid}
-              multiline={widget !== 'text'}
-              rows={hint?.rows ?? (widget === 'multiline' ? 2 : 3)}
-              language={widget === 'shell' ? 'shell' : widget === 'sql' ? 'sql' : 'text'}
-              placeholder={hint?.placeholder}
-              removeWhenEmpty={!required}
-            />
+            <>
+              <TextWidget
+                value={value as string | undefined}
+                onChange={set}
+                label={title}
+                labelledBy={ids.labelId}
+                describedBy={ids.describedBy}
+                invalid={ids.invalid}
+                multiline={widget !== 'text'}
+                rows={hint?.rows ?? (widget === 'multiline' ? 2 : 3)}
+                language={widget === 'shell' ? 'shell' : widget === 'sql' ? 'sql' : 'text'}
+                placeholder={hint?.placeholder}
+                removeWhenEmpty={!required}
+              />
+              {(widget === 'shell' || widget === 'sql') &&
+                typeof value === 'string' &&
+                renderNudge?.(path, value, widget)}
+            </>
           )}
         </FieldFrame>
       );
