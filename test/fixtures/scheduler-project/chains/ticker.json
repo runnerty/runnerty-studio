@@ -1,0 +1,10 @@
+{
+  "id": "TICKER",
+  "name": "Every 2 seconds, with a deadline of the schedule and one of the chain",
+  "triggers": [{ "id": "schedule_default", "schedule_interval": "*/2 * * * * *", "deadline": "1s" }],
+  "deadlines": [{ "id": "every_ten", "at": "*/10 * * * * *", "within": "5s" }],
+  "notifications": {
+    "on_deadline": [{ "id": "console_default", "mode": "warn", "message": "deadline @GV(CHAIN_DEADLINE_ID)" }]
+  },
+  "processes": [{ "id": "TICK", "exec": { "id": "shell_default", "command": "echo tick" } }]
+}

@@ -1,0 +1,6 @@
+{
+  "id": "NEXT",
+  "name": "Runs after LIST",
+  "depends_chains": ["LIST"],
+  "processes": [{ "id": "AFTER_LIST", "exec": { "id": "shell_default", "command": "echo next" } }]
+}

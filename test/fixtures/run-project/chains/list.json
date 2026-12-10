@@ -1,0 +1,15 @@
+{
+  "id": "LIST",
+  "name": "Gives a list that the iterable chain ITER runs once per element of; NEXT runs after it",
+  "processes": [
+    {
+      "id": "GET_LIST",
+      "exec": {
+        "id": "shell_default",
+        "command": "echo '[{\"code\":\"X\"},{\"code\":\"Y\"}]'",
+        "outputJSON": true
+      },
+      "output_iterable": "PROCESS_EXEC_DATA_OUTPUT"
+    }
+  ]
+}

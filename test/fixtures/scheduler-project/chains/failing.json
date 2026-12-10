@@ -1,0 +1,13 @@
+{
+  "id": "FAILING",
+  "name": "Every 3 seconds, a process that fails",
+  "triggers": [{ "id": "schedule_default", "schedule_interval": "*/3 * * * * *" }],
+  "processes": [
+    { "id": "PREPARE", "exec": { "id": "shell_default", "command": "echo prepare" } },
+    {
+      "id": "BREAK",
+      "depends_process": ["PREPARE"],
+      "exec": { "id": "shell_default", "command": "echo broken >&2; exit 3" }
+    }
+  ]
+}

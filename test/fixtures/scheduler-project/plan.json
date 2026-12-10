@@ -1,0 +1,8 @@
+{
+  "chains": [
+    { "chain_path": "chains/ticker.json" },
+    { "chain_path": "chains/failing.json" },
+    { "chain_path": "chains/sleeper.json" },
+    { "chain_path": "chains/holiday.json" }
+  ]
+}

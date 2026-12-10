@@ -72,6 +72,19 @@ export class FakeRuns implements RunService {
   get(id: string): RunSnapshot | undefined {
     return this.runs.find(run => run.id === id);
   }
+  /** Runs of earlier sessions (tests set them). */
+  stored: RunSnapshot[] = [];
+  redact: (<T>(value: T) => T) | undefined;
+  async listAll(): Promise<RunSnapshot[]> {
+    const ids = new Set(this.runs.map(run => run.id));
+    return [...this.runs, ...this.stored.filter(run => !ids.has(run.id))];
+  }
+  async find(id: string): Promise<RunSnapshot | undefined> {
+    return this.get(id) ?? this.stored.find(run => run.id === id);
+  }
+  setRedactor(redact: <T>(value: T) => T): void {
+    this.redact = redact;
+  }
   async stop(id: string): Promise<RunSnapshot> {
     const run = this.get(id) as RunSnapshot;
     run.status = 'stopped';
@@ -111,7 +124,18 @@ export function rawRequest(
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
-      { host: '127.0.0.1', port, method, path: pathname, headers: { host: `127.0.0.1:${port}`, ...options.headers } },
+      {
+        host: '127.0.0.1',
+        port,
+        method,
+        path: pathname,
+        headers: {
+          host: `127.0.0.1:${port}`,
+          // (Node sends a DELETE body without chunks: its length must be said, as a browser does)
+          ...(options.body !== undefined ? { 'content-length': String(Buffer.byteLength(options.body)) } : {}),
+          ...options.headers
+        }
+      },
       res => {
         let text = '';
         res.setEncoding('utf8');

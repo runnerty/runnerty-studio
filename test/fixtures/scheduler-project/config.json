@@ -1,0 +1,17 @@
+{
+  "general": {
+    "scheduler": {
+      "durable": true,
+      "missed": "last",
+      "missed_threshold": "2s",
+      "missed_max_age": "1h",
+      "interrupted": "hold"
+    },
+    "files": { "path": ".runnerty/files", "retention": "1d" },
+    "calendars": { "holidays": "calendars/holidays.ics" },
+    "shutdown_timeout": "5s"
+  },
+  "triggers": [{ "id": "schedule_default", "type": "@runnerty-trigger-schedule" }],
+  "executors": [{ "id": "shell_default", "type": "@runnerty-executor-shell" }],
+  "notifiers": [{ "id": "console_default", "type": "@runnerty-notifier-console" }]
+}

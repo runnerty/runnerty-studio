@@ -276,8 +276,13 @@ describe('features', () => {
     // The engine is orphaned: it is still there until a Studio sweeps it.
     expect((await stillRunning(tree)).length).toBeGreaterThan(0);
 
-    await manager().sweep();
+    const sweeper = manager();
+    await sweeper.sweep();
     expect(await stillRunning(tree)).toEqual([]);
+    // In the history as unknown, with why.
+    const recorded = await sweeper.find(id);
+    expect(recorded).toMatchObject({ id, chain: 'SLOW', status: 'unknown', observation: 'logs' });
+    expect(recorded?.reason).toMatch(/Studio that started this run stopped/);
     expect(existsSync(runDirOf(project, id))).toBe(false);
     for (const dir of record.socketDirs) expect(existsSync(dir)).toBe(false);
   });

@@ -36,6 +36,8 @@ export interface ChainShape {
   /** Main-chain processes that are not for_each, in file order. */
   processes: ProcessShape[];
   forEach: ForEachShape[];
+  /** An iterable chain (`iterable`: serie / parallel): it runs once per element of its input. */
+  iterable?: boolean;
 }
 
 export class ChainShapeError extends Error {}
@@ -129,19 +131,23 @@ export function shapeOfChain(chain: Json): ChainShape {
       processes: body
     });
   }
-  return { id, processes, forEach };
+  const shape: ChainShape = { id, processes, forEach };
+  if (typeof chain.iterable === 'string' && chain.iterable !== '') shape.iterable = true;
+  return shape;
 }
 
-/** Reads the plan of the project and returns the shape of one chain, or throws `ChainShapeError`. */
-export async function loadChainShape(project: ProjectContext, chainId: string): Promise<ChainShape> {
-  let plan: Json;
-  let planDir: string;
+async function planOf(project: ProjectContext): Promise<{ plan: Json; planDir: string }> {
   try {
-    ({ plan, planDir } = await readPlan(project));
+    return await readPlan(project);
   } catch (error) {
     if (error instanceof ChainShapeError) throw error;
     throw new ChainShapeError(`The plan cannot be read: ${(error as Error).message}`);
   }
+}
+
+/** Reads the plan of the project and returns the shape of one chain, or throws `ChainShapeError`. */
+export async function loadChainShape(project: ProjectContext, chainId: string): Promise<ChainShape> {
+  const { plan, planDir } = await planOf(project);
   const chains = Array.isArray(plan.chains) ? plan.chains : [];
   const problems: string[] = [];
   for (const entry of chains) {
@@ -159,4 +165,52 @@ export async function loadChainShape(project: ProjectContext, chainId: string): 
   }
   const unread = problems.length ? ` (some chain files could not be read: ${problems.join('; ')})` : '';
   throw new ChainShapeError(`The chain ${chainId} is not in the plan${unread}.`);
+}
+
+/** The ids of the chains that `depends_chains` names, without a process (as the engine's isChainDependient). */
+function chainLevelDependencies(chain: Json): string[] {
+  const value = chain.depends_chains;
+  const list = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  const ids: string[] = [];
+  for (const item of list) {
+    if (typeof item === 'string') ids.push(item);
+    else if (isObject(item) && typeof item.chain_id === 'string' && !Object.hasOwn(item, 'process_id'))
+      ids.push(item.chain_id);
+  }
+  return ids;
+}
+
+/**
+ * The chains that a forced run with `--force_chain_dependents` starts after `chainId` ends well, and after them, in
+ * turn, theirs: the chains whose `depends_chains` names it (without a process), transitively. Chains that depend
+ * on a PROCESS of a chain (iterable ones among them) run as children of that process and are not listed.
+ */
+export async function loadDependentShapes(
+  project: ProjectContext,
+  chainId: string
+): Promise<{ shape: ChainShape; dependsOn: string[] }[]> {
+  const { plan, planDir } = await planOf(project);
+  const all: Json[] = [];
+  for (const entry of Array.isArray(plan.chains) ? plan.chains : []) {
+    try {
+      const chain = await resolveChain(entry, project, planDir);
+      if (typeof chain.id === 'string') all.push(chain);
+    } catch {
+      // a chain file that cannot be read is no dependent the run can follow
+    }
+  }
+  const found: Json[] = [];
+  const queue = [chainId];
+  while (queue.length) {
+    const parent = queue.shift() as string;
+    for (const chain of all) {
+      // (a disabled chain is not loaded by the engine: nothing starts it)
+      if (chain.id === chainId || found.includes(chain) || chain.disable) continue;
+      if (chainLevelDependencies(chain).includes(parent)) {
+        found.push(chain);
+        queue.push(chain.id as string);
+      }
+    }
+  }
+  return found.map(chain => ({ shape: shapeOfChain(chain), dependsOn: chainLevelDependencies(chain) }));
 }

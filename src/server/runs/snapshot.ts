@@ -52,6 +52,8 @@ const FINAL_FOR_EACH_STATES: ReadonlySet<ForEachRunState['status']> = new Set([
 interface ProcessContext {
   /** `--until` of the run: a process it left out is `end` without start time. */
   until?: string;
+  /** `--force_process` of the run: the processes it leaves out are `end` without start time too. */
+  forceProcess?: string;
   /** The execution the process belongs to was stopped. */
   stopped: boolean;
   /** The execution the process belongs to is over (end/error). */
@@ -100,6 +102,10 @@ export function mapProcess(shape: ProcessShape, raw: Raw | undefined, context: P
         // The engine marks what --until leaves out as ended, without ever starting it.
         state.status = 'skipped';
         state.reason = 'until';
+      } else if (context.forceProcess) {
+        // And what --force_process leaves out (all but that process and, with its dependents, them).
+        state.status = 'skipped';
+        state.reason = 'force_process';
       } else {
         state.reason = 'The engine reported it ended, but without a start time.';
       }
@@ -140,7 +146,8 @@ export function mapProcess(shape: ProcessShape, raw: Raw | undefined, context: P
   return state;
 }
 
-function chainStatus(raw: Raw, stopRequested: boolean): ChainRunStatus {
+/** Status of a chain as the engine reports it (the main chain, a row, a dependent chain). */
+export function chainStatus(raw: Raw, stopRequested: boolean): ChainRunStatus {
   switch (raw.status) {
     case 'running':
       return 'running';
@@ -185,7 +192,7 @@ function mapForEach(
   shape: ChainShape,
   forEach: ForEachShape,
   from: Raw | undefined,
-  context: { until?: string; over: boolean; stopped: boolean; stopRequested: boolean }
+  context: { until?: string; forceProcess?: string; over: boolean; stopped: boolean; stopRequested: boolean }
 ): ForEachRunState {
   const chainOver = context.over || context.stopped;
   const stopRequested = context.stopRequested;
@@ -261,7 +268,7 @@ function noRows(
       break;
     case 'skipped':
       state.status = 'skipped';
-      state.reason = `${forEach.from} was left out by until: no rows ran.`;
+      state.reason = `${forEach.from} was left out by ${fromState.reason ?? 'the run'}: no rows ran.`;
       break;
     case 'ignored':
       state.status = 'ignored';
@@ -317,17 +324,30 @@ export function initialObservation(shape: ChainShape): Pick<Observation, 'proces
   };
 }
 
-export function observe(shape: ChainShape, raw: Raw, options: { until?: string; stopRequested: boolean }): Observation {
+export interface ObserveOptions {
+  until?: string;
+  forceProcess?: string;
+  stopRequested: boolean;
+}
+
+export function observe(shape: ChainShape, raw: Raw, options: ObserveOptions): Observation {
   const status = chainStatus(raw, options.stopRequested);
   const over = status === 'end' || status === 'error';
   const stopped = status === 'stopped';
   const byId = new Map(list(raw.processes).map(process => [process.id, process]));
   const processes = shape.processes.map(process =>
-    mapProcess(process, byId.get(process.id), { until: options.until, stopped, over, files: raw.execution_files })
+    mapProcess(process, byId.get(process.id), {
+      until: options.until,
+      forceProcess: options.forceProcess,
+      stopped,
+      over,
+      files: raw.execution_files
+    })
   );
   const forEach = shape.forEach.map(item =>
     mapForEach(shape, item, byId.get(item.from), {
       until: options.until,
+      forceProcess: options.forceProcess,
       over,
       stopped,
       stopRequested: options.stopRequested

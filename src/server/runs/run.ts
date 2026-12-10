@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { LogLine, RunRequest, RunSnapshot } from '../../shared/api.ts';
+import type { ChainRunStatus, LogLine, RunRequest, RunSnapshot } from '../../shared/api.ts';
 import type { ProjectContext } from '../context.ts';
 import { opt, projectArgs, spawnRunnerty } from '../runnerty-cli.ts';
 import type { ChainShape } from './chain-shape.ts';
@@ -17,7 +17,7 @@ import {
   treeOf,
   type ProcessEntry
 } from './process-tree.ts';
-import { degrade, initialObservation, observe, type Observation } from './snapshot.ts';
+import { chainStatus, degrade, initialObservation, observe, type Observation } from './snapshot.ts';
 
 /**
  * One forced run: `runnerty run --force_chain_exec=CHAIN` of the project's engine, without `--end` (the engine
@@ -72,7 +72,18 @@ export interface RunRecord {
 export interface RunHooks {
   onChange(run: ActiveRun): void;
   onLog(run: ActiveRun, lines: LogLine[]): void;
+  /** The run is over (its engine has exited): called once, before its files are removed. */
+  onFinal?(run: ActiveRun): Promise<void>;
 }
+
+/** A chain that a run with `forceChainDependents` follows after its chain ends: it and the chains it waits for. */
+export interface DependentChain {
+  id: string;
+  dependsOn: string[];
+}
+
+/** How long a dependent chain has to start once what it waits for has ended well. */
+const DEPENDENT_START_GRACE_MS = 10_000;
 
 const LARGE_ANSWER = 256 * 1024;
 const MAX_POLL_INTERVAL_MS = 5000;
@@ -107,6 +118,8 @@ export class ActiveRun {
   #wake: (() => void) | undefined;
   #shutdown: Promise<void> | undefined;
   #resolveDone!: () => void;
+  #request: RunRequest;
+  #dependents: DependentChain[];
 
   constructor(options: {
     id: string;
@@ -118,6 +131,7 @@ export class ActiveRun {
     record: RunRecord;
     hooks: RunHooks;
     timings: RunTimings;
+    dependents?: DependentChain[];
   }) {
     this.id = options.id;
     this.shape = options.shape;
@@ -127,6 +141,8 @@ export class ActiveRun {
     this.#hooks = options.hooks;
     this.#timings = options.timings;
     this.#record = options.record;
+    this.#request = options.request;
+    this.#dependents = options.dependents ?? [];
     this.log = new RunLog(options.timings.logLimit);
     this.#api = new EngineApi(options.derived.apiSocket, options.derived.user, options.derived.password);
     this.#last = initialObservation(options.shape);
@@ -140,8 +156,17 @@ export class ActiveRun {
       forEach: this.#last.forEach,
       revision: 0
     };
-    if (options.request.until) this.snapshot.until = options.request.until;
-    if (options.request.customValues) this.snapshot.customValues = options.request.customValues;
+    // The options of the request, echoed in every snapshot (and so in the history).
+    const request = options.request;
+    if (request.until) this.snapshot.until = request.until;
+    if (request.customValues) this.snapshot.customValues = request.customValues;
+    if (request.inputValues) this.snapshot.inputValues = request.inputValues;
+    if (request.forceProcess) this.snapshot.forceProcess = request.forceProcess;
+    if (request.forceProcessDependents) this.snapshot.forceProcessDependents = true;
+    if (request.forceChainDependents) this.snapshot.forceChainDependents = true;
+    // (a dependent chain is `starting` until the engine shows it started)
+    if (this.#dependents.length)
+      this.snapshot.dependents = this.#dependents.map(item => ({ chain: item.id, status: 'starting' }));
     this.done = new Promise(resolve => (this.#resolveDone = resolve));
   }
 
@@ -157,8 +182,23 @@ export class ActiveRun {
       ...projectArgs(this.#project, { configPath: this.#derived.configPath })
     ];
     if (request.customValues) args.push(opt('--custom_values', JSON.stringify(request.customValues)));
+    if (request.inputValues) args.push(opt('--input_values', JSON.stringify(request.inputValues)));
     if (request.until) args.push(opt('--until', request.until));
-    this.#note(`runnerty run --force_chain_exec=${request.chain}${request.until ? ` --until=${request.until}` : ''}`);
+    if (request.forceProcess) args.push(opt('--force_process', request.forceProcess));
+    if (request.forceProcessDependents) args.push('--force_process_dependents');
+    if (request.forceChainDependents) args.push('--force_chain_dependents');
+    // The iterations of an iterable chain are not chains of the plan: the API never shows them. The engine is
+    // asked to exit when they are over (its exit code says whether one failed).
+    if (this.shape.iterable) args.push('--end');
+    const shown = [`runnerty run --force_chain_exec=${request.chain}`];
+    if (request.until) shown.push(`--until=${request.until}`);
+    if (request.forceProcess) shown.push(`--force_process=${request.forceProcess}`);
+    if (request.forceProcessDependents) shown.push('--force_process_dependents');
+    if (request.forceChainDependents) shown.push('--force_chain_dependents');
+    if (request.inputValues) shown.push(`--input_values=<${request.inputValues.length} element(s)>`);
+    if (request.customValues) shown.push(`--custom_values=<${Object.keys(request.customValues).length} value(s)>`);
+    if (this.shape.iterable) shown.push('--end');
+    this.#note(shown.join(' '));
 
     let child: ChildProcess;
     try {
@@ -197,6 +237,16 @@ export class ActiveRun {
 
   async #observe(): Promise<void> {
     const timings = this.#timings;
+    if (this.shape.iterable) {
+      const reason =
+        'The iterations of an iterable chain are not visible through the API of the engine: only the log shows them.';
+      this.snapshot.observation = 'logs';
+      this.snapshot.status = 'running';
+      this.snapshot.processes = this.snapshot.processes.map(process => ({ ...process, status: 'unknown', reason }));
+      this.#note(reason);
+      this.#changed();
+      return;
+    }
     const spawnedAt = Date.now();
     while (!this.#exited && !this.#everLoggedIn) {
       try {
@@ -237,10 +287,7 @@ export class ActiveRun {
           answer.bytes > LARGE_ANSWER
             ? Math.min(MAX_POLL_INTERVAL_MS, timings.pollIntervalMs * Math.ceil(answer.bytes / LARGE_ANSWER))
             : timings.pollIntervalMs;
-        const observation = observe(this.shape, answer.data, {
-          until: this.snapshot.until,
-          stopRequested: this.#stopRequested
-        });
+        const observation = observe(this.shape, answer.data, this.#observeOptions());
         if (this.#exited || this.#finalized) return;
         this.#apply(observation);
         if (observation.finished) {
@@ -259,6 +306,14 @@ export class ActiveRun {
         interval = Math.max(timings.pollIntervalMs, 500);
       }
     }
+  }
+
+  #observeOptions(): { until?: string; forceProcess?: string; stopRequested: boolean } {
+    return {
+      until: this.snapshot.until,
+      forceProcess: this.#request.forceProcess,
+      stopRequested: this.#stopRequested
+    };
   }
 
   #apply(observation: Observation): void {
@@ -280,10 +335,7 @@ export class ActiveRun {
     try {
       const answer = await this.#api.chain(this.shape.id);
       if (answer) {
-        const last = observe(this.shape, answer.data, {
-          until: this.snapshot.until,
-          stopRequested: this.#stopRequested
-        });
+        const last = observe(this.shape, answer.data, this.#observeOptions());
         // (a chain that is retried by then is not over: the loop goes on reading)
         if (last.finished) final = last;
       }
@@ -291,11 +343,137 @@ export class ActiveRun {
       // The read that said it is over was the engine's: it stands.
     }
     if (this.#exited || this.#finalized) return;
+    if (this.#dependents.length && !this.#stopRequested) {
+      this.#apply(final);
+      if (final.status === 'end') await this.#followDependents(final.endedAt);
+      else {
+        this.#note('The chains that depend on it do not start: it did not end well.');
+        for (const item of this.#dependents)
+          this.#setDependent(
+            item.id,
+            'unknown',
+            `Not started: ${this.shape.id} did not end well (the engine starts it only when it does).`
+          );
+      }
+      if (this.#exited || this.#finalized) return;
+    }
     this.#finalized = true;
     this.#apply(final);
     this.snapshot.endedAt = final.endedAt ?? new Date().toISOString();
     this.#changed();
     await this.#shutdownEngine();
+  }
+
+  /**
+   * `forceChainDependents`: the chains that depend on this one start when it ends well, and theirs when they do.
+   * They are followed until each one is over (or did not start), and the engine is kept alive meanwhile. The status
+   * the engine reports for each goes to `dependents` of the snapshot (`unknown`, with why, when it was not seen) and
+   * to the log; their processes are not followed: the rest of the snapshot is the chain that was asked for.
+   */
+  async #followDependents(mainEndedAt: string | undefined): Promise<void> {
+    const ids = this.#dependents.map(item => item.id);
+    this.#note(`Following the chains that depend on it: ${ids.join(', ')}.`);
+    const done = new Map<string, 'end' | 'error' | 'not-started' | 'unknown'>([[this.shape.id, 'end']]);
+    const endedAt = new Map<string, number>([[this.shape.id, Date.parse(mainEndedAt ?? '') || Date.now()]]);
+    let failingSince: number | undefined;
+    while (!this.#exited && !this.#stopRequested) {
+      for (const dependent of this.#dependents) {
+        if (done.has(dependent.id)) continue;
+        let answer;
+        try {
+          answer = await this.#api.chain(dependent.id);
+          failingSince = undefined;
+        } catch (error) {
+          failingSince ??= Date.now();
+          if (Date.now() - failingSince > this.#timings.apiLostAfterMs) {
+            for (const item of this.#dependents)
+              if (!done.has(item.id)) {
+                done.set(item.id, 'unknown');
+                this.#note(`${item.id}: not known (${(error as Error).message}).`, 'warn');
+                this.#setDependent(
+                  item.id,
+                  'unknown',
+                  `The API of the engine stopped answering (${(error as Error).message}): its state is not known.`
+                );
+              }
+          }
+          break;
+        }
+        const raw = answer?.data;
+        const status = raw?.status;
+        const started = typeof raw?.started_at === 'string' && raw.started_at !== '';
+        const retrying = raw?.retrying === true || raw?.retryStarting === true;
+        if (started && (status === 'end' || status === 'error') && typeof raw?.ended_at === 'string' && !retrying) {
+          done.set(dependent.id, status);
+          endedAt.set(dependent.id, Date.parse(raw.ended_at) || Date.now());
+          this.#note(
+            `${dependent.id} ${status === 'end' ? 'ended' : 'failed'} (reported by the engine).`,
+            status === 'end' ? 'info' : 'warn'
+          );
+          this.#setDependent(dependent.id, status);
+          continue;
+        }
+        if (started && raw) {
+          // Not over yet: what the engine says now (an `end` / `error` without its end is still running).
+          const now = chainStatus(raw, this.#stopRequested);
+          if (now === 'unknown')
+            this.#setDependent(dependent.id, now, `The engine reported the status ${JSON.stringify(status)}.`);
+          else this.#setDependent(dependent.id, now === 'stopped' ? now : 'running');
+          continue;
+        }
+        // Not started: it starts once every chain it waits for (among the ones followed) has ended well.
+        const parents = dependent.dependsOn.filter(id => id === this.shape.id || ids.includes(id));
+        if (
+          parents.some(id => done.get(id) === 'error' || done.get(id) === 'not-started' || done.get(id) === 'unknown')
+        ) {
+          done.set(dependent.id, 'not-started');
+          this.#note(`${dependent.id} did not start: a chain it depends on did not end well.`);
+          this.#setDependent(
+            dependent.id,
+            'unknown',
+            'Not started: a chain it depends on did not end well (or its end is not known).'
+          );
+          continue;
+        }
+        if (parents.every(id => done.get(id) === 'end')) {
+          const since = Math.max(...parents.map(id => endedAt.get(id) ?? Date.now()));
+          if (Date.now() - since > DEPENDENT_START_GRACE_MS) {
+            done.set(dependent.id, 'not-started');
+            this.#note(`${dependent.id} did not start within ${DEPENDENT_START_GRACE_MS / 1000} s.`, 'warn');
+            this.#setDependent(
+              dependent.id,
+              'unknown',
+              `The engine did not start it within ${DEPENDENT_START_GRACE_MS / 1000} s of the end of what it waits for.`
+            );
+          }
+        }
+      }
+      if (this.#dependents.every(item => done.has(item.id))) return;
+      await this.#sleep(this.#timings.pollIntervalMs);
+    }
+  }
+
+  /** Sets what is known of a dependent chain (a new revision when it changes). */
+  #setDependent(chain: string, status: ChainRunStatus, reason?: string): void {
+    const item = this.snapshot.dependents?.find(entry => entry.chain === chain);
+    if (!item) return;
+    item.status = status;
+    if (reason) item.reason = reason;
+    else delete item.reason;
+    this.#changed();
+  }
+
+  /** At the end of the run: a dependent chain not seen to its end is `unknown`. */
+  #settleDependents(): void {
+    for (const item of this.snapshot.dependents ?? [])
+      if (item.status === 'starting' || item.status === 'running')
+        this.#setDependent(
+          item.chain,
+          'unknown',
+          item.status === 'running'
+            ? 'The run ended before the engine reported its end.'
+            : 'The run ended before the engine started it.'
+        );
   }
 
   #logsOnly(reason: string): void {
@@ -345,7 +523,19 @@ export class ActiveRun {
     const how = exit.signal ? `signal ${exit.signal}` : `code ${exit.code}`;
     this.snapshot.exitCode = exit.code;
     this.snapshot.exitSignal = exit.signal;
-    if (!this.#finalized) {
+    if (!this.#finalized && this.shape.iterable) {
+      this.#finalized = true;
+      if (this.#stopRequested) {
+        this.snapshot.status = 'stopped';
+        this.snapshot.reason = 'Stopped from the Studio.';
+      } else if (exit.code === 0) {
+        this.snapshot.status = 'end';
+        this.snapshot.reason = 'Reported by the exit code of the engine (--end): every iteration ended well.';
+      } else {
+        this.snapshot.status = 'unknown';
+        this.snapshot.reason = `The engine exited (${how}): an iteration failed, or the engine did. See the log.`;
+      }
+    } else if (!this.#finalized) {
       this.#finalized = true;
       if (!this.#everLoggedIn) {
         this.snapshot.observation = 'logs';
@@ -387,6 +577,12 @@ export class ActiveRun {
         `Ended ${survivors.length} process(es) the engine left: ${survivors.map(s => s.pid).join(', ')}.`,
         'warn'
       );
+    // The history first: a Studio that dies from here on has recorded the run, and its folder says nothing more.
+    this.snapshot.endedAt ??= new Date().toISOString();
+    this.#settleDependents();
+    await this.#hooks
+      .onFinal?.(this)
+      .catch(error => this.#note(`The run could not be written to the history: ${(error as Error).message}`, 'warn'));
     await Promise.all([
       rm(this.runDir, { recursive: true, force: true }),
       ...this.#derived.socketDirs.map(dir => rm(dir, { recursive: true, force: true }))

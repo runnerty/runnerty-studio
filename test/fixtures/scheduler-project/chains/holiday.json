@@ -1,0 +1,12 @@
+{
+  "id": "HOLIDAY",
+  "name": "At 09:00 in Madrid, not on holidays",
+  "triggers": [
+    {
+      "id": "schedule_default",
+      "schedule_interval": { "rule": "0 9 * * *", "tz": "Europe/Madrid" },
+      "calendars": { "disallow": "holidays" }
+    }
+  ],
+  "processes": [{ "id": "WORK", "exec": { "id": "shell_default", "command": "echo work" } }]
+}

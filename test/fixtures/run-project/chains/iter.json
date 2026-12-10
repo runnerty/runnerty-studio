@@ -1,0 +1,14 @@
+{
+  "id": "ITER",
+  "name": "An iterable chain: it runs once per element of its input",
+  "iterable": "serie",
+  "depends_chains": { "chain_id": "LIST", "process_id": "GET_LIST" },
+  "input": [{ "code": "code" }],
+  "processes": [
+    {
+      "id": "STEP",
+      "exec": { "id": "shell_default", "command": "echo \"item $CODE\"", "env": { "CODE": "@GV(code)" } },
+      "notifications": { "on_end": [{ "id": "console_default", "message": "ITER item @GV(code) ended" }] }
+    }
+  ]
+}

@@ -91,6 +91,10 @@ export class Router {
     return this.add('POST', pattern, handler);
   }
 
+  delete(pattern: string, handler: Handler): this {
+    return this.add('DELETE', pattern, handler);
+  }
+
   /** The handler and params for a request, `null` for an unknown path; a known path with another method throws 405. */
   match(method: string, pathname: string): { handler: Handler; params: Record<string, string> } | null {
     const parts = pathname.split('/').filter(Boolean);

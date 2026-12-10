@@ -3,6 +3,9 @@
     { "chain_path": "chains/quick.json" },
     { "chain_path": "chains/rows.json" },
     { "chain_path": "chains/slow.json" },
-    { "chain_path": "chains/features.json" }
+    { "chain_path": "chains/features.json" },
+    { "chain_path": "chains/list.json" },
+    { "chain_path": "chains/iter.json" },
+    { "chain_path": "chains/next.json" }
   ]
 }

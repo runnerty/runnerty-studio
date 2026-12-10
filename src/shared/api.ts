@@ -434,6 +434,9 @@ export interface FunctionEntry {
 export interface RunPreviewRequest {
   chain: string;
   until?: string;
+  /** The engine's preview honours these two (not input values nor chain dependents). */
+  forceProcess?: string;
+  forceProcessDependents?: boolean;
 }
 
 export interface RunPreview {
@@ -471,7 +474,10 @@ export type RunScalar = string | number | boolean | null;
 export interface ProcessRunState {
   id: string;
   status: ProcessRunStatus;
-  /** Why: `when` for an ignored process, the cause of an `unknown`, `until` for a skipped one. */
+  /**
+   * Why: `when` for an ignored process, the cause of an `unknown`, `until` / `force_process` for a process the
+   * run left out.
+   */
   reason?: string;
   startedAt?: string;
   endedAt?: string;
@@ -533,6 +539,15 @@ export interface RunSnapshot {
   executionId?: string;
   until?: string;
   customValues?: Record<string, unknown>;
+  inputValues?: Record<string, unknown>[];
+  forceProcess?: string;
+  forceProcessDependents?: boolean;
+  forceChainDependents?: boolean;
+  /**
+   * With `forceChainDependents`: the chains that depend on this one and what the engine reported for each
+   * (`unknown` when it was not seen). Their processes are not followed.
+   */
+  dependents?: { chain: string; status: ChainRunStatus; reason?: string }[];
   /** Processes of the main chain, in the order of the chain file (for_each processes are in `forEach`). */
   processes: ProcessRunState[];
   forEach: ForEachRunState[];
@@ -548,8 +563,8 @@ export interface RunSnapshot {
 
 /**
  * Occurrences of every schedule of the chains in a period, computed by the project's own engine (its schedule
- * module, the same code that plans the runs), with the verdict of the calendars. `from` is exclusive and `to`
- * inclusive, as for the engine. Works on the draft when the draft set is not empty.
+ * module, the same code that plans the runs), with the verdict of the calendars. Both `from` and `to` are
+ * inclusive (an occurrence at exactly `from` is listed). Works on the draft when the draft set is not empty.
  */
 export interface OccurrencesRequest extends DraftSet {
   from: string;
@@ -563,6 +578,8 @@ export interface ScheduleOccurrence {
   /** False when a calendar or `disable` keeps it from running. */
   runs: boolean;
   reasons: string[];
+  /** False when the calendars were not checked for it (calendars of chain deadlines): `runs` is then unknown. */
+  checked?: boolean;
 }
 
 export interface ScheduleOccurrences {
@@ -661,7 +678,7 @@ export interface SchedulerList<T> {
   items: T[];
   /** Set when the registry cannot be read: not durable, no registry yet, a PostgreSQL store, another user. */
   error?: string;
-  code?: 'not-durable' | 'no-registry' | 'postgres' | 'unreadable';
+  code?: 'not-durable' | 'no-registry' | 'postgres' | 'unreadable' | 'cli-error';
 }
 
 export interface SchedulerStatusResult {

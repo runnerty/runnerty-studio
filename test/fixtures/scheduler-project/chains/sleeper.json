@@ -1,0 +1,6 @@
+{
+  "id": "SLEEPER",
+  "name": "Every 4 seconds, a process that sleeps for 30 seconds",
+  "triggers": [{ "id": "schedule_default", "schedule_interval": "*/4 * * * * *" }],
+  "processes": [{ "id": "NAP", "exec": { "id": "shell_default", "command": "sleep 30" } }]
+}

@@ -5,9 +5,10 @@ import path from 'node:path';
 import type { LogLine, RunPreview, RunPreviewRequest, RunRequest, RunSnapshot } from '../../shared/api.ts';
 import type { ProjectContext } from '../context.ts';
 import { opt, projectArgs, runRunnerty } from '../runnerty-cli.ts';
-import { ChainShapeError, loadChainShape, type ChainShape } from './chain-shape.ts';
+import { ChainShapeError, loadChainShape, loadDependentShapes, type ChainShape } from './chain-shape.ts';
 import { SOCKET_DIR_PREFIX, writeDerivedConfig } from './derived-config.ts';
 import { chainFields } from './fields.ts';
+import { RunHistory, type RunHistoryOptions } from './history.ts';
 import { parsePreview } from './preview.ts';
 import {
   delay,
@@ -19,7 +20,7 @@ import {
   treeOf,
   type ProcessEntry
 } from './process-tree.ts';
-import { ActiveRun, DEFAULT_TIMINGS, type RunRecord, type RunTimings } from './run.ts';
+import { ActiveRun, DEFAULT_TIMINGS, type DependentChain, type RunRecord, type RunTimings } from './run.ts';
 import type { RunService } from './service.ts';
 
 /**
@@ -33,10 +34,12 @@ export class RunRequestError extends Error {
   readonly code = 'invalid-run-request';
 }
 
-export type RunManagerOptions = Partial<RunTimings>;
+export type RunManagerOptions = Partial<RunTimings> & { history?: RunHistoryOptions };
 
-/** Biggest custom values accepted (they go as one argument of the command line). */
+/** Biggest custom values (and input values) accepted (they go as one argument of the command line). */
 const MAX_CUSTOM_VALUES_BYTES = 64 * 1024;
+/** Most elements of `inputValues`. */
+const MAX_INPUT_VALUES = 1000;
 /** A run folder without run.json older than this is a leftover. */
 const LEFTOVER_AGE_MS = 60_000;
 
@@ -53,10 +56,19 @@ export class RunManager implements RunService {
   #runListeners = new Set<(run: RunSnapshot) => void>();
   #logListeners = new Set<(id: string, lines: LogLine[]) => void>();
   #owner: Promise<{ pid: number; started: string }> | undefined;
+  #redact: <T>(value: T) => T = value => value;
+  readonly history: RunHistory;
 
   constructor(project: ProjectContext, options: RunManagerOptions = {}) {
     this.project = project;
-    this.#timings = { ...DEFAULT_TIMINGS, ...options };
+    const { history, ...timings } = options;
+    this.#timings = { ...DEFAULT_TIMINGS, ...timings };
+    this.history = new RunHistory(path.join(project.studioDir, 'history'), history);
+  }
+
+  /** What hides env values in what the browser gets: the history is written with it too. */
+  setRedactor(redact: <T>(value: T) => T): void {
+    this.#redact = redact;
   }
 
   get runsDir(): string {
@@ -66,14 +78,18 @@ export class RunManager implements RunService {
   // ───────────── preview ─────────────
 
   async preview(request: RunPreviewRequest): Promise<RunPreview> {
+    let forced: { forceProcess?: string; forceProcessDependents?: boolean } = {};
     try {
       const shape = await this.#shapeFor(request.chain);
-      if (request.until !== undefined) this.#checkUntil(shape, request.until);
+      if (request.until !== undefined && request.until !== null) this.#checkUntil(shape, request.until);
+      forced = this.#checkForceProcess(shape, request);
     } catch (error) {
       return { text: '', runs: [], skipped: [], error: (error as Error).message };
     }
     const args = ['run', opt('--force_chain_exec', request.chain), ...projectArgs(this.project)];
     if (request.until) args.push(opt('--until', request.until));
+    if (forced.forceProcess) args.push(opt('--force_process', forced.forceProcess));
+    if (forced.forceProcessDependents) args.push('--force_process_dependents');
     args.push('--preview');
     let result;
     try {
@@ -117,6 +133,60 @@ export class RunManager implements RunService {
     throw new RunRequestError(`The process ${until} is not in the chain ${shape.id}.`);
   }
 
+  /** `forceProcess` (a process of the chain, not with `until`) and `forceProcessDependents` (only with it). */
+  #checkForceProcess(
+    shape: ChainShape,
+    request: { until?: unknown; forceProcess?: unknown; forceProcessDependents?: unknown }
+  ): { forceProcess?: string; forceProcessDependents?: boolean } {
+    const { forceProcess, forceProcessDependents } = request;
+    if (
+      forceProcessDependents !== undefined &&
+      forceProcessDependents !== null &&
+      typeof forceProcessDependents !== 'boolean'
+    )
+      throw new RunRequestError('forceProcessDependents must be true or false.');
+    if (forceProcess === undefined || forceProcess === null || forceProcess === '') {
+      if (forceProcessDependents) throw new RunRequestError('forceProcessDependents needs forceProcess.');
+      return {};
+    }
+    if (typeof forceProcess !== 'string') throw new RunRequestError('forceProcess must be a process id.');
+    if (request.until !== undefined && request.until !== null && request.until !== '')
+      throw new RunRequestError('until and forceProcess cannot be used together (the engine refuses it).');
+    if (!shape.processes.some(process => process.id === forceProcess)) {
+      if (shape.forEach.some(item => item.id === forceProcess))
+        throw new RunRequestError(`${forceProcess} is a for_each: a run can be forced from a process of the chain.`);
+      if (shape.forEach.some(item => item.processes.some(process => process.id === forceProcess)))
+        throw new RunRequestError(
+          `${forceProcess} is a process of the rows of a for_each: forceProcess takes a process of the chain.`
+        );
+      throw new RunRequestError(`The process ${forceProcess} is not in the chain ${shape.id}.`);
+    }
+    return forceProcessDependents ? { forceProcess, forceProcessDependents: true } : { forceProcess };
+  }
+
+  #checkInputValues(shape: ChainShape, values: unknown): Record<string, unknown>[] | undefined {
+    if (values === undefined || values === null) {
+      if (shape.iterable)
+        throw new RunRequestError(
+          `${shape.id} is an iterable chain: it runs once per element of inputValues, give them.`
+        );
+      return undefined;
+    }
+    if (!Array.isArray(values) || !values.length || values.some(item => !isPlainObject(item)))
+      throw new RunRequestError('inputValues must be a list of objects: [{ "NAME": "value" }, ...].');
+    if (values.length > MAX_INPUT_VALUES)
+      throw new RunRequestError(`inputValues has more than ${MAX_INPUT_VALUES} elements.`);
+    let text: string;
+    try {
+      text = JSON.stringify(values);
+    } catch (error) {
+      throw new RunRequestError(`inputValues cannot be written as JSON: ${(error as Error).message}`);
+    }
+    if (Buffer.byteLength(text) > MAX_CUSTOM_VALUES_BYTES)
+      throw new RunRequestError(`inputValues is too large (more than ${MAX_CUSTOM_VALUES_BYTES / 1024} KB).`);
+    return JSON.parse(text) as Record<string, unknown>[];
+  }
+
   #checkCustomValues(values: unknown): Record<string, unknown> | undefined {
     if (values === undefined || values === null) return undefined;
     if (!isPlainObject(values)) throw new RunRequestError('customValues must be an object: { "NAME": "value" }.');
@@ -141,10 +211,31 @@ export class RunManager implements RunService {
     if (!request || typeof request !== 'object') throw new RunRequestError('A run request is required.');
     const shape = await this.#shapeFor(request.chain);
     if (request.until !== undefined && request.until !== null) this.#checkUntil(shape, request.until);
+    const forced = this.#checkForceProcess(shape, request);
     const customValues = this.#checkCustomValues(request.customValues);
+    const inputValues = this.#checkInputValues(shape, request.inputValues);
+    const { forceChainDependents } = request;
+    if (
+      forceChainDependents !== undefined &&
+      forceChainDependents !== null &&
+      typeof forceChainDependents !== 'boolean'
+    )
+      throw new RunRequestError('forceChainDependents must be true or false.');
     const clean: RunRequest = { chain: shape.id };
     if (typeof request.until === 'string') clean.until = request.until;
     if (customValues) clean.customValues = customValues;
+    if (inputValues) clean.inputValues = inputValues;
+    Object.assign(clean, forced);
+    if (forceChainDependents) clean.forceChainDependents = true;
+
+    // The chains that start after it (followed through the API too): only for a chain the API shows.
+    let dependents: DependentChain[] = [];
+    let dependentShapes: ChainShape[] = [];
+    if (clean.forceChainDependents && !shape.iterable) {
+      const found = await loadDependentShapes(this.project, shape.id).catch(() => []);
+      dependentShapes = found.map(item => item.shape);
+      dependents = found.map(item => ({ id: item.shape.id, dependsOn: item.dependsOn }));
+    }
 
     const id = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
     await mkdir(this.runsDir, { recursive: true, mode: 0o700 });
@@ -163,7 +254,8 @@ export class RunManager implements RunService {
     try {
       // The record first: a Studio that dies from here on leaves something a later sweep understands.
       await writeFile(path.join(runDir, 'run.json'), JSON.stringify(record, null, 2), { mode: 0o600 });
-      derived = await writeDerivedConfig(this.project, runDir, chainFields(shape));
+      const fields = [...new Set([shape, ...dependentShapes].flatMap(item => chainFields(item)))];
+      derived = await writeDerivedConfig(this.project, runDir, fields);
       record.socketDirs = derived.socketDirs;
       await writeFile(path.join(runDir, 'run.json'), JSON.stringify(record, null, 2), { mode: 0o600 });
     } catch (error) {
@@ -181,9 +273,11 @@ export class RunManager implements RunService {
       derived,
       record,
       timings: this.#timings,
+      dependents,
       hooks: {
         onChange: changed => this.#emitRun(changed.view(false)),
-        onLog: (changed, lines) => this.#emitLog(changed.id, lines)
+        onLog: (changed, lines) => this.#emitLog(changed.id, lines),
+        onFinal: changed => this.history.record(this.#redact(changed.view(true)))
       }
     });
     this.#runs.set(id, run);
@@ -201,6 +295,19 @@ export class RunManager implements RunService {
 
   get(id: string): RunSnapshot | undefined {
     return this.#runs.get(id)?.view(true);
+  }
+
+  /** The runs of this session and of earlier ones (the history), without log, newest first. */
+  async listAll(): Promise<RunSnapshot[]> {
+    const session = this.list();
+    const ids = new Set(session.map(run => run.id));
+    const stored = (await this.history.list()).filter(run => !ids.has(run.id));
+    return [...session, ...stored].sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
+  }
+
+  /** A run of this session, or of the history, with its log. */
+  async find(id: string): Promise<RunSnapshot | undefined> {
+    return this.get(id) ?? (await this.history.get(id));
   }
 
   async stop(id: string, force = false): Promise<RunSnapshot> {
@@ -289,11 +396,36 @@ export class RunManager implements RunService {
       }
       if (await this.#ownerAlive(record)) continue;
       await endOrphan(record);
+      await this.#recordOrphan(record);
       for (const socketDir of Array.isArray(record.socketDirs) ? record.socketDirs : []) {
         if (isOurSocketDir(socketDir)) await rm(socketDir, { recursive: true, force: true });
       }
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  /** A run whose Studio died before it ended: in the history as `unknown`, with why. */
+  async #recordOrphan(record: RunRecord): Promise<void> {
+    if (typeof record.id !== 'string' || typeof record.chain !== 'string') return;
+    if (await this.history.has(record.id)) return;
+    const now = new Date().toISOString();
+    const startedAt = typeof record.createdAt === 'string' ? record.createdAt : now;
+    await this.history
+      .record({
+        id: record.id,
+        chain: record.chain,
+        status: 'unknown',
+        reason:
+          'The Studio that started this run stopped (it crashed or was killed) before the run was over: a later Studio ended its engine. The result is not known.',
+        observation: 'logs',
+        startedAt,
+        endedAt: now,
+        processes: [],
+        forEach: [],
+        revision: 1,
+        log: []
+      })
+      .catch(() => undefined);
   }
 
   async #ownerAlive(record: RunRecord): Promise<boolean> {

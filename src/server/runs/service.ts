@@ -14,8 +14,14 @@ export interface RunService {
   start(request: RunRequest): Promise<RunSnapshot>;
   /** Runs of this session, newest first, without their log. */
   list(): RunSnapshot[];
-  /** One run with its log, or undefined. */
+  /** Runs of this session and of earlier sessions (the history), newest first, de-duplicated, without their log. */
+  listAll(): Promise<RunSnapshot[]>;
+  /** One run of this session with its log, or undefined. */
   get(id: string): RunSnapshot | undefined;
+  /** One run of this session or of the history, with its log, or undefined. */
+  find(id: string): Promise<RunSnapshot | undefined>;
+  /** What hides env values in what the browser gets (the history is stored with it). */
+  setRedactor(redact: <T>(value: T) => T): void;
   /** Asks the chain to stop; `force` kills the engine. Resolves with the snapshot after the request. */
   stop(id: string, force?: boolean): Promise<RunSnapshot>;
   /** Called with a snapshot (without log) every time something of a run changes. Returns the unsubscribe. */

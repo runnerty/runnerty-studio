@@ -1,10 +1,14 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type {
+  BackfillRequest,
+  EngineConnectRequest,
   ExplainRequest,
   ExprRequest,
   FileDoc,
   ModuleAddRequest,
+  OccurrencesRequest,
+  RecoverRequest,
   RunPreviewRequest,
   RunRequest,
   SaveRequest,
@@ -17,12 +21,15 @@ import { CatalogSource, majorOf, moduleCatalog, type CatalogOptions } from './ca
 import type { ProjectContext } from './context.ts';
 import { loadDocuments, readFileDoc } from './documents.ts';
 import { explain, expr, FunctionCatalog, inspect } from './engine.ts';
+import { EngineWatcher, type EngineWatchOptions } from './engine-watch.ts';
 import { EventHub } from './events.ts';
 import { checkPackageName, ModuleAdder, type ModuleAdderOptions } from './module-add.ts';
 import { EnvRedactor, ProjectInfoSource, readEnvEntries, refreshPlanPath, STUDIO_VERSION } from './project.ts';
 import { HttpError, readJsonBody, Router, sendError, sendJson, type RouteContext } from './router.ts';
 import type { RunService } from './runs/service.ts';
 import { prepareSave } from './save.ts';
+import { SchedulerService, type SchedulerOptions } from './scheduler.ts';
+import { ScheduleOccurrencesService, type OccurrencesOptions } from './schedules.ts';
 import { removeStaleShadows } from './shadow.ts';
 import { serveStatic, defaultWebDir } from './static.ts';
 import { runTests } from './tests.ts';
@@ -51,6 +58,12 @@ export interface StudioServerOptions {
   catalog?: CatalogOptions;
   /** `runnerty add` jobs (tests inject the spawn). */
   moduleAdd?: Pick<ModuleAdderOptions, 'spawn' | 'env' | 'timeoutMs' | 'maxLogLines'>;
+  /** Occurrences of a period (tests). */
+  occurrences?: OccurrencesOptions;
+  /** The registry of the durable scheduler (tests). */
+  scheduler?: SchedulerOptions;
+  /** The watch of a running engine (tests). */
+  engineWatch?: EngineWatchOptions;
 }
 
 export interface StudioServer {
@@ -137,14 +150,24 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
     debounceMs: options.debounceMs,
     onFiles: (changed, removed) => {
       void refreshRedactor().finally(() => hub.send({ type: 'files', changed, removed }));
+      // The registry is where the config says.
+      if (changed.some(doc => doc.kind === 'config')) void scheduler.refreshWatch();
     },
     onProject: () => refreshProject()
   });
   watcher.rememberAll(await loadDocuments(project));
 
+  // The history of runs is written as the browser gets it: env values hidden.
+  runs.setRedactor(value => redactor.value(value));
+  const occurrences = new ScheduleOccurrencesService(project, options.occurrences);
+  const scheduler = new SchedulerService(project, options.scheduler);
+  await scheduler.watch(() => hub.send({ type: 'scheduler' }));
+  const engineWatch = new EngineWatcher(options.engineWatch);
+
   const unsubscribe = [
     runs.onRun(run => hub.send({ type: 'run', run })),
-    runs.onLog((id, lines) => hub.send({ type: 'run-log', id, lines }))
+    runs.onLog((id, lines) => hub.send({ type: 'run-log', id, lines })),
+    engineWatch.onChange(watch => hub.send({ type: 'engine', watch }))
   ];
 
   // ───────────── save ─────────────
@@ -185,6 +208,7 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       if (!result.ok) return { result };
       if (writes.some(item => item.kind === 'config' || item.kind === 'plan') || creates.length || removes.length)
         refreshPlanPath(project);
+      if (writes.some(item => item.kind === 'config')) void scheduler.refreshWatch();
       const now = await loadDocuments(project);
       const written = await Promise.all(
         [...writes, ...creates].map(
@@ -328,9 +352,11 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
         throw new HttpError(400, '`chain` is required.', 'bad-request');
       return runs.start(request);
     })
-    .get('/api/runs', () => ({ runs: runs.list() }))
-    .get('/api/runs/:id', ({ params }) => {
-      const run = runs.get(params.id);
+    .get('/api/runs', async ({ query }) => ({
+      runs: query.get('history') === '1' ? await runs.listAll() : runs.list()
+    }))
+    .get('/api/runs/:id', async ({ params }) => {
+      const run = await runs.find(params.id);
       if (!run) throw new HttpError(404, 'No run with that id.', 'unknown-run');
       return run;
     })
@@ -339,6 +365,50 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       if (!runs.get(params.id)) throw new HttpError(404, 'No run with that id.', 'unknown-run');
       return runs.stop(params.id, request.force === true);
     })
+    .post('/api/schedules/occurrences', async ({ body }) => {
+      const request = asObject(await body()) as unknown as OccurrencesRequest;
+      return occurrences.occurrences(await loadDocuments(project), request);
+    })
+    .get('/api/scheduler/status', () => scheduler.status())
+    .get('/api/scheduler/firings', ({ query }) =>
+      scheduler.firings({
+        chain: query.get('chain') ?? undefined,
+        state: query.get('state') ?? undefined,
+        limit: query.get('limit') ?? undefined
+      })
+    )
+    .get('/api/scheduler/firings/:id/steps', ({ params }) => scheduler.steps(params.id))
+    .get('/api/scheduler/firings/:id/files', ({ params }) => scheduler.files(params.id))
+    .get('/api/scheduler/deadlines', ({ query }) =>
+      scheduler.deadlines({
+        chain: query.get('chain') ?? undefined,
+        missed: query.get('missed') ?? undefined,
+        limit: query.get('limit') ?? undefined
+      })
+    )
+    .post('/api/scheduler/recover', async ({ body }) =>
+      scheduler.recover(asObject(await body()) as unknown as RecoverRequest)
+    )
+    .post('/api/scheduler/backfill', async ({ body }) =>
+      scheduler.backfill(asObject(await body()) as unknown as BackfillRequest)
+    )
+    .post('/api/engine/connect', async ({ body }) =>
+      engineWatch.connect(asObject(await body()) as unknown as EngineConnectRequest)
+    )
+    .delete('/api/engine/connect', async ({ req, res }) => {
+      engineWatch.disconnect();
+      // A body is not read, but drained: an unread one makes the server close the connection after the answer.
+      if (!req.readableEnded)
+        await new Promise<void>(resolve => {
+          req.once('end', resolve);
+          req.once('error', () => resolve());
+          req.resume();
+        });
+      res.writeHead(204, { 'cache-control': 'no-store' });
+      res.end();
+      return undefined;
+    })
+    .get('/api/engine', () => engineWatch.get())
     .get('/api/events', ({ req, res }) => {
       hub.connect(req, res);
       return undefined;
@@ -408,6 +478,8 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       if (closed) return;
       closed = true;
       for (const stop of unsubscribe) stop();
+      engineWatch.close();
+      scheduler.close();
       await adder.close();
       hub.close();
       await watcher.close();
