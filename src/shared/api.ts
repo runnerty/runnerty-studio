@@ -21,9 +21,21 @@
  *   GET  /api/functions                                            -> { functions: FunctionEntry[] }
  *   POST /api/runs/preview       RunPreviewRequest                 -> RunPreview
  *   POST /api/runs               RunRequest                        -> RunSnapshot
- *   GET  /api/runs                                                 -> { runs: RunSnapshot[] }   (without log)
+ *   GET  /api/runs[?history=1]                                     -> { runs: RunSnapshot[] }   (without log; history: also
+ *                                                                     the runs of earlier sessions, newest first)
  *   GET  /api/runs/:id                                             -> RunSnapshot               (with log)
  *   POST /api/runs/:id/stop      { force?: boolean }               -> RunSnapshot
+ *   POST /api/schedules/occurrences  OccurrencesRequest            -> OccurrencesResult
+ *   GET  /api/scheduler/status                                     -> SchedulerStatusResult
+ *   GET  /api/scheduler/firings?chain&state&limit                  -> SchedulerList<Firing>
+ *   GET  /api/scheduler/firings/:id/steps                          -> SchedulerList<FiringStep>
+ *   GET  /api/scheduler/firings/:id/files                          -> SchedulerList<FiringFile>
+ *   GET  /api/scheduler/deadlines?chain&missed=1                   -> SchedulerList<DeadlineCheck>
+ *   POST /api/scheduler/recover   RecoverRequest                   -> SchedulerActionResult
+ *   POST /api/scheduler/backfill  BackfillRequest                  -> SchedulerActionResult
+ *   POST /api/engine/connect      EngineConnectRequest             -> EngineWatch
+ *   DELETE /api/engine/connect                                     -> 204
+ *   GET  /api/engine                                               -> EngineWatch     (current state, polled by the server)
  *   GET  /api/events                                               -> text/event-stream of StudioEvent (one JSON per `data:` line)
  */
 
@@ -437,6 +449,14 @@ export interface RunRequest {
   chain: string;
   customValues?: Record<string, unknown>;
   until?: string;
+  /** `--input_values`: input of the chain; an iterable chain runs once per element. A list of objects. */
+  inputValues?: Record<string, unknown>[];
+  /** `--force_process`: only this process of the chain (not with `until`). */
+  forceProcess?: string;
+  /** `--force_process_dependents`: with `forceProcess`, also what depends on it. */
+  forceProcessDependents?: boolean;
+  /** `--force_chain_dependents`: also run the chains that depend on this one. */
+  forceChainDependents?: boolean;
 }
 
 /**
@@ -524,6 +544,202 @@ export interface RunSnapshot {
   log?: LogLine[];
 }
 
+// ───────────────────────────── Schedules: occurrences of a period ─────────────────────────────
+
+/**
+ * Occurrences of every schedule of the chains in a period, computed by the project's own engine (its schedule
+ * module, the same code that plans the runs), with the verdict of the calendars. `from` is exclusive and `to`
+ * inclusive, as for the engine. Works on the draft when the draft set is not empty.
+ */
+export interface OccurrencesRequest extends DraftSet {
+  from: string;
+  to: string;
+  /** Default: every chain with a schedule trigger or deadlines. */
+  chains?: string[];
+}
+
+export interface ScheduleOccurrence {
+  at: string;
+  /** False when a calendar or `disable` keeps it from running. */
+  runs: boolean;
+  reasons: string[];
+}
+
+export interface ScheduleOccurrences {
+  /** Index of the trigger in the chain's `triggers`. */
+  trigger: number;
+  /** The trigger's id (`schedule_default`). */
+  id: string;
+  rule: string;
+  tz?: string;
+  description: string;
+  occurrences: ScheduleOccurrence[];
+  /** Set when the period has more than the server returns for one schedule (5,000): the last one given. */
+  truncatedAt?: string;
+  /** Deadline of each occurrence (`deadline` of the trigger), when it has one. */
+  deadline?: string;
+  /** Set when this schedule cannot be computed (a date, a recurrence object, an expression). */
+  error?: string;
+}
+
+export interface DeadlineOccurrences {
+  /** `id` of the chain deadline (or its position). */
+  id: string;
+  at: string;
+  tz?: string;
+  within?: string;
+  /** Due times in the period. */
+  due: ScheduleOccurrence[];
+  truncatedAt?: string;
+  error?: string;
+}
+
+export interface ChainOccurrences {
+  chain: string;
+  disabled?: boolean;
+  schedules: ScheduleOccurrences[];
+  deadlines: DeadlineOccurrences[];
+}
+
+export interface OccurrencesResult {
+  from: string;
+  to: string;
+  chains: ChainOccurrences[];
+  /** `engine`: computed with the project's engine. Unavailable with an engine whose schedule module is unknown. */
+  source: 'engine';
+  error?: string;
+}
+
+// ───────────────────────────── Durable scheduler (registry) ─────────────────────────────
+
+/** Rows of `runnerty scheduler … --json`, as the CLI gives them (fields can be added by newer engines). */
+export interface Firing {
+  id: number;
+  kind: 'schedule' | 'event' | string;
+  schedule_key: string;
+  chain_id: string;
+  scheduled_at: string;
+  origin: string;
+  state: string;
+  reason: string | null;
+  expression: string | null;
+  tz: string | null;
+  queue: string | null;
+  attempt: number;
+  started_at: string | null;
+  finished_at: string | null;
+  deadline_missed: number | null;
+  [key: string]: unknown;
+}
+
+export interface FiringStep {
+  id: number;
+  firing_id: number;
+  chain_id: string;
+  execution_id: string;
+  parent_execution_id: string | null;
+  process_id: string;
+  attempt: number;
+  state: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  queue: string | null;
+  queued_at: string | null;
+  [key: string]: unknown;
+}
+
+export interface FiringFile {
+  [key: string]: unknown;
+}
+
+export interface DeadlineCheck {
+  [key: string]: unknown;
+}
+
+export interface SchedulerList<T> {
+  items: T[];
+  /** Set when the registry cannot be read: not durable, no registry yet, a PostgreSQL store, another user. */
+  error?: string;
+  code?: 'not-durable' | 'no-registry' | 'postgres' | 'unreadable';
+}
+
+export interface SchedulerStatusResult {
+  /** `runnerty scheduler status --json` as it is. */
+  status?: Record<string, unknown>;
+  /** Whether `general.scheduler.durable` is on in the config on disk. */
+  durable: boolean;
+  /** Absolute path of the registry, and whether it exists. */
+  registry?: string;
+  exists?: boolean;
+  error?: string;
+  code?: SchedulerList<unknown>['code'];
+}
+
+/**
+ * `runnerty scheduler recover`. A preview changes nothing; without `preview` the decision is written to the
+ * registry and the engine acts on it (a running engine at once, a stopped one when it starts).
+ */
+export interface RecoverRequest {
+  firing: number;
+  preview: boolean;
+  run?: string[];
+  assumeEnded?: string[];
+  force?: boolean;
+}
+
+/** `runnerty scheduler backfill`: occurrences of a past period registered to run. A preview changes nothing. */
+export interface BackfillRequest {
+  chain: string;
+  from: string;
+  to: string;
+  preview: boolean;
+  retry?: boolean;
+  limit?: number;
+}
+
+export interface SchedulerActionResult {
+  ok: boolean;
+  /** What the CLI answered (`--json`). */
+  result?: unknown;
+  /** The command as run, for the user to read. */
+  command: string;
+  error?: string;
+}
+
+// ───────────────────────────── Watching a running engine ─────────────────────────────
+
+/**
+ * Read-only watch of an instance of the project that is already running with its HTTP API (`general.api`).
+ * Only local addresses: `http(s)://127.0.0.1|localhost|[::1]:port[/basePath]` or a unix socket path. The
+ * user name and password are typed by the user, used once to get a token, and never stored or sent back.
+ */
+export interface EngineConnectRequest {
+  url?: string;
+  socketPath?: string;
+  user: string;
+  password: string;
+}
+
+export interface WatchedChain {
+  id: string;
+  name?: string;
+  status: string;
+  started_at?: string;
+  ended_at?: string;
+  processes: { id: string; status: string; started_at?: string; ended_at?: string }[];
+}
+
+export interface EngineWatch {
+  connected: boolean;
+  /** Where (without credentials). */
+  target?: string;
+  /** When the last read succeeded. */
+  readAt?: string;
+  chains: WatchedChain[];
+  error?: string;
+}
+
 // ───────────────────────────── Events (SSE) ─────────────────────────────
 
 export type StudioEvent =
@@ -536,4 +752,8 @@ export type StudioEvent =
   | { type: 'run-log'; id: string; lines: LogLine[] }
   /** A `runnerty add` job changed (without its log), and its new log lines. */
   | { type: 'module-add'; job: ModuleAddJob }
-  | { type: 'module-add-log'; id: string; lines: LogLine[] };
+  | { type: 'module-add-log'; id: string; lines: LogLine[] }
+  /** The watched engine was read again (or lost). */
+  | { type: 'engine'; watch: EngineWatch }
+  /** The durable registry changed on disk (a firing started or ended): read it again. */
+  | { type: 'scheduler' };
