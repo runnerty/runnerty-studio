@@ -94,7 +94,7 @@ export function ProcessInspector({
 
   return (
     <ElementProvider value={element}>
-      <FormEnvProvider value={{ disabled: !editor.writable, diagnostics }}>
+      <FormEnvProvider value={{ disabled: !editor.writable, diagnostics, scope: `${editor.file.id}#${node.key}` }}>
         <ExprScopeProvider scope={scope}>
           <div ref={root} className="flex min-h-0 flex-1 flex-col">
             <Header editor={editor} node={node} diagnostics={diagnostics} />

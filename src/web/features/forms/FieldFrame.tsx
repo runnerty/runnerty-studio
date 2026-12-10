@@ -11,6 +11,11 @@ export interface FormEnv {
   disabled: boolean;
   /** Diagnostics of the element (paths relative to it). */
   diagnostics: FieldDiagnostic[];
+  /**
+   * Identifies the element being edited (`<fileId>#<node key>`), so a form can remember values it took out
+   * of the file while the user goes on editing (the query of a SQL executor switched to a file, for instance).
+   */
+  scope?: string;
 }
 
 const FormContext = createContext<FormEnv>({ disabled: false, diagnostics: [] });

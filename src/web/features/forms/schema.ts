@@ -180,3 +180,37 @@ export function humanize(key: string): string {
     .trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/**
+ * The value written in alternative `to` instead of `from`: the keys of `from` are taken out (and kept in
+ * `stash`), the keys of `to` come back with what they had the last time it was shown, or empty.
+ */
+export function switchAlternative(
+  alternatives: { keys: string[] }[],
+  from: number,
+  to: number,
+  value: Record<string, unknown>,
+  stash: Map<string, Record<string, unknown>>,
+  keyOf: (alternative: number) => string
+): Record<string, unknown> {
+  const drop = new Set(alternatives[from].keys);
+  const kept: Record<string, unknown> = {};
+  for (const key of drop) if (value[key] !== undefined) kept[key] = value[key];
+  stash.set(keyOf(from), kept);
+  const back = stash.get(keyOf(to)) ?? {};
+  // The keys of `to` go where the keys of `from` were, so the file keeps its order.
+  const incoming = alternatives[to].keys.filter(key => value[key] === undefined || drop.has(key));
+  const next: Record<string, unknown> = {};
+  let placed = false;
+  for (const [key, item] of Object.entries(value)) {
+    if (!drop.has(key)) {
+      next[key] = item;
+      continue;
+    }
+    if (placed) continue;
+    placed = true;
+    for (const add of incoming) next[add] = back[add] ?? '';
+  }
+  for (const add of incoming) if (!(add in next)) next[add] = back[add] ?? '';
+  return next;
+}

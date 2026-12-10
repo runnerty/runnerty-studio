@@ -189,8 +189,14 @@ describe('diffEdits', () => {
       { op: 'insert', path: ['p', 'b'], index: 2, value: 3 }
     ]);
     expect(diffEdits(['p'], ['A', 'B', 'C'], ['A', 'C'])).toEqual([{ op: 'removeItem', path: ['p'], index: 1 }]);
+    // A key that takes the place of a removed one is renamed in place (the file keeps its order)…
     expect(diffEdits([], { a: 1, b: 2 }, { a: 2, c: 3 }, () => PROCESS_KEY_ORDER)).toEqual([
-      { op: 'remove', path: ['b'] },
+      { op: 'renameKey', path: ['b'], key: 'c' },
+      { op: 'set', path: ['c'], value: 3 },
+      { op: 'set', path: ['a'], value: 2 }
+    ]);
+    // …a key added elsewhere goes in the canonical order.
+    expect(diffEdits([], { a: 1, b: 2 }, { a: 2, c: 3, b: 2 }, () => PROCESS_KEY_ORDER)).toEqual([
       { op: 'set', path: ['a'], value: 2 },
       { op: 'set', path: ['c'], value: 3, order: PROCESS_KEY_ORDER }
     ]);

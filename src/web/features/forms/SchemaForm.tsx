@@ -1,11 +1,20 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { isObject, pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
 import { SegmentedControl, cn } from '../../ui/index.ts';
 import { sqlPlaceholders } from '../expr/index.ts';
 import { FieldFrame, useFormEnv } from './FieldFrame.tsx';
-import { activeAlternative, enumOf, humanize, objectShape, SECRET_KEY, typesOf, widgetFor } from './schema.ts';
+import {
+  activeAlternative,
+  enumOf,
+  humanize,
+  objectShape,
+  SECRET_KEY,
+  switchAlternative,
+  typesOf,
+  widgetFor
+} from './schema.ts';
 import type { FieldHint, ObjectHints, Schema } from './types.ts';
 import {
   BooleanWidget,
@@ -44,6 +53,10 @@ export interface SchemaFormProps {
  * show appears under "Other properties (JSON)", editable: nothing is hidden or dropped.
  */
 export function SchemaForm({ schema, hints, value, path, onSet, omit = [], others = true }: SchemaFormProps) {
+  const { scope } = useFormEnv();
+  // Values of the alternatives that are not shown, for when the user comes back to them (per form when the
+  // element is unknown).
+  const localStash = useRef(new Map<string, Record<string, unknown>>());
   const shape = objectShape(schema, hints);
   const alternative = shape.alternatives.length ? activeAlternative(shape, value) : -1;
   const inactiveKeys = new Set(shape.alternatives.flatMap((alt, index) => (index === alternative ? [] : alt.keys)));
@@ -82,11 +95,10 @@ export function SchemaForm({ schema, hints, value, path, onSet, omit = [], other
           options={shape.alternatives.map(alt => alt.label)}
           active={alternative}
           onChange={index => {
-            const next: Record<string, unknown> = {};
-            const drop = new Set(shape.alternatives[alternative].keys);
-            for (const [key, item] of Object.entries(value)) if (!drop.has(key)) next[key] = item;
-            for (const key of shape.alternatives[index].keys) if (next[key] === undefined) next[key] = '';
-            onSet(path, next);
+            const where = pathToString(path);
+            const stash = scope ? alternativeStash : localStash.current;
+            const keyOf = (alt: number) => `${scope ?? ''}|${where}|${shape.alternatives[alt].label}`;
+            onSet(path, switchAlternative(shape.alternatives, alternative, index, value, stash, keyOf));
           }}
         />
       )}
@@ -100,6 +112,9 @@ export function SchemaForm({ schema, hints, value, path, onSet, omit = [], other
     </div>
   );
 }
+
+/** What the inspector took out of the file when switching alternatives, by element, path and alternative. */
+const alternativeStash = new Map<string, Record<string, unknown>>();
 
 function rank(order: string[], key: string): number {
   const index = order.indexOf(key);

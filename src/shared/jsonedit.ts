@@ -639,11 +639,20 @@ export function diffEdits(
     const shared = newKeys.filter(key => Object.hasOwn(oldValue, key));
     if (shared.length === 0 && oldKeys.length > 0) return [{ op: 'set', path, value: newValue }];
     const edits: JsonEdit[] = [];
-    for (const key of oldKeys) if (!Object.hasOwn(newValue, key)) edits.push({ op: 'remove', path: [...path, key] });
+    // Keys replaced in place (`command` → `command_file` where `command` was): renamed, so they keep their place.
+    const replaced = replacedKeys(oldKeys, newKeys, oldValue, newValue);
+    for (const [from, to] of replaced) {
+      edits.push({ op: 'renameKey', path: [...path, from], key: to });
+      edits.push(...diffEdits([...path, to], oldValue[from], newValue[to], orderOf));
+    }
+    for (const key of oldKeys) {
+      if (!Object.hasOwn(newValue, key) && !replaced.has(key)) edits.push({ op: 'remove', path: [...path, key] });
+    }
     for (const key of shared) edits.push(...diffEdits([...path, key], oldValue[key], newValue[key], orderOf));
     const order = orderOf(path);
+    const renamedTo = new Set(replaced.values());
     for (const key of newKeys) {
-      if (!Object.hasOwn(oldValue, key))
+      if (!Object.hasOwn(oldValue, key) && !renamedTo.has(key))
         edits.push({ op: 'set', path: [...path, key], value: newValue[key], ...(order ? { order } : {}) });
     }
     return edits;
@@ -662,6 +671,28 @@ export function diffEdits(
     }
   }
   return [{ op: 'set', path, value: newValue }];
+}
+
+/**
+ * Keys of `newValue` that take the place of removed keys of `oldValue`: same number of keys, and the key list of
+ * the new object is the old one with each removed key replaced, in order, by an added key. Old → new.
+ */
+function replacedKeys(
+  oldKeys: string[],
+  newKeys: string[],
+  oldValue: Record<string, unknown>,
+  newValue: Record<string, unknown>
+): Map<string, string> {
+  const pairs = new Map<string, string>();
+  if (oldKeys.length !== newKeys.length) return pairs;
+  for (let index = 0; index < oldKeys.length; index++) {
+    const from = oldKeys[index];
+    const to = newKeys[index];
+    if (from === to) continue;
+    if (Object.hasOwn(newValue, from) || Object.hasOwn(oldValue, to)) return new Map();
+    pairs.set(from, to);
+  }
+  return pairs;
 }
 
 /** The index of the item of `longer` that, removed, leaves `shorter`; -1 when there is none. */
