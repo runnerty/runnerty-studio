@@ -1,5 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, Eye, Lock, Maximize, Play, Redo2, Save, TriangleAlert, Undo2, Workflow } from 'lucide-react';
+import {
+  CalendarClock,
+  Eye,
+  Lock,
+  Maximize,
+  PanelLeft,
+  Play,
+  Redo2,
+  Save,
+  SlidersHorizontal,
+  TriangleAlert,
+  Undo2,
+  Workflow
+} from 'lucide-react';
 import { parsePathString, pathStartsWith } from '../../../shared/jsonedit.ts';
 import type { JsonPath } from '../../../shared/jsonedit.ts';
 import { locateDiagnostic as locateInModel, type ChainGraph } from '../../../shared/model/index.ts';
@@ -17,7 +30,7 @@ import { ConflictBanner } from '../../app/ConflictBanner.tsx';
 import { DiagnosticList } from '../problems/DiagnosticList.tsx';
 import { OccurrenceTable } from '../schedules/Occurrences.tsx';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
-import { useEditorSelection } from '../chain-editor/selection.ts';
+import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts';
 import { ChainCanvas, ChainOutline, canvasCommands, useAddProcess } from '../canvas/index.ts';
 import { PreviewDialog } from '../canvas/PreviewDialog.tsx';
 import { Inspector } from '../inspector/index.ts';
@@ -60,6 +73,12 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
   const [view, setView] = useState<'canvas' | 'json'>('canvas');
   const [tab, setTab] = useState<BottomTab>('problems');
   const [previewOpen, setPreviewOpen] = useState(false);
+  // The canvas is the page: the outline and the chain's own settings open on demand, and the inspector
+  // comes in when a block or an edge is selected.
+  const [outlineOpen, setOutlineOpen] = useStoredFlag('studio.chain.outline', false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const selection = useSelectionOf(id);
+  const inspectorOpen = settingsOpen || selection.kind !== 'chain';
   const overlay = useRunOverlay(id);
   const panelRequest = useRunPanelRequest();
   const adder = useAddProcess(editor);
@@ -202,6 +221,16 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
           Fit
         </Button>
       </Tooltip>
+      <Tooltip content={outlineOpen ? 'Hide the outline' : 'Show the outline'}>
+        <Button
+          variant="subtle"
+          icon={<PanelLeft />}
+          aria-pressed={outlineOpen}
+          onClick={() => setOutlineOpen(!outlineOpen)}
+        >
+          Outline
+        </Button>
+      </Tooltip>
       <SegmentedControl<'canvas' | 'json'>
         label="View"
         value={showJson ? 'json' : 'canvas'}
@@ -216,6 +245,21 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
           Schedule
         </Button>
       )}
+      <Tooltip content="Triggers, values, defaults and notifications of the chain">
+        <Button
+          variant="subtle"
+          icon={<SlidersHorizontal />}
+          aria-pressed={settingsOpen && selection.kind === 'chain'}
+          onClick={() => {
+            if (selection.kind !== 'chain') {
+              useEditorSelection.getState().clear(id);
+              setSettingsOpen(true);
+            } else setSettingsOpen(!settingsOpen);
+          }}
+        >
+          Chain settings
+        </Button>
+      </Tooltip>
       <div className="flex-1" />
       <Button
         icon={<Save />}
@@ -281,17 +325,18 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
         toolbar={toolbar}
         banner={banner}
         outline={
-          editor?.chain.value && !parseError ? (
+          outlineOpen && editor?.chain.value && !parseError ? (
             <ChainOutline editor={editor} adder={adder} editable={writable && !overlay && !showJson} />
           ) : undefined
         }
         canvas={canvas}
-        inspector={<Inspector chainId={id} />}
+        inspector={inspectorOpen ? <Inspector chainId={id} /> : undefined}
         bottomPanel={
           <ChainBottomPanel
             tab={tab}
             onTabChange={setTab}
-            height={150}
+            height={tab === 'run' ? 280 : 170}
+            openSignal={panelRequest?.chainId === id ? panelRequest.tick : 0}
             defaultOpen={chainDiagnostics.length > 0 || Boolean(overlay)}
             problemCount={chainDiagnostics.length}
             problems={
@@ -331,4 +376,25 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
       <PreviewDialog chainId={id} open={previewOpen} onClose={() => setPreviewOpen(false)} />
     </>
   );
+}
+
+/** A boolean kept in localStorage (a per-browser preference of the page's layout). */
+function useStoredFlag(key: string, initial: boolean): [boolean, (value: boolean) => void] {
+  const [value, setValue] = useState(() => {
+    try {
+      const stored = window.localStorage.getItem(key);
+      return stored === null ? initial : stored === '1';
+    } catch {
+      return initial;
+    }
+  });
+  const set = (next: boolean) => {
+    setValue(next);
+    try {
+      window.localStorage.setItem(key, next ? '1' : '0');
+    } catch {
+      // Private mode or blocked storage: the preference lasts for this page only.
+    }
+  };
+  return [value, set];
 }

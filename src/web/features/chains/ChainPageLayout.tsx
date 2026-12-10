@@ -11,7 +11,7 @@
  *
  * Every region but `canvas` is optional; missing columns give their width to the canvas.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { IconButton, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '../../ui/index.ts';
@@ -85,6 +85,8 @@ export interface ChainBottomPanelProps {
   defaultOpen?: boolean;
   /** Height of the open panel in px. */
   height?: number;
+  /** When this number changes the panel opens (a run was started while it was collapsed). */
+  openSignal?: number;
 }
 
 /** The bottom panel of the chain page: Problems · Run · Next runs, collapsible. */
@@ -96,9 +98,13 @@ export function ChainBottomPanel({
   tab,
   onTabChange,
   defaultOpen = true,
-  height = 176
+  height = 176,
+  openSignal
 }: ChainBottomPanelProps) {
   const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => {
+    if (openSignal !== undefined && openSignal > 0) setOpen(true);
+  }, [openSignal]);
   const [own, setOwn] = useState<BottomTab>('problems');
   const current = tab ?? own;
   const change = (value: string) => {
@@ -127,9 +133,15 @@ export function ChainBottomPanel({
       </div>
       {open && (
         <div className="overflow-y-auto" style={{ height }}>
-          <TabsContent value="problems">{problems}</TabsContent>
-          <TabsContent value="run">{run}</TabsContent>
-          <TabsContent value="next">{next}</TabsContent>
+          <TabsContent value="problems" className="h-full">
+            {problems}
+          </TabsContent>
+          <TabsContent value="run" className="h-full">
+            {run}
+          </TabsContent>
+          <TabsContent value="next" className="h-full">
+            {next}
+          </TabsContent>
         </div>
       )}
     </Tabs>
