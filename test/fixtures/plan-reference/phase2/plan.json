@@ -1,0 +1,10 @@
+{
+  "chains": [
+    { "chain_path": "chains/shadowed.json" },
+    { "chain_path": "chains/after.json" },
+    { "chain_path": "chains/after-any.json" },
+    { "chain_path": "chains/structure.json" },
+    { "chain_path": "chains/fixes.json" },
+    { "chain_path": "chains/deadline.json" }
+  ]
+}

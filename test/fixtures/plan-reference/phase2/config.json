@@ -1,0 +1,19 @@
+{
+  "general": {
+    "scheduler": { "durable": true },
+    "files": { "path": ".runnerty/files" }
+  },
+  "triggers": [{ "id": "schedule_default", "type": "@runnerty-trigger-schedule" }],
+  "executors": [
+    { "id": "shell_default", "type": "@runnerty-executor-shell" },
+    {
+      "id": "mysql_main",
+      "type": "@runnerty-executor-mysql",
+      "host": "127.0.0.1",
+      "user": "studio",
+      "password": "@ENV(MYSQL_PASSWORD)",
+      "database": "shop"
+    }
+  ],
+  "notifiers": [{ "id": "console_default", "type": "@runnerty-notifier-console" }]
+}

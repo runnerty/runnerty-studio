@@ -1,0 +1,35 @@
+{
+  "id": "SHADOWED",
+  "name": "A row process with the id of a process of the chain",
+  "processes": [
+    {
+      "id": "CHECK",
+      "exec": { "id": "shell_default", "command": "echo '[{\"n\":1}]'", "outputJSON": true },
+      "outputs": { "total": "1" },
+      "notifications": { "on_end": [{ "id": "console_default", "message": "checked" }] }
+    },
+    {
+      "id": "PER_ITEM",
+      "for_each": {
+        "from": "CHECK",
+        "processes": [
+          {
+            "id": "CHECK",
+            "exec": { "id": "shell_default", "command": "echo \"$N\"", "env": { "N": "@ITEM(n)" } },
+            "outputs": { "result": "@TRIM(@GV(PROCESS_EXEC_MSG_OUTPUT))" }
+          },
+          {
+            "id": "USE",
+            "depends_process": ["CHECK"],
+            "exec": { "id": "shell_default", "command": "echo \"$RESULT\"", "env": { "RESULT": "@OUT(CHECK, result)" } }
+          }
+        ]
+      }
+    },
+    {
+      "id": "REPORT",
+      "depends_process": ["CHECK"],
+      "exec": { "id": "shell_default", "command": "echo \"$TOTAL\"", "env": { "TOTAL": "@OUT(CHECK, total)" } }
+    }
+  ]
+}

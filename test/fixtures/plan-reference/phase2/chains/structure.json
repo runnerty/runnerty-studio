@@ -1,0 +1,39 @@
+{
+  "id": "STRUCTURE",
+  "name": "Processes to wrap, move and unwrap",
+  "processes": [
+    {
+      "id": "LIST",
+      "exec": { "id": "shell_default", "command": "echo '[{\"x\":1},{\"x\":2}]'", "outputJSON": true },
+      "outputs": { "count": "2" }
+    },
+    {
+      "id": "PREPARE",
+      "depends_process": ["LIST"],
+      "exec": { "id": "shell_default", "command": "echo prepare" },
+      "outputs": { "ready": "yes" }
+    },
+    {
+      "id": "SEND",
+      "depends_process": ["PREPARE"],
+      "exec": { "id": "shell_default", "command": "echo \"$READY\"", "env": { "READY": "@OUT(PREPARE, ready)" } }
+    },
+    { "id": "LOG", "depends_process": ["SEND"], "exec": { "id": "shell_default", "command": "echo log" } },
+    {
+      "id": "AFTER",
+      "depends_process": { "$finalized": "SEND" },
+      "exec": { "id": "shell_default", "command": "echo \"$COUNT\"", "env": { "COUNT": "@OUT(LIST, count)" } }
+    },
+    {
+      "id": "EACH",
+      "for_each": {
+        "from": "LIST",
+        "processes": [
+          { "id": "A", "exec": { "id": "shell_default", "command": "echo \"$X\"", "env": { "X": "@ITEM(x)" } } },
+          { "id": "B", "exec": { "id": "shell_default", "command": "echo b" } }
+        ]
+      }
+    },
+    { "id": "FREE", "exec": { "id": "shell_default", "command": "echo free" } }
+  ]
+}

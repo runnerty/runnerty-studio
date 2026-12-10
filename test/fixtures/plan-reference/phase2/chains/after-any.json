@@ -1,0 +1,5 @@
+{
+  "id": "AFTER_ANY",
+  "depends_chains": ["SHADOWED"],
+  "processes": [{ "id": "SAY", "exec": { "id": "shell_default", "command": "echo after SHADOWED" } }]
+}

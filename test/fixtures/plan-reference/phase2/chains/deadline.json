@@ -1,0 +1,5 @@
+{
+  "id": "LATE",
+  "triggers": [{ "id": "schedule_default", "schedule_interval": "0 6 * * *", "deadline": "1h" }],
+  "processes": [{ "id": "RUN", "exec": { "id": "shell_default", "command": "echo run" } }]
+}

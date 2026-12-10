@@ -1,0 +1,9 @@
+{
+  "chain": "SHADOWED/PER_ITEM",
+  "item": { "n": 5 },
+  "simulate": { "CHECK": { "msg_output": "5" }, "USE": {} },
+  "expect": {
+    "status": "end",
+    "rows": [{ "processes": { "USE": { "received": { "env": { "RESULT": "5" } } } } }]
+  }
+}

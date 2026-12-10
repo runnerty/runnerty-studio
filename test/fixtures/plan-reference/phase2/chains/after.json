@@ -1,0 +1,5 @@
+{
+  "id": "AFTER_REPORT",
+  "depends_chains": [{ "chain_id": "SHADOWED", "process_id": "REPORT" }],
+  "processes": [{ "id": "GO", "exec": { "id": "shell_default", "command": "echo go" } }]
+}

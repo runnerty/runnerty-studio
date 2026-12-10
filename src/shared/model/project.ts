@@ -12,6 +12,11 @@ export interface ProjectDocument {
   text: string;
   /** Absolute path, when known (to match an absolute `chain_path`). */
   path?: string;
+  /**
+   * False when the Studio must not change the file (remote, read only on disk…): operations that would change it
+   * refuse with `read-only`. Undefined = writable (when it is valid JSON).
+   */
+  writable?: boolean;
 }
 
 export interface LoadedDocument extends ProjectDocument {
@@ -185,7 +190,7 @@ export function buildProjectModel(input: readonly ProjectDocument[]): ProjectMod
       message: 'The plan needs "chains": a list.'
     });
   }
-  const planDir = plan.fileId && plan.source === 'file' ? dirname(plan.fileId) : '';
+  const planDir = plan.fileId && plan.source === 'file' ? folderOf(plan.fileId) : '';
   (Array.isArray(planChains) ? planChains : []).forEach((item, planIndex) => {
     const itemPath = [...plan.path, 'chains', planIndex];
     if (isObject(item) && typeof item.chain_path === 'string') {
@@ -246,6 +251,18 @@ export function findChain(project: ProjectModel, id: string): ProjectChain | und
   return project.chains.find(chain => chain.id === id);
 }
 
+/** Whether the Studio may change a document: it exists, is valid JSON without duplicate keys, and is writable. */
+export function isWritable(project: ProjectModel, fileId: string): boolean {
+  const document = project.documents.get(fileId);
+  return document !== undefined && document.parsed.ok && document.writable !== false;
+}
+
+/** The folder of a project path (`chains/a.json` → `chains`; `a.json` → ''). */
+export function folderOf(path: string): string {
+  const index = path.lastIndexOf('/');
+  return index === -1 ? '' : path.slice(0, index);
+}
+
 function chainOf(
   document: LoadedDocument,
   path: JsonPath,
@@ -274,7 +291,7 @@ function chainOf(
     planIndex,
     ...(chainPath !== undefined ? { chainPath } : {}),
     value: object,
-    writable: document.parsed.ok
+    writable: document.parsed.ok && document.writable !== false
   };
 }
 
@@ -306,11 +323,6 @@ export function normalize(path: string): string {
     else parts.push(part);
   }
   return (absolute ? '/' : '') + parts.join('/');
-}
-
-function dirname(path: string): string {
-  const index = path.lastIndexOf('/');
-  return index === -1 ? '' : path.slice(0, index);
 }
 
 function configObject(value: unknown): Record<string, unknown> | undefined {

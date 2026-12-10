@@ -1,0 +1,16 @@
+{
+  "chain": "SHADOWED",
+  "simulate": {
+    "CHECK": { "data_output": [{ "n": 1 }], "msg_output": "ok" },
+    "USE": {},
+    "REPORT": {}
+  },
+  "expect": {
+    "status": "end",
+    "processes": { "CHECK": "end", "REPORT": "end" },
+    "rows": {
+      "PER_ITEM": [{ "processes": { "CHECK": "end", "USE": { "received": { "env": { "RESULT": "ok" } } } } }]
+    },
+    "notifications": [{ "event": "on_end", "process": "CHECK" }]
+  }
+}

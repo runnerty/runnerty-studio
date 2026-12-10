@@ -1,0 +1,84 @@
+{
+  "id": "FIXES",
+  "name": "One of each warning that has a quick fix",
+  "queue": "fixes",
+  "processes": [
+    {
+      "id": "LIST",
+      "exec": {
+        "id": "shell_default",
+        "command": "echo '[{\"name\":\"Ana\"}]'",
+        "outputJSON": true
+      },
+      "outputs": {
+        "count": "1"
+      },
+      "queue": "fixes"
+    },
+    {
+      "id": "CHECKED",
+      "depends_process": {
+        "$end": "LIST",
+        "$finalized": "LIST"
+      },
+      "when": {
+        "@OUT(LIST, count)": {
+          "$gt": 0,
+          "$lt": 5
+        }
+      },
+      "retry_dely": "1s",
+      "exec": {
+        "id": "shell_default",
+        "command": "echo @OUT(LIST, count) items; echo \"total @OUT(LIST, count)\"",
+        "env": {
+          "LIST_COUNT": "other"
+        }
+      },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "@UPPR(@GV(CHAIN_ID)) checked"
+          }
+        ]
+      }
+    },
+    {
+      "id": "LITERAL",
+      "depends_process": [
+        "LIST"
+      ],
+      "exec": {
+        "id": "shell_default",
+        "command": "echo '@OUT(LIST, count)' as written"
+      }
+    },
+    {
+      "id": "EACH",
+      "for_each": {
+        "from": "LIST",
+        "processes": [
+          {
+            "id": "SAY",
+            "exec": {
+              "id": "shell_default",
+              "command": "echo Hello @ITEMQ(name)"
+            }
+          },
+          {
+            "id": "SAVE",
+            "exec": {
+              "id": "mysql_main",
+              "command": "UPDATE t SET note = '?' /* ? */ WHERE a = ? AND name = @ITEM(name) AND b = ? -- ?",
+              "values": [
+                "x",
+                "y"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

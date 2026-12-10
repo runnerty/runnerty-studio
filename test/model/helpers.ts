@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as prettier from 'prettier';
 import type { FileKind } from '../../src/shared/api.ts';
-import type { ProjectDocument } from '../../src/shared/model/index.ts';
+import { applyEdits } from '../../src/shared/jsonedit.ts';
+import type { ProjectDocument, ProjectOperationResult } from '../../src/shared/model/index.ts';
 
 export const REPO = path.resolve(import.meta.dirname, '../..');
 export const DEMO = path.join(REPO, 'test/fixtures/demo');
@@ -119,4 +120,31 @@ export function seeded(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * The texts of the files a multi-file operation changes or creates (formatted with Prettier, as the server saves
+ * them); with `folder`, also written there (and its removed files deleted).
+ */
+export async function applyProjectResult(
+  documents: ProjectDocument[],
+  result: ProjectOperationResult,
+  folder?: string
+): Promise<Map<string, string>> {
+  if (!result.ok) throw new Error(`refused (${result.reason}): ${result.message}`);
+  const texts = new Map<string, string>();
+  for (const change of result.changes) {
+    const document = documents.find(item => item.id === change.fileId)!;
+    const text = applyEdits(document.text, change.edits, { prettierStable: true, eol: '\n' });
+    texts.set(change.fileId, await prettierFormat(text, change.fileId));
+  }
+  for (const file of result.create ?? []) texts.set(file.fileId, file.text);
+  if (folder) {
+    for (const [fileId, text] of texts) {
+      fs.mkdirSync(path.dirname(path.join(folder, fileId)), { recursive: true });
+      fs.writeFileSync(path.join(folder, fileId), text);
+    }
+    for (const fileId of result.remove ?? []) fs.rmSync(path.join(folder, fileId));
+  }
+  return texts;
 }

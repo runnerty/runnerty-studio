@@ -9,19 +9,7 @@
  * a sequence step or across a for_each border, a for_each with depends_process or in a sequence, nested
  * for_each, a cycle, a duplicate id, a `from` that is not a plain process of the chain) is refused.
  */
-import {
-  applyEdits,
-  deepEqual,
-  diffEdits,
-  existingPrefix,
-  hasPath,
-  isObject,
-  locationOf,
-  parseDocument,
-  valueAt,
-  type JsonEdit,
-  type JsonPath
-} from '../jsonedit.ts';
+import { deepEqual, hasPath, isObject, locationOf, valueAt, type JsonEdit, type JsonPath } from '../jsonedit.ts';
 import {
   normalizeDependency,
   parseCondition,
@@ -30,158 +18,28 @@ import {
   type DependencyTerm,
   type SimpleTerm
 } from './conditions.ts';
+import { termsOf, type ChainIndex, type ProcessEntry } from './chain.ts';
 import {
-  allIds,
-  chainViolations,
-  indexChain,
-  keyOrderInFile,
-  termsOf,
-  type ChainIndex,
-  type ProcessEntry,
-  type Violation
-} from './chain.ts';
-import { expressionReferences, findProcessReferences, replaceIds, type ProcessReference } from './refs.ts';
-import type { ProjectChain, ProjectModel } from './project.ts';
-import { buildProjectModel } from './project.ts';
+  allReferences,
+  checkNewId,
+  dedupe,
+  finish,
+  isInside,
+  isRefusal,
+  load,
+  processAt,
+  refuse,
+  setEdits,
+  stringEdit,
+  type ChainDocument,
+  type Loaded,
+  type OperationResult,
+  type Refusal
+} from './kit.ts';
+import { expressionReferences, replaceIds, type ProcessReference } from './refs.ts';
+import type { ProjectModel } from './project.ts';
 
-/** The chain an operation works on: the text of its file and the path of the chain in it. */
-export interface ChainDocument {
-  fileId: string;
-  text: string;
-  /** [] for a chain file, ['chains', i] for an inline chain of the plan. */
-  path: JsonPath;
-}
-
-export type RefusalReason =
-  | 'invalid-document'
-  | 'not-found'
-  | 'invalid-id'
-  | 'duplicate-id'
-  | 'invalid-value'
-  | 'protected-field'
-  | 'structural-edge'
-  | 'edge-exists'
-  | 'no-edge'
-  | 'opaque-dependency'
-  | 'ignored-key-first'
-  | 'ignored-term'
-  | 'is-for-each-source'
-  | 'external-references'
-  | 'rule';
-
-export type OperationResult =
-  | {
-      ok: true;
-      /** Edits of the chain's file, in order. */
-      edits: JsonEdit[];
-      /** What was done, in one line. */
-      summary: string;
-      /** Delete: references that the operation could not remove (expressions, other files). */
-      remaining?: ProcessReference[];
-      /** Add / rename: the key of the process in the new graph. */
-      key?: string;
-    }
-  | {
-      ok: false;
-      reason: RefusalReason;
-      message: string;
-      /** For `external-references`: every reference, with file and line. */
-      references?: ProcessReference[];
-      /** For `rule`: what the edit would break. */
-      violations?: Violation[];
-    };
-
-type Refusal = Extract<OperationResult, { ok: false }>;
-const refuse = (reason: RefusalReason, message: string, extra: Partial<Refusal> = {}): Refusal => ({
-  ok: false,
-  reason,
-  message,
-  ...extra
-});
-
-interface Loaded {
-  doc: ChainDocument;
-  chain: Record<string, unknown>;
-  index: ChainIndex;
-  /** Path in the file of a path relative to the chain. */
-  at: (path: JsonPath) => JsonPath;
-}
-
-function load(doc: ChainDocument): Loaded | Refusal {
-  const parsed = parseDocument(doc.text);
-  if (!parsed.ok)
-    return refuse('invalid-document', 'The file is not valid JSON (or has duplicate keys): edit it as text first.');
-  const chain = valueAt(parsed.value, doc.path);
-  if (!isObject(chain)) return refuse('invalid-document', 'There is no chain object at that place of the file.');
-  return { doc, chain, index: indexChain(chain), at: path => [...doc.path, ...path] };
-}
-
-/**
- * Checks the edits against the engine's rules (on the result) and builds the answer. The text is edited as a
- * Prettier-stable file: the check only needs the value.
- */
-function finish(
-  loaded: Loaded,
-  edits: JsonEdit[],
-  summary: string,
-  extra: { remaining?: ProcessReference[]; key?: string } = {}
-): OperationResult {
-  if (edits.length === 0) return { ok: true, edits, summary, ...extra };
-  let after: string;
-  try {
-    after = applyEdits(loaded.doc.text, edits, { prettierStable: true, eol: '\n' });
-  } catch (error) {
-    return refuse('invalid-value', `The edit does not fit the file: ${(error as Error).message}`);
-  }
-  const chain = valueAt(parseDocument(after).value, loaded.doc.path);
-  const before = new Set(chainViolations(loaded.index).map(violation => violation.signature));
-  const added = chainViolations(indexChain(chain)).filter(
-    violation => !before.has(violation.signature) && violation.level === 'error'
-  );
-  if (added.length > 0)
-    return refuse('rule', added.map(violation => violation.message).join(' '), { violations: added });
-  return { ok: true, edits, summary, ...extra };
-}
-
-const ID_PATTERN = /^[^(),@\s"\\]+$/;
-
-function checkNewId(index: ChainIndex, id: unknown, except?: string): Refusal | null {
-  if (typeof id !== 'string' || id === '') return refuse('invalid-id', 'A process needs an "id".');
-  if (!ID_PATTERN.test(id)) {
-    return refuse(
-      'invalid-id',
-      `"${id}" cannot be a process id: no spaces, quotes, "(", ")", "," or "@" (it must work in @OUT(ID, name)).`
-    );
-  }
-  if (id !== except && allIds(index).has(id)) return refuse('duplicate-id', `The chain already has a process "${id}".`);
-  return null;
-}
-
-/** Edits that set a value at a path relative to the chain, creating what is missing in its canonical place. */
-function setEdits(loaded: Loaded, path: JsonPath, value: unknown): JsonEdit[] {
-  const orderOf = keyOrderInFile(loaded.doc.path);
-  const full = loaded.at(path);
-  if (value === undefined) return hasPath(loaded.chain, path) ? [{ op: 'remove', path: full }] : [];
-  if (hasPath(loaded.chain, path)) return diffEdits(full, valueAt(loaded.chain, path), value, orderOf);
-  // Create from the deepest existing parent: one edit, with the order of that parent.
-  const parsed = parseDocument(loaded.doc.text);
-  const existing = existingPrefix(parsed.tree, full.slice(0, -1));
-  const missing = full.slice(existing.length);
-  let wrapped = value;
-  for (let position = missing.length - 1; position >= 1; position--) {
-    const segment = missing[position];
-    wrapped = typeof segment === 'string' ? { [segment]: wrapped } : [wrapped];
-  }
-  const order = orderOf(existing);
-  return [{ op: 'set', path: [...existing, missing[0]], value: wrapped, ...(order ? { order } : {}) }];
-}
-
-function processAt(loaded: Loaded, key: string): ProcessEntry | Refusal {
-  const entry = loaded.index.byKey.get(key);
-  return entry ?? refuse('not-found', `There is no process "${key}" in the chain.`);
-}
-
-const isRefusal = (value: unknown): value is Refusal => isObject(value) && value.ok === false;
+export type { ChainDocument, OperationResult, RefusalReason } from './kit.ts';
 
 // ───────────────────────────── Processes ─────────────────────────────
 
@@ -384,114 +242,8 @@ function renamedPath(path: JsonPath, groups: ReturnType<typeof expressionReferen
   return result;
 }
 
-/** Sets a string keeping its escapes as written when it can (only the changed characters differ). */
-function stringEdit(text: string, path: JsonPath, originalPath: JsonPath, value: string): JsonEdit {
-  const tree = parseDocument(text).tree;
-  const node = tree ? findNode(tree, originalPath) : undefined;
-  if (node) {
-    const raw = text.slice(node.offset, node.offset + node.length);
-    const oldValue = JSON.parse(raw) as string;
-    // Same prefix and suffix as the old value: splice the raw text in the middle.
-    let start = 0;
-    while (start < oldValue.length && start < value.length && oldValue[start] === value[start]) start++;
-    let end = 0;
-    while (
-      end < oldValue.length - start &&
-      end < value.length - start &&
-      oldValue[oldValue.length - 1 - end] === value[value.length - 1 - end]
-    )
-      end++;
-    const middle = JSON.stringify(value.slice(start, value.length - end)).slice(1, -1);
-    const rawStart = rawOffset(raw, start);
-    const rawEnd = rawOffset(raw, oldValue.length - end);
-    if (rawStart !== -1 && rawEnd !== -1) {
-      const candidate = raw.slice(0, rawStart) + middle + raw.slice(rawEnd);
-      try {
-        if (JSON.parse(candidate) === value) return { op: 'setText', path, text: candidate };
-      } catch {
-        // (falls back to a plain set)
-      }
-    }
-  }
-  return { op: 'set', path, value };
-}
-
-function findNode(tree: NonNullable<ReturnType<typeof parseDocument>['tree']>, path: JsonPath) {
-  let node: typeof tree | undefined = tree;
-  for (const segment of path) {
-    if (!node) return undefined;
-    if (node.type === 'array' && typeof segment === 'number') node = node.children?.[segment];
-    else if (node.type === 'object' && typeof segment === 'string') {
-      const property: typeof tree | undefined = node.children?.find(child => child.children?.[0]?.value === segment);
-      node = property?.children?.[1];
-    } else return undefined;
-  }
-  return node;
-}
-
-/** Offset in a raw JSON string token of the character `index` of its value (UTF-16 units, as JSON.parse gives). */
-function rawOffset(raw: string, index: number): number {
-  let position = 1;
-  for (let count = 0; count < index; count++) {
-    if (position >= raw.length - 1) return -1;
-    position += raw[position] === '\\' ? (raw[position + 1] === 'u' ? 6 : 2) : 1;
-  }
-  return position;
-}
-
 function scopeOf(index: ChainIndex, scope: string | null): ProcessEntry[] {
   return scope === null ? index.main : (index.rows.get(scope) ?? []);
-}
-
-function isInside(path: JsonPath, prefix: JsonPath): boolean {
-  return prefix.length <= path.length && prefix.every((segment, position) => segment === path[position]);
-}
-
-function dedupe(references: ProcessReference[]): ProcessReference[] {
-  const seen = new Set<string>();
-  return references.filter(reference => {
-    const id = JSON.stringify([reference.fileId, reference.path, reference.text]);
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
-}
-
-/** References to a process: with the project, everywhere; without it, in its chain only. */
-function allReferences(doc: ChainDocument, entry: ProcessEntry, project?: ProjectModel): ProcessReference[] {
-  const model = withDocument(project, doc);
-  const chain =
-    model.chains.find(item => item.fileId === doc.fileId && JSON.stringify(item.path) === JSON.stringify(doc.path)) ??
-    standaloneChain(model, doc);
-  return findProcessReferences(model, { chain, process: entry.key });
-}
-
-/** The project with the chain's document as given (its text may be newer than the project's). */
-function withDocument(project: ProjectModel | undefined, doc: ChainDocument): ProjectModel {
-  if (!project) return buildProjectModel([{ id: doc.fileId, kind: 'chain', text: doc.text }]);
-  const current = project.documents.get(doc.fileId);
-  if (current && current.text === doc.text) return project;
-  const documents = [...project.documents.values()].map(document => ({
-    id: document.id,
-    kind: document.kind,
-    text: document.id === doc.fileId ? doc.text : document.text,
-    ...(document.path ? { path: document.path } : {})
-  }));
-  if (!current) documents.push({ id: doc.fileId, kind: 'chain', text: doc.text });
-  return buildProjectModel(documents);
-}
-
-function standaloneChain(project: ProjectModel, doc: ChainDocument): ProjectChain {
-  const value = valueAt(project.documents.get(doc.fileId)?.parsed.value, doc.path);
-  const object = isObject(value) ? value : null;
-  return {
-    id: object && typeof object.id === 'string' ? object.id : null,
-    fileId: doc.fileId,
-    path: doc.path,
-    planIndex: -1,
-    value: object,
-    writable: true
-  };
 }
 
 function referenceOf(
