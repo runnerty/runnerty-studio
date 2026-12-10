@@ -95,7 +95,40 @@ form generator sees empty objects; a rule across config and params (`trigger-ser
 Proposal: descriptions and defaults in every schema, `"runnerty": { "kind": "executor" }`, and optional UI hints
 (`x-runnerty`: label, widget `sql` / `shell` / `key-value`, secret).
 
-**P21. `runnerty add --json` and `--dry-run`.**
+**P21. `runnerty add --json` and `--dry-run`.** Also: `add` always runs `npm view` and `npm install`, even for a
+module already installed, so it cannot be tried offline.
+
+## Found while building phases 2 to 4
+
+**P22. A forced iterable chain cannot be followed through the API.** `ITER_main` stays `stop` while its
+iterations run, and the chains a process starts (iterable children of `depends_chains` on a process) come back
+with an empty `childs_chains`. _Meanwhile:_ such a run is shown from its log only, with the result from the exit
+code of `--end`, and the processes as unknown.
+
+**P23. A schedule computation for a period.** `explain` covers 100 occurrences from now and `scheduler backfill`
+only past periods; the Studio's day/week/month views load the engine's own `scheduler/schedule.js`
+(`parseSchedule`, `occurrencesBetween`) from the project in a child process. That module is internal: a public
+`runnerty explain --from --to --json` (P17) would make it stable. Calendars are evaluated with one `explain --at`
+per day; calendars of chain `deadlines` cannot be evaluated at all.
+
+**P24. One firing by id.** `scheduler firings` lists the newest; there is no `--firing <id>` for the firing itself,
+so an old firing is found by listing up to 1,000.
+
+**P25. `validate` and the interpreter disagree on literal quotes.** A `'` is literal only when it starts a token
+(`echo '@GV(A)' x='@GV(B)'` replaces B, not A), but the `outside-value-in-shell-command` check warns on
+`echo '@OUT(LIST, count)'`, which the interpreter never replaces: a warning no fix can clear.
+
+**P26. `@ITEM(...)` outside the rows of a for_each is not reported** by `validate` (it reads nothing at run time).
+
+**P27. Typo suggestions.** `"retrys"` gets no "Did you mean `retries`" (`"retry_dely"` does); in a test,
+`"ended"` gets none for `end`, a misspelled key inside a process expectation (`recieved`) fails as a mismatch
+instead of an unknown key, and unknown keys of a simulated answer are ignored silently.
+
+**P28. `runnerty test --json`.** for_each processes never appear in `result.processes` (only their rows, under
+`rows`); a `CHAIN/PROCESS` or iterable run has no `processes` at all; `received` holds absolute paths of the
+machine when `general.files.path` is relative, so an expectation copied from it only passes on that machine.
+
+**P29. `inspect --json` gives `starts: []`** for a chain with no trigger (the text output says "on demand").
 
 ## Small things found on the way
 
