@@ -1,0 +1,43 @@
+{
+  "id": "DEMO_RESET",
+  "name": "Leave the shop as it was created (to run the demo again)",
+  "queue": "shop_db",
+  "notifications": {
+    "on_start": [{ "id": "console_default", "message": "▶ @GV(CHAIN_ID) started" }],
+    "on_end": [{ "id": "console_default", "message": "✔ @GV(CHAIN_ID) ended" }]
+  },
+  "sequence": [
+    {
+      "id": "ORDERS_PENDING",
+      "exec": {
+        "id": "mysql_shop",
+        "command": "UPDATE orders SET status = 'pending', risk_score = NULL, processed_at = NULL WHERE id <= ?",
+        "values": [1008]
+      }
+    },
+    {
+      "id": "REMOVE_WEBHOOK_ORDERS",
+      "exec": {
+        "id": "mysql_shop",
+        "command": "DELETE FROM orders WHERE id > ?",
+        "values": [1008]
+      }
+    },
+    {
+      "id": "EMPTY_RUNS",
+      "exec": { "id": "mysql_shop", "command": "DELETE FROM pipeline_runs" }
+    },
+    {
+      "id": "EMPTY_ALERTS",
+      "exec": { "id": "mysql_shop", "command": "DELETE FROM stock_alerts" },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "  the 8 sample orders are pending again"
+          }
+        ]
+      }
+    }
+  ]
+}

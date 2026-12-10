@@ -1,0 +1,187 @@
+{
+  "id": "ORDERS_PIPELINE",
+  "name": "Pending orders: score, approve and report",
+  "queue": "shop_db",
+  "triggers": [
+    {
+      "id": "schedule_default",
+      "schedule_interval": { "rule": "*/10 * * * *", "tz": "Europe/Madrid" },
+      "deadline": "5m"
+    }
+  ],
+  "defaults_processes": {
+    "retries": 1,
+    "retry_delay": "5s",
+    "timeout": { "delay": "2m", "action": "error" }
+  },
+  "notifications": {
+    "on_start": [{ "id": "console_default", "message": "▶ @GV(CHAIN_ID) started" }],
+    "on_end": [{ "id": "console_default", "message": "✔ @GV(CHAIN_ID) ended" }],
+    "on_deadline": [
+      {
+        "id": "console_default",
+        "mode": "warn",
+        "message": "⏰ @GV(CHAIN_ID) of @GV(CHAIN_DEADLINE_SCHEDULED_AT) is late: @GV(CHAIN_DEADLINE_STATE)"
+      }
+    ]
+  },
+  "processes": [
+    {
+      "id": "GET_PENDING",
+      "exec": {
+        "id": "mysql_shop",
+        "command": "SELECT o.id, o.customer_id, c.name AS customer, c.country AS customer_country, c.created_at AS customer_since, o.sku, o.quantity, o.amount, o.shipping_country FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = ? ORDER BY o.id",
+        "values": ["pending"]
+      },
+      "outputs": { "count": "@GV(PROCESS_EXEC_DB_COUNTROWS)" },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "  @GV(PROCESS_EXEC_DB_COUNTROWS) pending orders"
+          }
+        ],
+        "on_fail_childs": [
+          {
+            "id": "console_default",
+            "mode": "warn",
+            "message": "  some orders could not be processed: see above"
+          }
+        ]
+      }
+    },
+    {
+      "id": "NOTHING_TO_DO",
+      "depends_process": ["GET_PENDING"],
+      "when": { "@OUT(GET_PENDING, count)": { "$eq": 0 } },
+      "exec": {
+        "id": "shell_default",
+        "command": "echo 'No pending orders: run npm run reset to have them again'"
+      },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "  @GV(PROCESS_EXEC_MSG_OUTPUT)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "PER_ORDER",
+      "for_each": {
+        "from": "GET_PENDING",
+        "item_key": "id",
+        "max_parallel": 3,
+        "on_error": "continue",
+        "processes": [
+          {
+            "id": "SCORE",
+            "exec": {
+              "id": "js_default",
+              "script": "./js/risk.js",
+              "function": "score",
+              "parameters": {
+                "id": "@ITEM(id)",
+                "amount": "@ITEM(amount)",
+                "quantity": "@ITEM(quantity)",
+                "shipping_country": "@ITEM(shipping_country)",
+                "customer_country": "@ITEM(customer_country)",
+                "customer_since": "@ITEM(customer_since)",
+                "max_auto_amount": "@GV(shop_max_auto_amount)"
+              }
+            },
+            "expect": {
+              "@GV(PROCESS_EXEC_DECISION)": {
+                "$in": ["approved", "review", "rejected"]
+              }
+            },
+            "outputs": {
+              "score": "@GV(PROCESS_EXEC_SCORE)",
+              "decision": "@GV(PROCESS_EXEC_DECISION)",
+              "reasons": "@GV(PROCESS_EXEC_REASONS)"
+            }
+          },
+          {
+            "id": "SAVE",
+            "depends_process": ["SCORE"],
+            "exec": {
+              "id": "mysql_shop",
+              "command": "UPDATE orders SET status = ?, risk_score = ?, processed_at = NOW() WHERE id = ? AND status = 'pending'",
+              "values": ["@OUT(SCORE, decision)", "@OUT(SCORE, score)", "@ITEM(id)"]
+            },
+            "expect": { "@GV(PROCESS_EXEC_DB_AFFECTEDROWS)": { "$eq": 1 } },
+            "notifications": {
+              "on_end": [
+                {
+                  "id": "console_default",
+                  "message": "  order @ITEM(id): @OUT(SCORE, decision) (score @OUT(SCORE, score))"
+                }
+              ]
+            }
+          },
+          {
+            "id": "ALERT",
+            "depends_process": ["SAVE"],
+            "when": {
+              "@OUT(SCORE, decision)": { "$in": ["review", "rejected"] }
+            },
+            "exec": {
+              "id": "shell_default",
+              "command": "printf '⚠ order %s of %s is %s: %s\\n' \"$ORDER_ID\" \"$CUSTOMER\" \"$DECISION\" \"$REASONS\"",
+              "env": {
+                "ORDER_ID": "@ITEM(id)",
+                "CUSTOMER": "@ITEM(customer)",
+                "DECISION": "@OUT(SCORE, decision)",
+                "REASONS": "@OUT(SCORE, reasons)"
+              }
+            },
+            "notifications": {
+              "on_end": [
+                {
+                  "id": "console_default",
+                  "mode": "warn",
+                  "message": "  @GV(PROCESS_EXEC_MSG_OUTPUT)"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "REPORT",
+      "depends_process": { "$finalized": "PER_ORDER" },
+      "when": { "@OUT(GET_PENDING, count)": { "$gt": 0 } },
+      "files": { "report": "orders_report.csv" },
+      "exec": {
+        "id": "mysql_shop",
+        "command": "SELECT o.id, c.name AS customer, o.sku, o.quantity, o.amount, o.shipping_country, o.status, o.risk_score, o.processed_at FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.processed_at IS NOT NULL ORDER BY o.risk_score DESC, o.id",
+        "csvFileExport": "@FILE(report)"
+      },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "  report of @GV(PROCESS_EXEC_DB_COUNTROWS) orders: @FILE(report)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RECORD_RUN",
+      "depends_process": ["REPORT"],
+      "exec": {
+        "id": "mysql_shop",
+        "command": "INSERT INTO pipeline_runs (chain, scheduled_for, orders, approved, review, rejected) SELECT ?, ?, ?, COALESCE(SUM(status = 'approved'), 0), COALESCE(SUM(status = 'review'), 0), COALESCE(SUM(status = 'rejected'), 0) FROM orders WHERE DATE(processed_at) = ?",
+        "values": [
+          "@GV(CHAIN_ID)",
+          "@SCHEDULED_AT(YYYY-MM-DD)",
+          "@OUT(GET_PENDING, count)",
+          "@SCHEDULED_AT(YYYY-MM-DD)"
+        ]
+      },
+      "expect": { "@GV(PROCESS_EXEC_DB_AFFECTEDROWS)": { "$eq": 1 } }
+    }
+  ]
+}

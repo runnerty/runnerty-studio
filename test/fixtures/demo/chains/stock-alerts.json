@@ -1,0 +1,61 @@
+{
+  "id": "STOCK_ALERTS",
+  "name": "Products under their minimum stock",
+  "queue": "shop_db",
+  "triggers": [
+    {
+      "id": "schedule_default",
+      "schedule_interval": { "rule": "30 8 * * 1-5", "tz": "Europe/Madrid" }
+    }
+  ],
+  "notifications": {
+    "on_start": [{ "id": "console_default", "message": "▶ @GV(CHAIN_ID) started" }],
+    "on_end": [{ "id": "console_default", "message": "✔ @GV(CHAIN_ID) ended" }]
+  },
+  "processes": [
+    {
+      "id": "GET_LOW_STOCK",
+      "exec": {
+        "id": "mysql_shop",
+        "command": "SELECT sku, name, stock, min_stock, min_stock - stock AS missing FROM products WHERE stock < min_stock"
+      },
+      "output_order": ["missing desc"],
+      "outputs": { "count": "@GV(PROCESS_EXEC_DB_COUNTROWS)" }
+    },
+    {
+      "id": "SAVE_ALERT",
+      "for_each": { "from": "GET_LOW_STOCK", "item_key": "sku" },
+      "exec": {
+        "id": "mysql_shop",
+        "command": "INSERT INTO stock_alerts (sku, stock, min_stock) VALUES (?, ?, ?)",
+        "values": ["@ITEM(sku)", "@ITEM(stock)", "@ITEM(min_stock)"]
+      },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "mode": "warn",
+            "message": "  @ITEM(sku) @ITEM(name): @ITEM(stock) left, @ITEM(missing) under its minimum"
+          }
+        ]
+      }
+    },
+    {
+      "id": "SUMMARY",
+      "depends_process": ["SAVE_ALERT"],
+      "exec": {
+        "id": "shell_default",
+        "command": "echo \"$COUNT products under their minimum stock\"",
+        "env": { "COUNT": "@OUT(GET_LOW_STOCK, count)" }
+      },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "  @GV(PROCESS_EXEC_MSG_OUTPUT)"
+          }
+        ]
+      }
+    }
+  ]
+}

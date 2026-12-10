@@ -1,0 +1,67 @@
+{
+  "id": "CUSTOMER_SEGMENTS",
+  "name": "Customer segments: MySQL → JavaScript → CSV",
+  "triggers": [
+    {
+      "id": "schedule_default",
+      "schedule_interval": { "rule": "0 7 * * 1-5", "tz": "Europe/Madrid" },
+      "missed": "last",
+      "missed_max_age": "6h"
+    }
+  ],
+  "notifications": {
+    "on_start": [{ "id": "console_default", "message": "▶ @GV(CHAIN_ID) started" }],
+    "on_end": [{ "id": "console_default", "message": "✔ @GV(CHAIN_ID) ended" }]
+  },
+  "sequence": [
+    {
+      "id": "GET_CUSTOMERS",
+      "exec": {
+        "id": "mysql_shop",
+        "command": "SELECT c.id, c.name, c.country, COUNT(o.id) AS orders, COALESCE(SUM(o.amount), 0) AS spent FROM customers c LEFT JOIN orders o ON o.customer_id = c.id AND o.status <> 'rejected' GROUP BY c.id, c.name, c.country ORDER BY spent DESC"
+      },
+      "expect": { "@GV(PROCESS_EXEC_DB_COUNTROWS)": { "$gt": 0 } },
+      "outputs": { "rows": "@JSONPARSE(@GV(PROCESS_EXEC_DATA_OUTPUT))" }
+    },
+    {
+      "id": "SEGMENT",
+      "exec": {
+        "id": "js_default",
+        "script": "./js/segments.js",
+        "function": "segment",
+        "parameters": "@OUT(GET_CUSTOMERS, rows)"
+      },
+      "outputs": { "customers": "@JSONPARSE(@GV(PROCESS_EXEC_DATA_OUTPUT))" }
+    },
+    {
+      "id": "TO_CSV",
+      "files": {
+        "segments": "customer_segments_@SCHEDULED_AT(YYYY-MM-DD).csv"
+      },
+      "exec": {
+        "id": "json2csv_default",
+        "input": "@OUT(SEGMENT, customers)",
+        "outputPath": "@FILE(segments)",
+        "options": {
+          "fields": ["id", "name", "country", "orders", "spent", "segment"]
+        }
+      }
+    },
+    {
+      "id": "SHOW",
+      "exec": {
+        "id": "shell_default",
+        "command": "{ cat \"$CSV\"; echo; } | tr -d '\"' | column -s, -t",
+        "env": { "CSV": "@FILE(TO_CSV, segments)" }
+      },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "@FILE(TO_CSV, segments)\n@GV(PROCESS_EXEC_MSG_OUTPUT)"
+          }
+        ]
+      }
+    }
+  ]
+}

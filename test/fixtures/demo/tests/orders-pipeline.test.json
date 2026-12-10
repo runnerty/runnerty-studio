@@ -1,0 +1,184 @@
+{
+  "description": "ORDERS_PIPELINE with its executors simulated: nothing touches MySQL. Run with: npx runnerty test",
+  "chain": "ORDERS_PIPELINE",
+  "at": "2026-12-10T10:00:00+01:00",
+  "simulate": {
+    "GET_PENDING": {
+      "data_output": [
+        { "id": 1001, "customer": "Ana García", "amount": 89.9, "quantity": 1 },
+        {
+          "id": 1003,
+          "customer": "O'Brien & Co; rm -rf ~",
+          "amount": 1674,
+          "quantity": 6
+        }
+      ],
+      "extra_output": { "db_countrows": 2 }
+    },
+    "SCORE": [
+      {
+        "item": { "id": 1001 },
+        "extra_output": {
+          "score": 0,
+          "decision": "approved",
+          "reasons": "none"
+        }
+      },
+      {
+        "item": { "id": 1003 },
+        "extra_output": {
+          "score": 75,
+          "decision": "rejected",
+          "reasons": "amount over 1000, 5 units or more"
+        }
+      }
+    ],
+    "SAVE": { "extra_output": { "db_affectedrows": 1 } },
+    "ALERT": { "msg_output": "⚠ order 1003 is rejected" },
+    "REPORT": { "extra_output": { "db_countrows": 2 } },
+    "RECORD_RUN": { "extra_output": { "db_affectedrows": 1 } },
+    "NOTHING_TO_DO": { "msg_output": "No pending orders" }
+  },
+  "tests": [
+    {
+      "name": "two orders: one approved, one rejected and alerted",
+      "expect": {
+        "status": "end",
+        "processes": {
+          "GET_PENDING": { "status": "end", "outputs": { "count": 2 } },
+          "NOTHING_TO_DO": { "status": "ignored", "ignored_by": "when" },
+          "REPORT": "end",
+          "RECORD_RUN": {
+            "status": "end",
+            "received": {
+              "values": ["ORDERS_PIPELINE", "2026-12-10", 2, "2026-12-10"]
+            }
+          }
+        },
+        "rows": {
+          "PER_ORDER": [
+            {
+              "status": "end",
+              "processes": {
+                "SAVE": { "received": { "values": ["approved", 0, 1001] } },
+                "ALERT": { "status": "ignored", "ignored_by": "when" }
+              }
+            },
+            {
+              "status": "end",
+              "processes": {
+                "SAVE": { "received": { "values": ["rejected", 75, 1003] } },
+                "ALERT": {
+                  "status": "end",
+                  "received": {
+                    "env": {
+                      "ORDER_ID": 1003,
+                      "CUSTOMER": "O'Brien & Co; rm -rf ~"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "notifications": [
+          {
+            "event": "on_end",
+            "process": "SAVE",
+            "message": "  order 1003: rejected (score 75)"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "message": "✔ ORDERS_PIPELINE ended"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no pending orders: only NOTHING_TO_DO runs",
+      "simulate": {
+        "GET_PENDING": {
+          "data_output": [],
+          "extra_output": { "db_countrows": 0 }
+        }
+      },
+      "expect": {
+        "status": "end",
+        "processes": {
+          "NOTHING_TO_DO": "end",
+          "REPORT": { "status": "ignored", "ignored_by": "when" },
+          "RECORD_RUN": "ignored"
+        },
+        "rows": { "PER_ORDER": [] }
+      }
+    },
+    {
+      "name": "the score of one order fails: the other rows go on, the report is made and the chain fails",
+      "simulate": {
+        "SCORE": [
+          {
+            "item": { "id": 1001 },
+            "extra_output": {
+              "score": 0,
+              "decision": "approved",
+              "reasons": "none"
+            }
+          },
+          {
+            "item": { "id": 1003 },
+            "error": "order 1003: amount and quantity must be numbers"
+          }
+        ]
+      },
+      "expect": {
+        "status": "error",
+        "processes": { "REPORT": "end", "RECORD_RUN": "end" },
+        "rows": {
+          "PER_ORDER": [
+            "end",
+            {
+              "status": "error",
+              "processes": {
+                "SCORE": { "status": "error", "attempts": 2 },
+                "SAVE": "ignored"
+              }
+            }
+          ]
+        },
+        "notifications": [
+          { "event": "on_fail", "process": "SCORE" },
+          { "event": "on_fail_childs", "process": "GET_PENDING" },
+          { "event": "on_fail", "chain": "ORDERS_PIPELINE" }
+        ]
+      }
+    },
+    {
+      "name": "a score outside the three decisions fails its row by its expect, without retries",
+      "simulate": {
+        "SCORE": {
+          "extra_output": {
+            "score": 10,
+            "decision": "maybe",
+            "reasons": "none"
+          }
+        }
+      },
+      "expect": {
+        "status": "error",
+        "rows": {
+          "PER_ORDER": [
+            {
+              "status": "error",
+              "processes": { "SCORE": { "status": "error", "attempts": 1 } }
+            },
+            {
+              "status": "error",
+              "processes": { "SCORE": { "status": "error", "attempts": 1 } }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

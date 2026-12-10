@@ -1,0 +1,10 @@
+{
+  "chains": [
+    { "chain_path": "chains/orders-pipeline.json" },
+    { "chain_path": "chains/customer-segments.json" },
+    { "chain_path": "chains/stock-alerts.json" },
+    { "chain_path": "chains/retries-and-timeouts.json" },
+    { "chain_path": "chains/webhook-new-order.json" },
+    { "chain_path": "chains/demo-reset.json" }
+  ]
+}

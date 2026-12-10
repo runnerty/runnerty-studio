@@ -1,0 +1,87 @@
+{
+  "chain": "CUSTOMER_SEGMENTS",
+  "at": "2026-12-10T07:00:00+01:00",
+  "tests": [
+    {
+      "name": "the rows of MySQL reach the script, and its result the CSV",
+      "simulate": {
+        "GET_CUSTOMERS": {
+          "data_output": [
+            {
+              "id": 1,
+              "name": "Ana García",
+              "country": "ES",
+              "orders": 1,
+              "spent": "89.90"
+            }
+          ],
+          "extra_output": { "db_countrows": 1 }
+        },
+        "SEGMENT": {
+          "data_output": [
+            {
+              "id": 1,
+              "name": "Ana García",
+              "country": "ES",
+              "orders": 1,
+              "spent": "89.90",
+              "segment": "bronze"
+            }
+          ]
+        },
+        "TO_CSV": {},
+        "SHOW": {}
+      },
+      "expect": {
+        "status": "end",
+        "processes": {
+          "SEGMENT": {
+            "received": {
+              "parameters": [
+                {
+                  "id": 1,
+                  "name": "Ana García",
+                  "country": "ES",
+                  "orders": 1,
+                  "spent": "89.90"
+                }
+              ]
+            }
+          },
+          "TO_CSV": {
+            "received": {
+              "input": [
+                {
+                  "id": 1,
+                  "name": "Ana García",
+                  "country": "ES",
+                  "orders": 1,
+                  "spent": "89.90",
+                  "segment": "bronze"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "no customers: the expect of GET_CUSTOMERS fails the chain and the next steps do not run",
+      "simulate": {
+        "GET_CUSTOMERS": {
+          "data_output": [],
+          "extra_output": { "db_countrows": 0 }
+        }
+      },
+      "expect": {
+        "status": "error",
+        "processes": {
+          "GET_CUSTOMERS": "error",
+          "SEGMENT": "not run",
+          "TO_CSV": "not run",
+          "SHOW": "not run"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+dist/
+node_modules/
+.tmp/
+test/fixtures/
+package-lock.json
+design/

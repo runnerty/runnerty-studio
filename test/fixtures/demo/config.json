@@ -1,0 +1,70 @@
+{
+  "general": {
+    "scheduler": {
+      "durable": true,
+      "missed": "last",
+      "interrupted": "hold"
+    },
+    "queues": {
+      "concurrency": { "shop_db": 1 }
+    },
+    "files": { "path": ".runnerty/files", "retention": "1d" },
+    "servers": [
+      {
+        "id": "webhooks",
+        "host": "127.0.0.1",
+        "port": "@ENV(WEBHOOK_PORT)",
+        "endpoint": "/hooks",
+        "apikey": "@ENV(WEBHOOK_APIKEY)"
+      }
+    ],
+    "shutdown_timeout": "20s"
+  },
+  "triggers": [
+    { "id": "schedule_default", "type": "@runnerty-trigger-schedule" },
+    { "id": "server_default", "type": "@runnerty-trigger-server" }
+  ],
+  "executors": [
+    { "id": "shell_default", "type": "@runnerty-executor-shell" },
+    { "id": "wait_default", "type": "@runnerty-executor-wait" },
+    { "id": "js_default", "type": "@runnerty-executor-js", "timeout": "30s" },
+    { "id": "json2csv_default", "type": "@runnerty-executor-json2csv" },
+    {
+      "id": "mysql_shop",
+      "type": "@runnerty-executor-mysql",
+      "host": "@ENV(MYSQL_HOST)",
+      "port": "@ENV(MYSQL_PORT)",
+      "user": "@ENV(MYSQL_USER)",
+      "password": "@ENV(MYSQL_PASSWORD)",
+      "database": "@ENV(MYSQL_DATABASE)",
+      "allowPublicKeyRetrieval": true,
+      "queryTimeout": 30000
+    }
+  ],
+  "notifiers": [{ "id": "console_default", "type": "@runnerty-notifier-console" }],
+  "global_values": [{ "shop": { "currency": "EUR", "max_auto_amount": "1000" } }],
+  "defaults": {
+    "chain": {
+      "notifications": {
+        "on_fail": [
+          {
+            "id": "console_default",
+            "mode": "error",
+            "message": "✖ @GV(CHAIN_ID) failed"
+          }
+        ]
+      }
+    },
+    "process": {
+      "notifications": {
+        "on_fail": [
+          {
+            "id": "console_default",
+            "mode": "error",
+            "message": "  ✖ @GV(CHAIN_ID) › @GV(PROCESS_ID) failed: @GV(PROCESS_EXEC_ERR_OUTPUT)"
+          }
+        ]
+      }
+    }
+  }
+}

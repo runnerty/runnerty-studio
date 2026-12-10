@@ -1,0 +1,75 @@
+{
+  "id": "RETRIES_AND_TIMEOUTS",
+  "name": "Retries, a timeout and a fallback",
+  "custom_values": { "WAIT": "8s" },
+  "notifications": {
+    "on_start": [{ "id": "console_default", "message": "▶ @GV(CHAIN_ID) started" }],
+    "on_end": [{ "id": "console_default", "message": "✔ @GV(CHAIN_ID) ended" }]
+  },
+  "processes": [
+    {
+      "id": "FLAKY",
+      "retries": 2,
+      "retry_delay": "2s",
+      "exec": {
+        "id": "shell_default",
+        "command": "if [ \"${ATTEMPT:-0}\" -lt 1 ]; then echo 'the service is not ready yet' >&2; exit 1; fi; echo \"worked in retry $ATTEMPT\"",
+        "env": { "ATTEMPT": "@GV(PROCESS_RETRIES_COUNT)" }
+      },
+      "notifications": {
+        "on_retry": [
+          {
+            "id": "console_default",
+            "mode": "warn",
+            "message": "  ↻ @GV(PROCESS_ID): retry @GV(PROCESS_RETRIES_COUNT)"
+          }
+        ],
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "  @GV(PROCESS_ID): @GV(PROCESS_EXEC_MSG_OUTPUT)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "SLOW",
+      "chain_action_on_fail": "continue",
+      "timeout": { "delay": "2s", "action": "error" },
+      "exec": { "id": "wait_default", "time": "@GV(WAIT)" },
+      "notifications": {
+        "on_timeout": [
+          {
+            "id": "console_default",
+            "mode": "warn",
+            "message": "  ⏱ @GV(PROCESS_ID) waited more than 2s: stopped"
+          }
+        ],
+        "on_fail": []
+      }
+    },
+    {
+      "id": "FALLBACK",
+      "depends_process": { "$fail": "SLOW" },
+      "exec": {
+        "id": "shell_default",
+        "command": "echo 'SLOW failed: using the data of yesterday'"
+      },
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "  @GV(PROCESS_ID): @GV(PROCESS_EXEC_MSG_OUTPUT)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "CLOSE",
+      "depends_process": {
+        "$and": [{ "$end": "FLAKY" }, { "$finalized": "FALLBACK" }]
+      },
+      "exec": { "id": "shell_default", "command": "echo closed" }
+    }
+  ]
+}

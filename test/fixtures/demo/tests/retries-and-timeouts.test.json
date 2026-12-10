@@ -1,0 +1,63 @@
+{
+  "chain": "RETRIES_AND_TIMEOUTS",
+  "tests": [
+    {
+      "name": "FLAKY works in its first retry; SLOW times out and FALLBACK runs instead",
+      "simulate": {
+        "FLAKY": [{ "error": "the service is not ready yet" }, { "msg_output": "worked in retry 1" }],
+        "SLOW": { "error": "Timeout" },
+        "FALLBACK": {
+          "msg_output": "SLOW failed: using the data of yesterday"
+        },
+        "CLOSE": {}
+      },
+      "expect": {
+        "status": "end",
+        "processes": {
+          "FLAKY": {
+            "status": "end",
+            "attempts": 2,
+            "msg_output": "worked in retry 1"
+          },
+          "SLOW": "error",
+          "FALLBACK": "end",
+          "CLOSE": "end"
+        },
+        "notifications": [
+          {
+            "event": "on_retry",
+            "process": "FLAKY",
+            "message": "  ↻ FLAKY: retry 1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SLOW ends in time: FALLBACK is left out and CLOSE still runs",
+      "simulate": {
+        "FLAKY": {},
+        "SLOW": {},
+        "CLOSE": {}
+      },
+      "expect": {
+        "status": "end",
+        "processes": { "FALLBACK": "ignored", "CLOSE": "end" }
+      }
+    },
+    {
+      "name": "FLAKY fails its three attempts: the chain fails",
+      "simulate": {
+        "FLAKY": { "error": "the service is down" },
+        "SLOW": {},
+        "CLOSE": {}
+      },
+      "expect": {
+        "status": "error",
+        "processes": {
+          "FLAKY": { "status": "error", "attempts": 3 },
+          "CLOSE": "not run"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "id": "WEBHOOK_NEW_ORDER",
+  "name": "A new order arrives by HTTP",
+  "ignore_on_concurrence": false,
+  "triggers": [
+    {
+      "id": "server_default",
+      "server": { "id": "webhooks", "path": "/orders", "method": "post" }
+    }
+  ],
+  "notifications": {
+    "on_start": [{ "id": "console_default", "message": "▶ @GV(CHAIN_ID) started" }],
+    "on_end": [{ "id": "console_default", "message": "✔ @GV(CHAIN_ID) ended" }]
+  },
+  "processes": [
+    {
+      "id": "INSERT_ORDER",
+      "exec": {
+        "id": "mysql_shop",
+        "command": "INSERT INTO orders (id, customer_id, sku, quantity, amount, shipping_country, status, created_at) SELECT ?, ?, sku, ?, price * ?, ?, 'pending', NOW() FROM products WHERE sku = ?",
+        "values": [
+          "@REQUIRED(@GV(order_id), order_id)",
+          "@REQUIRED(@GV(customer_id), customer_id)",
+          "@REQUIRED(@GV(quantity), quantity)",
+          "@GV(quantity)",
+          "@REQUIRED(@GV(country), country)",
+          "@REQUIRED(@GV(sku), sku)"
+        ]
+      },
+      "expect": { "@GV(PROCESS_EXEC_DB_AFFECTEDROWS)": { "$eq": 1 } },
+      "retries": 0,
+      "notifications": {
+        "on_end": [
+          {
+            "id": "console_default",
+            "message": "  order @GV(order_id) received: it will be scored in the next ORDERS_PIPELINE"
+          }
+        ]
+      }
+    }
+  ]
+}
