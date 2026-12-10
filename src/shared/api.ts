@@ -245,9 +245,10 @@ export interface SaveFile extends DraftFile {
 
 /**
  * One transaction: every file is written, created and removed, or none is.
- * What may be written: the config, the plan, chain files, and (from phase 2) existing `*.test.json` files.
- * What may be created or removed: chain files only, and only together with the plan that names / stops naming
- * them (the plan as it will be after this save).
+ * What may be written: the config, the plan, chain files and `*.test.json` files.
+ * What may be created or removed: chain files, only together with the plan that names / stops naming them (the
+ * plan as it will be after this save); and (from phase 4) `*.test.json` files anywhere inside the project but
+ * `node_modules` and dot-folders, which no plan names.
  */
 export interface SaveRequest {
   files: SaveFile[];
@@ -372,8 +373,57 @@ export interface TestCaseResult {
   /** One line per mismatch, as `runnerty test` words them. */
   failures: string[];
   /** What happened in the case (`runnerty test --json` → `result`), as the CLI gives it. */
-  result?: unknown;
+  result?: TestCaseOutcome;
   error?: string;
+}
+
+/** `result` of a case of `runnerty test --json` (see testing.md). Fields can be added by newer engines. */
+export interface TestCaseOutcome {
+  chain: string;
+  /** `end` or `error`. */
+  status: string;
+  /** By process id: what happened to it. */
+  processes: Record<string, TestProcessOutcome>;
+  /** By for_each process id, one per row in order (an iterable chain: the list of its iterations). */
+  rows?: Record<string, TestRowOutcome[]> | TestRowOutcome[];
+  /** Input of an iterable chain or of the row. */
+  input?: unknown;
+  notifications: TestNotification[];
+  /** Processes that started without a simulation (the case fails). */
+  not_simulated: string[];
+  /** Simulations for ids that are not processes of the chain, with the closest id. */
+  unknown_simulations: { id: string; suggestion?: string }[];
+  [key: string]: unknown;
+}
+
+export interface TestProcessOutcome {
+  /** `end`, `error`, `ignored` or `not run`. */
+  status: string;
+  attempts?: number;
+  /** Params its executor got, one per execution. */
+  received?: unknown[];
+  msg_output?: string;
+  err_output?: string;
+  outputs?: Record<string, unknown>;
+  /** `when` for a process left out by its `when`. */
+  ignored_by?: string;
+  [key: string]: unknown;
+}
+
+export interface TestRowOutcome {
+  status: string;
+  processes?: Record<string, TestProcessOutcome>;
+  rows?: Record<string, TestRowOutcome[]>;
+  input?: unknown;
+  [key: string]: unknown;
+}
+
+export interface TestNotification {
+  event: string;
+  chain?: string;
+  process?: string;
+  notifier?: string;
+  [key: string]: unknown;
 }
 
 export interface TestRunResult {
