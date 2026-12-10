@@ -119,8 +119,17 @@ function ScheduleCard({ chain, mode, highlighted }: { chain: ChainInfo; mode: Ti
             <OccurrenceTable occurrences={occurrences} tz={tz} mode={mode} />
           </div>
           <div className="flex flex-col gap-3 p-4">
-            <SectionLabel className="mb-0">Covered period · {tz ?? localTimeZone}</SectionLabel>
+            {last && (
+              <p className="text-xs text-fg-2">
+                <span className="font-semibold text-fg">Next {occurrences.length}</span> · covers until{' '}
+                <span className="tabular font-medium text-fg">{dateTime(last.at, tz)}</span>
+              </p>
+            )}
+            <SectionLabel className="mb-0">What the list covers · {tz ?? localTimeZone}</SectionLabel>
             <CoverageGrid occurrences={occurrences} tz={tz} />
+            <p className="text-2xs leading-relaxed text-fg-3">
+              Hours with a listed occurrence. An empty hour is outside the list, not an hour without runs.
+            </p>
             <div className="grid grid-cols-3 gap-1.5">
               <StatTile label="Shown" value={occurrences.length} tone="accent" />
               <StatTile label="Skipped" value={skipped} tone={skipped ? 'white' : 'muted'} />

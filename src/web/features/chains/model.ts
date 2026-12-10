@@ -96,7 +96,8 @@ export function useChainRows(nextCount = 20): { rows: ChainRow[]; loading: boole
         tz: chain.triggers.find(t => t.kind === 'schedule')?.tz,
         problems: problems.get(chain.id),
         dirty: drafts[chain.fileId] !== undefined,
-        processCount: chain.processes.filter(p => !p.parent).length,
+        // As `runnerty validate` counts them: a for_each with its own processes is a container, not a process.
+        processCount: chain.processes.filter(p => !p.parent && !chain.processes.some(q => q.parent === p.id)).length,
         rowProcessCount: chain.processes.filter(p => p.parent).length
       };
     });
