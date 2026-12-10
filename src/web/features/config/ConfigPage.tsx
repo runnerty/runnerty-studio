@@ -1,89 +1,79 @@
-import { useCallback, useMemo, useRef } from 'react';
-import type { ReactNode } from 'react';
-import { Bell, Cog, Redo2, RotateCcw, Save, Server, TriangleAlert, Undo2, Zap } from 'lucide-react';
-import {
-  Badge,
-  Button,
-  Card,
-  CardHeader,
-  EmptyState,
-  KeyValue,
-  Kbd,
-  Skeleton,
-  StatusDot,
-  Tooltip
-} from '../../ui/index.ts';
-import type { CodeEditorHandle } from '../../ui/index.ts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { FileJson, Redo2, RotateCcw, Save, TriangleAlert, Undo2 } from 'lucide-react';
+import { isObject, valueAt } from '../../../shared/jsonedit.ts';
+import type { Diagnostic } from '../../../shared/api.ts';
+import { Button, Card, EmptyState, Kbd, Skeleton, Tooltip, cn } from '../../ui/index.ts';
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
-import { useProject } from '../../client/queries.ts';
-import { useDocuments, useFileText, useIsDirty } from '../../store/documents.ts';
-import { useDiagnostics } from '../../store/project.ts';
-import { readConfig, shortType, writtenValue } from '../../lib/config.ts';
-import type { DeclaredModule } from '../../lib/config.ts';
-import { locateDiagnostic } from '../../lib/locate.ts';
-import { FileEditor } from '../editor/FileEditor.tsx';
 import { ConflictBanner } from '../../app/ConflictBanner.tsx';
-import { DiagnosticList } from '../problems/DiagnosticList.tsx';
+import { useProject } from '../../client/queries.ts';
+import { useDocuments, useIsDirty } from '../../store/documents.ts';
+import { ExprScopeProvider, type ExprScope } from '../expr/index.ts';
+import { FormEnvProvider } from '../forms/index.ts';
+import { DiagnosticRow } from '../problems/DiagnosticList.tsx';
+import { DeclarationsSection } from './Declarations.tsx';
+import { DefaultsSection } from './Defaults.tsx';
+import { CalendarsSection, FilesSection, QueuesSection, SchedulerSection } from './Engine.tsx';
+import { GlobalValuesSection } from './GlobalValues.tsx';
+import { ConfigProvider, fieldDiagnostics, useConfigModel, type ConfigModel } from './model.tsx';
+import { ApiSection, ServersSection } from './Network.tsx';
+import { JsonSection, OtherSection } from './Other.tsx';
+import { ReadOnlyBanner } from './parts.tsx';
+import { SECTIONS, isSectionId, sectionOfPath, type SectionId } from './sections.ts';
 
-function DeclaredList({
-  title,
-  icon,
-  items,
-  installed
-}: {
-  title: string;
-  icon: ReactNode;
-  items: DeclaredModule[];
-  installed: Set<string>;
-}) {
-  return (
-    <Card>
-      <CardHeader title={title} icon={icon} actions={<Badge>{items.length}</Badge>} />
-      {items.length ? (
-        <ul className="flex flex-col gap-1.5 px-4 pb-4">
-          {items.map(item => {
-            const ok = installed.has(item.type);
-            return (
-              <li key={item.id} className="flex min-w-0 items-center gap-2 rounded-control bg-tile px-2.5 py-1.5">
-                <StatusDot
-                  status={ok ? 'end' : 'warning'}
-                  size="xs"
-                  label={ok ? 'Module installed' : 'Module not installed'}
-                />
-                <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-fg">{item.id}</span>
-                <span className="truncate text-2xs text-fg-3" title={item.type}>
-                  {shortType(item.type)}
-                </span>
-                {!ok && <Badge tone="warning">not installed</Badge>}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="px-4 pb-4 text-xs text-fg-3">None declared.</p>
-      )}
-    </Card>
-  );
+interface Location {
+  section: SectionId;
+  /** The selected declaration of executors / notifiers / triggers. */
+  item?: string;
 }
 
+/** `#executors/mysql_shop` → { section, item }; a `?path=` (a diagnostic) picks the section of that path. */
+function initialLocation(path: string | undefined): Location {
+  if (path) return { section: sectionOfPath(path) ?? 'json' };
+  const [section, item] = window.location.hash.slice(1).split('/');
+  if (section && isSectionId(section)) return { section, item: item ? decodeURIComponent(item) : undefined };
+  return { section: 'executors' };
+}
+
+/**
+ * The Config page: config.json as forms, one section at a time (executors, notifiers, triggers, global values,
+ * defaults, queues, scheduler, calendars, files & isolation, servers, API, other), and its JSON. Every field
+ * writes through the model operations and the editor bridge: one undo history, saved with the rest.
+ */
 export function ConfigPage({ path }: { path?: string }) {
   const project = useProject();
   const status = useDocuments(s => s.status);
-  const configFile = project.data?.configFile;
-  const text = useFileText(configFile);
-  const dirty = useIsDirty(configFile);
-  const canUndo = useDocuments(s => s.past.length > 0);
-  const canRedo = useDocuments(s => s.future.length > 0);
-  const saving = useDocuments(s => s.saving);
-  const { undo, redo, revert, save } = useDocuments.getState();
-  const config = useMemo(() => readConfig(text), [text]);
-  const installed = useMemo(() => new Set((project.data?.modules ?? []).map(m => m.type)), [project.data]);
-  const diagnostics = useDiagnostics();
-  const fileDiagnostics = diagnostics.filter(d => d.fileId === configFile);
-  const editor = useRef<CodeEditorHandle>(null);
-  const focus = useCallback((t: string) => (path ? locateDiagnostic(t, { path }, 'config') : null), [path]);
+  const model = useConfigModel();
+  const [location, setLocation] = useState<Location>(() => initialLocation(path));
+  const [focusPath, setFocusPath] = useState<string | undefined>(path);
 
-  if (project.isError) {
+  const go = useCallback((section: SectionId, item?: string) => {
+    setLocation({ section, item });
+    const hash = `#${section}${item ? `/${encodeURIComponent(item)}` : ''}`;
+    window.history.replaceState(null, '', `/config${hash}`);
+  }, []);
+  const openPath = useCallback(
+    (target: string) => {
+      go(sectionOfPath(target) ?? 'json');
+      setFocusPath(target);
+    },
+    [go]
+  );
+  useEffect(() => {
+    if (path) openPath(path);
+  }, [path, openPath]);
+  // Back / forward, or a link to another section of this page: read the hash again.
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.pathname !== '/config') return;
+      const next = initialLocation(new URLSearchParams(window.location.search).get('path') ?? undefined);
+      setLocation(current => (current.section === next.section && current.item === next.item ? current : next));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  if (project.isError)
     return (
       <Page>
         <EmptyState
@@ -94,177 +84,357 @@ export function ConfigPage({ path }: { path?: string }) {
         />
       </Page>
     );
-  }
-  const loading = !configFile || status !== 'ready';
 
   return (
     <Page>
-      <PageHeader
-        title="Config"
-        description={
-          configFile
-            ? `${configFile}: modules, global values, queues and servers. Values are shown as written; @ENV is never resolved here.`
-            : 'The config of the project.'
-        }
-        toolbar={
-          <>
-            <Tooltip content="Undo" keys="mod+z">
-              <Button icon={<Undo2 />} disabled={!canUndo} onClick={() => undo()}>
-                Undo
-              </Button>
-            </Tooltip>
-            <Tooltip content="Redo" keys="mod+shift+z">
-              <Button icon={<Redo2 />} disabled={!canRedo} onClick={() => redo()}>
-                Redo
-              </Button>
-            </Tooltip>
-            <Button icon={<RotateCcw />} disabled={!dirty} onClick={() => configFile && revert(configFile)}>
-              Revert file
-            </Button>
-          </>
-        }
-        actions={
-          <Button
-            variant="primary"
-            icon={<Save />}
-            disabled={!dirty}
-            loading={saving}
-            onClick={() => void save()}
-            trailing={<Kbd keys="mod+s" className="border-white/25 bg-white/10 text-white/80" />}
-          >
-            Save
-          </Button>
-        }
-      />
-      {loading ? (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
-          {[0, 1, 2, 3].map(i => (
-            <Skeleton key={i} className="h-40" />
-          ))}
+      <ConfigHeader fileId={model?.fileId ?? project.data?.configFile} />
+      {status !== 'ready' || !project.data ? (
+        <div className="grid grid-cols-[188px_minmax(0,1fr)] gap-6">
+          <Skeleton className="h-96" />
+          <Skeleton className="h-96" />
         </div>
+      ) : !model ? (
+        <Card>
+          <EmptyState
+            icon={<FileJson />}
+            title="There is no config file"
+            description="The Studio opens a project from its config.json: start it in the folder of one."
+          />
+        </Card>
       ) : (
-        <>
-          <ConflictBanner fileId={configFile} />
-          {config.parseError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2.5 rounded-card border border-[color-mix(in_srgb,var(--rs-error)_30%,transparent)] bg-error-soft px-4 py-2.5 text-xs text-fg"
-            >
-              <TriangleAlert className="size-4 text-error" aria-hidden="true" />
-              The text is not valid JSON ({config.parseError}). The summary shows nothing until it is.
-            </div>
-          )}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <DeclaredList title="Executors" icon={<Cog />} items={config.executors} installed={installed} />
-            <DeclaredList title="Notifiers" icon={<Bell />} items={config.notifiers} installed={installed} />
-            <DeclaredList title="Triggers" icon={<Zap />} items={config.triggers} installed={installed} />
-            <Card>
-              <CardHeader title="Global values" actions={<Badge>{config.globalValues.length}</Badge>} />
-              <div className="px-4 pb-3">
-                {config.globalValues.length ? (
-                  <KeyValue
-                    labelWidth="w-32"
-                    items={config.globalValues.map(g => ({
-                      key: g.key,
-                      label: <span className="font-mono">{g.key}</span>,
-                      value: writtenValue(g.value),
-                      mono: true
-                    }))}
-                  />
-                ) : (
-                  <p className="text-xs text-fg-3">None.</p>
-                )}
-              </div>
-            </Card>
-          </div>
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <div className="flex flex-col gap-3">
-              <Card>
-                <CardHeader
-                  title="Queues"
-                  description="general.queues.concurrency"
-                  actions={<Badge>{config.queues.length}</Badge>}
-                />
-                <div className="px-4 pb-3">
-                  {config.queues.length ? (
-                    <KeyValue
-                      items={config.queues.map(q => ({
-                        key: q.name,
-                        label: <span className="font-mono">{q.name}</span>,
-                        value: `${writtenValue(q.limit)} at a time`
-                      }))}
-                    />
-                  ) : (
-                    <p className="text-xs text-fg-3">No queue limits.</p>
-                  )}
-                </div>
-              </Card>
-              <Card>
-                <CardHeader
-                  title="Servers"
-                  icon={<Server />}
-                  description="general.servers, as written"
-                  actions={<Badge>{config.servers.length}</Badge>}
-                />
-                <div className="flex flex-col gap-2 px-4 pb-4">
-                  {config.servers.length ? (
-                    config.servers.map((s, i) => (
-                      <div key={i} className="rounded-control bg-tile px-3 py-1.5">
-                        <KeyValue
-                          labelWidth="w-20"
-                          items={Object.entries(s).map(([k, v]) => ({ key: k, value: writtenValue(v), mono: true }))}
-                        />
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-fg-3">No servers.</p>
-                  )}
-                </div>
-              </Card>
-              <Card>
-                <CardHeader
-                  title="Problems in this file"
-                  actions={
-                    <Badge tone={fileDiagnostics.some(d => d.level === 'error') ? 'error' : 'neutral'}>
-                      {fileDiagnostics.length}
-                    </Badge>
-                  }
-                />
-                {fileDiagnostics.length ? (
-                  <div className="border-t border-line">
-                    <DiagnosticList
-                      diagnostics={fileDiagnostics}
-                      onSelect={d => {
-                        if (!text) return;
-                        const at = locateDiagnostic(text, d, 'config');
-                        if (at) editor.current?.select(at.from, at.to);
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <p className="px-4 pb-4 text-xs text-fg-3">runnerty validate has nothing to say about it.</p>
-                )}
-              </Card>
-            </div>
-            <Card className="flex h-[720px] flex-col overflow-hidden">
-              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
-                <h2 className="text-xs font-semibold text-fg">JSON</h2>
-                <span className="font-mono text-2xs text-fg-3">{configFile}</span>
-                {dirty && <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>unsaved</Badge>}
-              </div>
-              <div className="min-h-0 flex-1">
-                <FileEditor
-                  fileId={configFile}
-                  label="JSON of config.json"
-                  focus={focus}
-                  handle={editor}
-                  conflictBanner={false}
-                />
-              </div>
-            </Card>
-          </div>
-        </>
+        <ConfigProvider value={model}>
+          <ConfigBody model={model} location={location} go={go} focusPath={focusPath} openPath={openPath} />
+        </ConfigProvider>
       )}
     </Page>
+  );
+}
+
+function ConfigHeader({ fileId }: { fileId: string | undefined }) {
+  const dirty = useIsDirty(fileId);
+  const canUndo = useDocuments(s => s.past.length > 0);
+  const canRedo = useDocuments(s => s.future.length > 0);
+  const saving = useDocuments(s => s.saving);
+  const pending = useDocuments(s => Object.keys(s.drafts).length + Object.keys(s.removed).length);
+  const { undo, redo, revert, save } = useDocuments.getState();
+  return (
+    <PageHeader
+      title="Config"
+      description={`${fileId ?? 'config.json'}: modules, values and engine settings. Values are shown as written; @ENV is never resolved here.`}
+      toolbar={
+        <>
+          <Tooltip content="Undo" keys="mod+z">
+            <Button icon={<Undo2 />} disabled={!canUndo} onClick={() => undo()}>
+              Undo
+            </Button>
+          </Tooltip>
+          <Tooltip content="Redo" keys="mod+shift+z">
+            <Button icon={<Redo2 />} disabled={!canRedo} onClick={() => redo()}>
+              Redo
+            </Button>
+          </Tooltip>
+          <Button icon={<RotateCcw />} disabled={!dirty} onClick={() => fileId && revert(fileId)}>
+            Revert file
+          </Button>
+        </>
+      }
+      actions={
+        <Button
+          variant="primary"
+          icon={<Save />}
+          disabled={pending === 0}
+          loading={saving}
+          onClick={() => void save()}
+          trailing={<Kbd keys="mod+s" className="border-white/25 bg-white/10 text-white/80" />}
+        >
+          Save
+        </Button>
+      }
+    />
+  );
+}
+
+function ConfigBody({
+  model,
+  location,
+  go,
+  focusPath,
+  openPath
+}: {
+  model: ConfigModel;
+  location: Location;
+  go: (section: SectionId, item?: string) => void;
+  focusPath: string | undefined;
+  openPath: (path: string) => void;
+}) {
+  const { config, diagnostics, fileId, parseError, editor } = model;
+  const envNames = useProject().data?.env.names;
+  const formEnv = useMemo(
+    () => ({ disabled: !model.writable, diagnostics: fieldDiagnostics(diagnostics), scope: `${fileId}#config` }),
+    [model.writable, diagnostics, fileId]
+  );
+  const scope = useMemo<ExprScope>(() => {
+    const names = (envNames ?? []).map(entry => entry.name);
+    return {
+      chainId: null,
+      envNames: names,
+      items: [
+        ...editor.project.config.globalValues.map(value => ({
+          text: `@GV(${value.name})`,
+          detail: 'global value',
+          section: 'Values' as const
+        })),
+        ...names.map(name => ({ text: `@ENV(${name})`, detail: '.env', section: 'Environment' as const }))
+      ]
+    };
+  }, [editor.project, envNames]);
+  const bySection = useMemo(() => {
+    const map = new Map<SectionId, Diagnostic[]>();
+    for (const d of diagnostics) {
+      const section = sectionOfPath(d.path) ?? 'other';
+      map.set(section, [...(map.get(section) ?? []), d]);
+    }
+    return map;
+  }, [diagnostics]);
+  const counts = useMemo(() => (parseError ? {} : sectionCounts(config)), [config, parseError]);
+  const section = location.section;
+  const content = useRef<HTMLDivElement>(null);
+
+  // Focus a path (a diagnostic, a use in the defaults): the field when it is shown, else the closest card.
+  useEffect(() => {
+    if (!focusPath) return;
+    const timer = window.setTimeout(() => {
+      const root = content.current;
+      if (!root) return;
+      let target: Element | null = null;
+      let probe = focusPath;
+      while (probe && !target) {
+        target = root.querySelector(`[data-field-path="${CSS.escape(probe)}"]`);
+        const cut = Math.max(probe.lastIndexOf('.'), probe.lastIndexOf('['));
+        probe = cut > 0 ? probe.slice(0, cut) : '';
+      }
+      if (!target) return;
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      target.animate(
+        [
+          { boxShadow: '0 0 0 2px rgba(76, 130, 255, 0.85)', backgroundColor: 'rgba(47, 107, 255, 0.10)' },
+          { boxShadow: '0 0 0 2px rgba(76, 130, 255, 0)', backgroundColor: 'rgba(47, 107, 255, 0)' }
+        ],
+        { duration: 1600, easing: 'ease-out' }
+      );
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focusPath, section]);
+
+  return (
+    <FormEnvProvider value={formEnv}>
+      <ExprScopeProvider scope={scope}>
+        <ConflictBanner fileId={fileId} />
+        {parseError ? (
+          <div
+            role="alert"
+            className="flex items-center gap-2.5 rounded-card border border-[color-mix(in_srgb,var(--rs-error)_30%,transparent)] bg-error-soft px-4 py-2.5 text-xs text-fg"
+          >
+            <TriangleAlert className="size-4 shrink-0 text-error" aria-hidden="true" />
+            <span className="flex-1">
+              The text is not valid JSON ({parseError}). The forms are read only until it is.
+            </span>
+            {section !== 'json' && (
+              <Button size="sm" icon={<FileJson />} onClick={() => go('json')}>
+                Open JSON
+              </Button>
+            )}
+          </div>
+        ) : (
+          !editor.writable && (
+            <ReadOnlyBanner
+              reason={`Read only${editor.file.readOnlyReason ? `: ${editor.file.readOnlyReason}` : ''}.`}
+            />
+          )
+        )}
+        <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[188px_minmax(0,1fr)]">
+          <SectionNav current={section} counts={counts} problems={bySection} onGo={id => go(id)} />
+          <div ref={content} className="min-w-0" key={section}>
+            {section !== 'json' && !parseError && (
+              <SectionProblems
+                diagnostics={bySection.get(section) ?? []}
+                container={content}
+                revision={config}
+                onSelect={d => (d.path ? openPath(d.path) : go('json'))}
+              />
+            )}
+            {parseError && section !== 'json' ? (
+              <Card>
+                <EmptyState
+                  compact
+                  icon={<FileJson />}
+                  title="Nothing to show until the text is valid JSON"
+                  description="The forms read config.json as JSON: fix the text first (Undo also brings back the last valid one)."
+                  actions={
+                    <Button size="sm" icon={<FileJson />} onClick={() => go('json')}>
+                      Open JSON
+                    </Button>
+                  }
+                />
+              </Card>
+            ) : section === 'executors' || section === 'notifiers' || section === 'triggers' ? (
+              <DeclarationsSection
+                kind={section === 'executors' ? 'executor' : section === 'notifiers' ? 'notifier' : 'trigger'}
+                item={location.item}
+                onItem={item => go(section, item)}
+                onConfigPath={openPath}
+              />
+            ) : section === 'global-values' ? (
+              <GlobalValuesSection />
+            ) : section === 'defaults' ? (
+              <DefaultsSection />
+            ) : section === 'queues' ? (
+              <QueuesSection />
+            ) : section === 'scheduler' ? (
+              <SchedulerSection />
+            ) : section === 'calendars' ? (
+              <CalendarsSection />
+            ) : section === 'files' ? (
+              <FilesSection />
+            ) : section === 'servers' ? (
+              <ServersSection />
+            ) : section === 'api' ? (
+              <ApiSection />
+            ) : section === 'other' ? (
+              <OtherSection />
+            ) : (
+              <JsonSection path={focusPath} />
+            )}
+          </div>
+        </div>
+      </ExprScopeProvider>
+    </FormEnvProvider>
+  );
+}
+
+/** How many items each section has (shown in the navigation). */
+function sectionCounts(config: Record<string, unknown>): Partial<Record<SectionId, number>> {
+  const length = (value: unknown) => (Array.isArray(value) ? value.length : undefined);
+  const keys = (value: unknown) => (isObject(value) ? Object.keys(value).length : undefined);
+  const globals = config.global_values;
+  const groups = (Array.isArray(globals) ? globals : isObject(globals) ? [globals] : []).flatMap(item =>
+    isObject(item) ? Object.values(item) : []
+  );
+  return {
+    executors: length(config.executors),
+    notifiers: length(config.notifiers),
+    triggers: length(config.triggers),
+    'global-values': groups.reduce<number>((sum, group) => sum + (isObject(group) ? Object.keys(group).length : 1), 0),
+    queues: keys(valueAt(config, ['general', 'queues', 'concurrency'])),
+    servers: length(valueAt(config, ['general', 'servers'])),
+    calendars: keys(valueAt(config, ['general', 'calendars']))
+  };
+}
+
+function SectionNav({
+  current,
+  counts,
+  problems,
+  onGo
+}: {
+  current: SectionId;
+  counts: Partial<Record<SectionId, number>>;
+  problems: Map<SectionId, Diagnostic[]>;
+  onGo: (section: SectionId) => void;
+}) {
+  const groups = [...new Set(SECTIONS.map(section => section.group))];
+  return (
+    <nav aria-label="Sections of the config" className="flex flex-col gap-4 md:sticky md:top-4">
+      {groups.map(group => (
+        <div key={group}>
+          <h2 className="mb-1 px-2.5 text-2xs font-medium text-fg-3">{group}</h2>
+          <ul className="flex flex-col gap-px">
+            {SECTIONS.filter(section => section.group === group).map(section => {
+              const active = section.id === current;
+              const list = problems.get(section.id) ?? [];
+              const level = list.some(d => d.level === 'error')
+                ? 'error'
+                : list.some(d => d.level === 'warning')
+                  ? 'warning'
+                  : list.length
+                    ? 'info'
+                    : null;
+              const count = counts[section.id];
+              return (
+                <li key={section.id}>
+                  <a
+                    href={`/config#${section.id}`}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={event => {
+                      event.preventDefault();
+                      onGo(section.id);
+                    }}
+                    className={cn(
+                      'flex h-8 items-center gap-2 rounded-control px-2.5 text-[13px] transition-colors duration-(--rs-fast)',
+                      active ? 'bg-tile-hover font-medium text-fg' : 'text-fg-2 hover:bg-tile hover:text-fg'
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{section.label}</span>
+                    {level && (
+                      <span
+                        role="img"
+                        aria-label={`${list.length} problem${list.length === 1 ? '' : 's'}`}
+                        title={`${list.length} problem${list.length === 1 ? '' : 's'}`}
+                        className={cn(
+                          'size-1.5 rounded-full',
+                          level === 'error' ? 'bg-error' : level === 'warning' ? 'bg-warning' : 'bg-info'
+                        )}
+                      />
+                    )}
+                    {count !== undefined && <span className="tabular text-2xs text-fg-3">{count}</span>}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * Diagnostics of the section that no field shows (no path, or a field that is not on screen: under "More
+ * options", inside a JSON value). Fields show their own.
+ */
+function SectionProblems({
+  diagnostics,
+  container,
+  revision,
+  onSelect
+}: {
+  diagnostics: Diagnostic[];
+  container: RefObject<HTMLDivElement | null>;
+  /** Changes when what is on screen may have changed (the config object). */
+  revision: unknown;
+  onSelect: (d: Diagnostic) => void;
+}) {
+  const [unplaced, setUnplaced] = useState<Diagnostic[]>([]);
+  // After the section renders (the fields on screen are known only then), and again when the config changes.
+  useEffect(() => {
+    const root = container.current;
+    const next = diagnostics.filter(d => !d.path || !root?.querySelector(`[data-field-path="${CSS.escape(d.path)}"]`));
+    setUnplaced(current => (current.length === next.length && current.every((d, i) => d === next[i]) ? current : next));
+  }, [diagnostics, container, revision]);
+  if (unplaced.length === 0) return null;
+  return (
+    <Card className="mb-4 overflow-hidden">
+      <header className="flex items-center gap-2 px-4 pt-3 pb-2">
+        <h3 className="text-xs font-semibold text-fg">Problems here</h3>
+        <span className="text-2xs text-fg-3">from runnerty validate</span>
+      </header>
+      <ul className="divide-y divide-line border-t border-line">
+        {unplaced.map((d, index) => (
+          <li key={`${d.code}:${d.path}:${index}`}>
+            <DiagnosticRow diagnostic={d} onSelect={onSelect} />
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
