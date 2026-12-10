@@ -1,0 +1,6 @@
+{
+  "name": "runnerty-studio-demo-fixture",
+  "private": true,
+  "description": "A sample Runnerty 4 project used by the tests. Its scripts in js/ are CommonJS.",
+  "type": "commonjs"
+}

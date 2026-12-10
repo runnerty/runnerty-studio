@@ -90,6 +90,7 @@ function RunChip({ state }: { state: NodeRunState }) {
     <Tooltip content={runTitle(state)}>
       <span
         tabIndex={-1}
+        role="img"
         className="rs-run-chip"
         data-status={state.status}
         aria-label={`Run state: ${runTitle(state)}`}
@@ -200,6 +201,7 @@ export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
     <div
       className={cn('rs-node rs-start', selected && 'is-selected')}
       aria-label={`Start of ${node.header.id ?? 'the chain'}`}
+      aria-current={selected ? 'true' : undefined}
     >
       <div className="rs-start-head">
         <span className="rs-start-icon" aria-hidden="true">
@@ -270,6 +272,7 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
       )}
       style={style}
       aria-label={`Process ${label}${node.name ? `, ${node.name}` : ''}`}
+      aria-current={selected ? 'true' : undefined}
       title={link.reason ?? undefined}
     >
       {node.perRow && (
@@ -362,6 +365,7 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
         link.state && `link-${link.state}`
       )}
       aria-label={`for_each ${node.id}: ${node.forEach.text}`}
+      aria-current={selected ? 'true' : undefined}
       title={link.reason ?? undefined}
     >
       <div className="rs-container-head">

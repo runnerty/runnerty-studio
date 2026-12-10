@@ -77,13 +77,15 @@ export function relative(iso: string | Date, now = Date.now()): string {
   const abs = Math.abs(diff);
   const minute = 60_000;
   let text: string;
+  // Round to whole minutes first, then split: rounding the parts apart gives "1 h 60 min".
+  const minutes = Math.round(abs / minute);
   if (abs < minute) text = 'less than a minute';
-  else if (abs < 60 * minute) text = `${Math.round(abs / minute)} min`;
-  else if (abs < 36 * 60 * minute) {
-    const h = Math.floor(abs / (60 * minute));
-    const m = Math.round((abs % (60 * minute)) / minute);
+  else if (minutes < 60) text = `${minutes} min`;
+  else if (minutes < 36 * 60) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
     text = m && h < 10 ? `${h} h ${m} min` : `${h} h`;
-  } else text = `${Math.round(abs / (24 * 60 * minute))} days`;
+  } else text = `${Math.round(minutes / (24 * 60))} days`;
   return diff >= 0 ? `in ${text}` : `${text} ago`;
 }
 
