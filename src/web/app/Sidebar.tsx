@@ -1,13 +1,17 @@
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   CalendarClock,
   ChevronsUpDown,
   Copy,
   FlaskConical,
+  FolderTree,
   KeyRound,
   LayoutGrid,
+  Network,
   Package,
   Play,
+  Plus,
   Search,
   Settings2,
   TriangleAlert,
@@ -20,6 +24,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
+  Input,
   Kbd,
   Skeleton,
   StatusDot,
@@ -30,8 +35,10 @@ import {
 import type { DotStatus } from '../ui/index.ts';
 import { useProject } from '../client/queries.ts';
 import { useDocuments } from '../store/documents.ts';
-import { useChains, useDiagnostics, useProblemsByChain } from '../store/project.ts';
-import { startWord } from '../lib/chains.ts';
+import { useDiagnostics } from '../store/project.ts';
+import { ChainActionsButton, ChainContextMenu, openCreateChain } from '../features/chain-actions/index.ts';
+import { useChainList } from '../features/chains/model.ts';
+import type { ChainListItem } from '../features/chains/model.ts';
 import { paths, useRoute } from './router.ts';
 import type { Route } from './router.ts';
 import { useCommandPalette } from './CommandPalette.tsx';
@@ -81,8 +88,13 @@ function NavItem({
   );
 }
 
-function SectionHeading({ children }: { children: ReactNode }) {
-  return <h2 className="mb-1 px-2.5 text-2xs font-medium text-fg-3">{children}</h2>;
+function SectionHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-1 flex h-5 items-center justify-between pl-2.5 pr-1">
+      <h2 className="text-2xs font-medium text-fg-3">{children}</h2>
+      {action}
+    </div>
+  );
 }
 
 function sectionOf(route: Route): string {
@@ -163,21 +175,97 @@ function SearchButton() {
 }
 
 function chainStatus(
-  dirty: boolean,
+  state: ChainListItem['fileState'],
   problems: { error: number; warning: number } | undefined,
   parseError: boolean
 ): DotStatus {
   if (parseError || problems?.error) return 'error';
   if (problems?.warning) return 'warning';
-  if (dirty) return 'dirty';
+  if (state !== 'clean') return 'dirty';
   return 'neutral';
 }
 
+/** Above this many chains the list gets a filter. */
+const FILTER_FROM = 8;
+
+function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
+  const { chain, problems: p, fileState: state } = item;
+  const dot = chainStatus(state, p, Boolean(chain.parseError));
+  const label = [
+    state === 'new' && 'new, not saved yet',
+    state === 'modified' && 'unsaved changes',
+    p?.error && `${p.error} errors`,
+    p?.warning && `${p.warning} warnings`,
+    chain.parseError && 'invalid JSON'
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return (
+    <li className="group/item relative">
+      <ChainContextMenu chainId={chain.id}>
+        <a
+          href={paths.chain(chain.id)}
+          aria-current={active ? 'page' : undefined}
+          title={chain.name ? `${chain.id} — ${chain.name}` : chain.id}
+          className={cn(
+            'group flex h-[30px] items-center gap-2.5 rounded-control px-2.5 text-[12.5px] transition-colors',
+            active ? 'bg-pill font-medium text-on-light' : 'text-fg-2 hover:bg-tile hover:text-fg'
+          )}
+        >
+          <span className="flex w-4 justify-center">
+            <StatusDot
+              status={dot}
+              label={null}
+              className={cn(
+                dot === 'neutral' && (active ? 'bg-on-light/25' : 'bg-fg-4'),
+                dot === 'dirty' && active && 'bg-on-light'
+              )}
+            />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{chain.id}</span>
+          {label && <span className="sr-only">({label})</span>}
+          {state === 'new' ? (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'rounded-[4px] px-1 text-[10px] font-medium leading-4 group-hover/item:invisible group-focus-within/item:invisible',
+                active ? 'bg-on-light/10 text-on-light/70' : 'bg-accent-soft text-[#9db9ff]'
+              )}
+            >
+              new
+            </span>
+          ) : (
+            <span
+              className={cn(
+                'text-2xs group-hover/item:invisible group-focus-within/item:invisible',
+                active ? 'text-on-light/55' : 'text-fg-4 group-hover:text-fg-3'
+              )}
+            >
+              {item.start}
+            </span>
+          )}
+        </a>
+      </ChainContextMenu>
+      <span
+        className={cn(
+          'absolute right-1 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity',
+          'group-hover/item:opacity-100 group-focus-within/item:opacity-100 has-[[data-state=open]]:opacity-100'
+        )}
+      >
+        <ChainActionsButton
+          chainId={chain.id}
+          size="xs"
+          className={active ? 'text-on-light/60 hover:bg-on-light/10 hover:text-on-light' : undefined}
+        />
+      </span>
+    </li>
+  );
+}
+
 function ChainList({ route }: { route: Route }) {
-  const chains = useChains();
-  const problems = useProblemsByChain();
-  const drafts = useDocuments(s => s.drafts);
+  const items = useChainList();
   const status = useDocuments(s => s.status);
+  const [query, setQuery] = useState('');
   if (status !== 'ready') {
     return (
       <div className="flex flex-col gap-2 px-2.5 py-1" aria-hidden="true">
@@ -187,53 +275,57 @@ function ChainList({ route }: { route: Route }) {
       </div>
     );
   }
-  if (!chains.length) return <p className="px-2.5 text-2xs text-fg-3">No chains in the plan.</p>;
+  if (!items.length)
+    return (
+      <p className="px-2.5 text-2xs text-fg-3">
+        No chains in the plan.{' '}
+        <button type="button" className="text-fg-2 underline underline-offset-2" onClick={() => void openCreateChain()}>
+          Create one
+        </button>
+      </p>
+    );
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? items.filter(i => i.chain.id.toLowerCase().includes(q) || i.chain.name?.toLowerCase().includes(q))
+    : items;
+  const grouped = items.some(i => i.namespace);
+  const groups = grouped
+    ? [...new Set(shown.map(i => i.namespace ?? ''))]
+        .sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
+        .map(name => ({ name, items: shown.filter(i => (i.namespace ?? '') === name) }))
+    : [{ name: '', items: shown }];
+  const isActive = (id: string) => route.name === 'chain' && route.id === id;
   return (
-    <ul className="flex flex-col gap-px">
-      {chains.map(chain => {
-        const active = route.name === 'chain' && route.id === chain.id;
-        const dirty = drafts[chain.fileId] !== undefined;
-        const p = problems.get(chain.id);
-        const dot = chainStatus(dirty, p, Boolean(chain.parseError));
-        const label = [
-          dirty && 'unsaved changes',
-          p?.error && `${p.error} errors`,
-          p?.warning && `${p.warning} warnings`,
-          chain.parseError && 'invalid JSON'
-        ]
-          .filter(Boolean)
-          .join(', ');
-        return (
-          <li key={`${chain.fileId}:${chain.id}`}>
-            <a
-              href={paths.chain(chain.id)}
-              aria-current={active ? 'page' : undefined}
-              title={chain.name ? `${chain.id} — ${chain.name}` : chain.id}
-              className={cn(
-                'group flex h-[30px] items-center gap-2.5 rounded-control px-2.5 text-[12.5px] transition-colors',
-                active ? 'bg-pill font-medium text-on-light' : 'text-fg-2 hover:bg-tile hover:text-fg'
-              )}
-            >
-              <span className="flex w-4 justify-center">
-                <StatusDot
-                  status={dot}
-                  label={label || null}
-                  className={cn(
-                    dot === 'neutral' && (active ? 'bg-on-light/25' : 'bg-fg-4'),
-                    dot === 'dirty' && active && 'bg-on-light'
-                  )}
-                />
-              </span>
-              <span className="min-w-0 flex-1 truncate">{chain.id}</span>
-              {dirty && <span className="sr-only">(unsaved)</span>}
-              <span className={cn('text-2xs', active ? 'text-on-light/55' : 'text-fg-4 group-hover:text-fg-3')}>
-                {startWord(chain)}
-              </span>
-            </a>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col gap-1.5">
+      {items.length > FILTER_FROM && (
+        <Input
+          size="sm"
+          icon={<Search />}
+          placeholder="Filter chains"
+          aria-label="Filter the chains of the sidebar"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => e.key === 'Escape' && setQuery('')}
+          className="mx-0.5 mb-0.5"
+        />
+      )}
+      {shown.length === 0 && <p className="px-2.5 text-2xs text-fg-3">No chain matches “{query}”.</p>}
+      {groups.map(group => (
+        <div key={group.name || '-'} className="flex flex-col gap-px">
+          {grouped && (
+            <h3 className="flex items-center gap-1.5 px-2.5 pt-1 pb-0.5 text-[10.5px] font-medium text-fg-4">
+              <FolderTree className="size-3" aria-hidden="true" />
+              {group.name || 'No namespace'}
+            </h3>
+          )}
+          <ul className="flex flex-col gap-px" aria-label={grouped ? `Namespace ${group.name || 'none'}` : undefined}>
+            {group.items.map(item => (
+              <ChainLink key={`${item.chain.fileId}:${item.chain.id}`} item={item} active={isActive(item.chain.id)} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -291,6 +383,7 @@ export function Sidebar() {
         <ul className="flex flex-col gap-0.5">
           <NavItem href={paths.overview()} icon={<LayoutGrid />} label="Overview" active={section === 'overview'} />
           <NavItem href={paths.chains()} icon={<Workflow />} label="Chains" active={section === 'chains'} />
+          <NavItem href={paths.map()} icon={<Network />} label="Map" active={section === 'map'} />
           <NavItem
             href={paths.schedules()}
             icon={<CalendarClock />}
@@ -312,7 +405,21 @@ export function Sidebar() {
           />
         </ul>
         <div>
-          <SectionHeading>Chains</SectionHeading>
+          <SectionHeading
+            action={
+              <button
+                type="button"
+                aria-label="New chain"
+                title="New chain"
+                onClick={() => void openCreateChain()}
+                className="flex size-5 items-center justify-center rounded-[5px] text-fg-3 transition-colors hover:bg-tile-hover hover:text-fg"
+              >
+                <Plus className="size-3.5" />
+              </button>
+            }
+          >
+            Chains
+          </SectionHeading>
           <ChainList route={route} />
         </div>
         <div>

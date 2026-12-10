@@ -14,6 +14,7 @@ import type { Route } from './router.ts';
 const titles: Partial<Record<Route['name'], string>> = {
   overview: 'Overview',
   chains: 'Chains',
+  map: 'Map',
   schedules: 'Schedules',
   runs: 'Runs',
   config: 'Config',

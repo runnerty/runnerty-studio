@@ -15,6 +15,7 @@ import { SessionExpired, Splash, Unreachable } from './StatusScreens.tsx';
 import { OverviewPage } from '../features/overview/OverviewPage.tsx';
 import { ChainsPage } from '../features/chains/ChainsPage.tsx';
 import { ChainPage } from '../features/chains/ChainPage.tsx';
+import { MapPage } from '../features/map/MapPage.tsx';
 import { SchedulesPage } from '../features/schedules/SchedulesPage.tsx';
 import { ProblemsPage } from '../features/problems/ProblemsPage.tsx';
 import { ConfigPage } from '../features/config/ConfigPage.tsx';
@@ -31,6 +32,8 @@ function Page({ route }: { route: Route }) {
       return <OverviewPage />;
     case 'chains':
       return <ChainsPage />;
+    case 'map':
+      return <MapPage chain={route.chain} />;
     case 'chain':
       return <ChainPage key={route.id} id={route.id} focus={{ process: route.process, path: route.path }} />;
     case 'schedules':

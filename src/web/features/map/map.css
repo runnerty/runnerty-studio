@@ -1,0 +1,116 @@
+/*
+ * The map of chains (features/map): React Flow chrome on the design tokens. Plain CSS, its own class so it does
+ * not depend on the chain canvas styles.
+ */
+.rs-map {
+  position: relative;
+  outline: none;
+  background: var(--rs-bg);
+}
+.rs-map .react-flow {
+  --xy-edge-stroke-default: rgba(255, 255, 255, 0.4);
+  background: transparent;
+}
+.rs-map .react-flow__pane {
+  cursor: default;
+}
+.rs-map .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+.rs-map .react-flow__node {
+  cursor: default;
+}
+.rs-map .react-flow__node:focus,
+.rs-map .react-flow__node:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.rs-map .react-flow__node:focus-visible .rs-map-card {
+  box-shadow: var(--rs-focus-ring);
+}
+.rs-map .react-flow__node-mapGroup {
+  pointer-events: none;
+}
+.rs-map .react-flow__edge {
+  transition: opacity var(--rs-medium) var(--rs-ease);
+}
+.rs-map .react-flow__edge.rs-dim {
+  opacity: 0.18;
+}
+.rs-map .react-flow__node {
+  transition: opacity var(--rs-medium) var(--rs-ease);
+}
+.rs-map .react-flow__node.rs-dim {
+  opacity: 0.4;
+}
+.rs-map .react-flow__edge-textbg {
+  fill: var(--rs-raised);
+}
+.rs-map .react-flow__edge-text {
+  font-family: var(--rs-font-mono);
+  font-size: 10px;
+}
+
+.rs-map .react-flow__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--rs-line-strong);
+  border-radius: var(--rs-radius-control);
+  background: var(--rs-raised);
+  box-shadow: var(--rs-shadow-float);
+  margin: 12px;
+}
+.rs-map .react-flow__controls-button {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--rs-fg-2);
+  padding: 0;
+}
+.rs-map .react-flow__controls-button:hover {
+  background: var(--rs-tile-hover);
+  color: var(--rs-fg);
+}
+.rs-map .react-flow__controls-button svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  max-width: none;
+  max-height: none;
+}
+.rs-map .react-flow__minimap {
+  margin: 12px;
+  border: 1px solid var(--rs-line-strong);
+  border-radius: var(--rs-radius-control);
+  overflow: hidden;
+  box-shadow: var(--rs-shadow-float);
+}
+.rs-map .react-flow__minimap-mask {
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1;
+}
+.rs-map .react-flow__attribution {
+  background: transparent;
+  padding: 2px 6px;
+  font-size: 9px;
+  opacity: 0.45;
+}
+.rs-map .react-flow__attribution a {
+  color: var(--rs-fg-3);
+}
+.rs-map .react-flow__handle {
+  width: 6px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}

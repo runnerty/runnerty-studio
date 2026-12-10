@@ -8,6 +8,8 @@ import { useSyncExternalStore } from 'react';
 export type Route =
   | { name: 'overview' }
   | { name: 'chains' }
+  /** The map of chains; `chain` is the chain selected in it. */
+  | { name: 'map'; chain?: string }
   /** `process` and `path` point at what to focus (a diagnostic's target): the next wave's canvas and inspector. */
   | { name: 'chain'; id: string; process?: string; path?: string }
   | { name: 'schedules'; chain?: string }
@@ -41,6 +43,9 @@ export function parseLocation(pathname: string, search: string): Route {
     case 'chains':
       if (parts.length === 1) return { name: 'chains' };
       if (parts.length === 2) return { name: 'chain', id: parts[1], process: opt('process'), path: opt('path') };
+      break;
+    case 'map':
+      if (parts.length === 1) return { name: 'map', chain: opt('chain') };
       break;
     case 'schedules':
       if (parts.length === 1) return { name: 'schedules', chain: opt('chain') };
@@ -79,6 +84,7 @@ export const paths = {
   chains: () => '/chains',
   chain: (id: string, focus?: { process?: string; path?: string }) =>
     withQuery(`/chains/${encodeURIComponent(id)}`, { process: focus?.process, path: focus?.path }),
+  map: (chain?: string) => withQuery('/map', { chain }),
   schedules: (chain?: string) => withQuery('/schedules', { chain }),
   runs: () => '/runs',
   run: (id: string) => `/runs/${encodeURIComponent(id)}`,

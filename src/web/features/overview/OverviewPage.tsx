@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowUpRight, CalendarClock, Copy, RefreshCw, TriangleAlert, Workflow } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, Copy, Network, Plus, RefreshCw, TriangleAlert, Workflow } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -25,6 +25,16 @@ import { ChainsTable } from '../chains/ChainsTable.tsx';
 import { useChainRows } from '../chains/model.ts';
 import { ModulesByKind } from '../project/ModulesPage.tsx';
 import { EnvList } from '../project/EnvironmentPage.tsx';
+import { openCreateChain } from '../chain-actions/index.ts';
+import { MapPreview } from '../map/MapPreview.tsx';
+import { UnsavedChains } from './UnsavedChains.tsx';
+
+function mapDescription(chains: number, after: number): string {
+  if (!chains) return 'No chains yet.';
+  return after
+    ? 'How chains start after each other, and their queues.'
+    : 'Each chain starts on its own: by schedule, hook or by hand.';
+}
 
 function KpiSkeleton() {
   return (
@@ -53,6 +63,8 @@ export function OverviewPage() {
   const { rows, loading } = useChainRows(20);
 
   const counts = countByLevel(diagnostics);
+  const dependsLinks = rows.filter(r => r.chain.dependsChains.length > 0).length;
+  const queueCount = new Set(rows.map(r => r.chain.queue).filter(Boolean)).size;
   const total = diagnostics.length;
   const execType = useMemo(() => new Map(config.executors.map(e => [e.id, shortType(e.type)])), [config]);
 
@@ -133,6 +145,9 @@ export function OverviewPage() {
             <Button icon={<CalendarClock />} onClick={() => navigate(paths.schedules())}>
               Next occurrences
             </Button>
+            <Button icon={<Plus />} onClick={() => void openCreateChain()}>
+              New chain
+            </Button>
           </>
         }
         actions={
@@ -147,6 +162,8 @@ export function OverviewPage() {
           )
         }
       />
+
+      {ready && <UnsavedChains />}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         {!ready ? (
@@ -275,7 +292,40 @@ export function OverviewPage() {
         )}
       </Card>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-4">
+        <Card className="flex flex-col">
+          <CardHeader
+            title="Map of chains"
+            description={mapDescription(rows.length, dependsLinks)}
+            actions={
+              <Button size="sm" variant="subtle" trailing={<ArrowUpRight />} onClick={() => navigate(paths.map())}>
+                Map
+              </Button>
+            }
+          />
+          <CardBody className="flex flex-1 flex-col justify-center">
+            {ready && rows.length ? (
+              <a
+                href={paths.map()}
+                aria-label="Open the map of chains"
+                className="block rounded-control border border-line bg-canvas/60 p-2 transition-colors hover:border-line-strong"
+              >
+                <MapPreview height={188} />
+              </a>
+            ) : (
+              <Skeleton className="h-48" />
+            )}
+            {ready && (
+              <p className="mt-2.5 flex items-center gap-1.5 text-2xs text-fg-3">
+                <Network className="size-3" aria-hidden="true" />
+                {queueCount ? `${queueCount} queue${queueCount === 1 ? '' : 's'} · ` : ''}
+                {dependsLinks
+                  ? `${dependsLinks} chain${dependsLinks === 1 ? '' : 's'} start after another`
+                  : 'No chain starts after another'}
+              </p>
+            )}
+          </CardBody>
+        </Card>
         <Card className="flex flex-col">
           <CardHeader
             title="Processes per chain"

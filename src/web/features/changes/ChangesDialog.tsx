@@ -29,6 +29,11 @@ export interface ConfirmOptions extends ApplyOptions {
   confirmLabel?: string;
   /** The primary button in red (delete a chain). */
   danger?: boolean;
+  /**
+   * How to present `remaining`: default "Not changed: check these by hand" (free text that names what is
+   * renamed). A delete passes e.g. `{ title: 'Tests that will fail', description: 'They test this chain…' }`.
+   */
+  remainingLabel?: { title: string; description?: string };
 }
 
 export function confirmProjectChange(
@@ -90,7 +95,10 @@ function ChangesDialog({
   const created = result.create ?? [];
   const removed = result.remove ?? [];
   const byFile = new Map<string, ChangePreview[]>();
+  const wholeFiles = new Set([...created.map(c => c.fileId), ...removed]);
   for (const change of result.preview) {
+    // A created or removed file is shown once, by its header, not as a line change too.
+    if (wholeFiles.has(change.fileId)) continue;
     const list = byFile.get(change.fileId) ?? [];
     list.push(change);
     byFile.set(change.fileId, list);
@@ -153,11 +161,13 @@ function ChangesDialog({
         {result.remaining && result.remaining.length > 0 && (
           <div className="rounded-control border border-warning/30 bg-warning/5 p-3">
             <p className="flex items-center gap-1.5 text-xs font-medium text-warning">
-              <TriangleAlert className="size-3.5" /> Not changed: check these by hand
+              <TriangleAlert className="size-3.5" />{' '}
+              {options.remainingLabel?.title ?? 'Not changed: check these by hand'}
             </p>
             <p className="mt-1 text-2xs text-fg-3">
-              They name it in free text (a command, a message, an expected value) or in a way the Studio cannot rewrite
-              safely.
+              {options.remainingLabel
+                ? options.remainingLabel.description
+                : 'They name it in free text (a command, a message, an expected value) or in a way the Studio cannot rewrite safely.'}
             </p>
             <References references={result.remaining} />
           </div>

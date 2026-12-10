@@ -1,11 +1,14 @@
 /** The chains of the project joined with what the server knows of them: one row per chain for tables. */
 import { useMemo } from 'react';
 import type { ExplainOccurrence, InspectedChain } from '../../../shared/api.ts';
+import { chainsOfText, startWord } from '../../lib/chains.ts';
 import type { ChainInfo } from '../../lib/chains.ts';
 import { useExplainMany, useInspect } from '../../client/queries.ts';
 import { useDocuments } from '../../store/documents.ts';
+import type { FileState } from '../../store/documents.ts';
 import { useChains, useProblemsByChain } from '../../store/project.ts';
 import type { ProblemCount } from '../../store/project.ts';
+import { useProjectModel } from '../chain-editor/useChainEditor.ts';
 
 export type StartKind = 'schedule' | 'webhook' | 'after' | 'trigger' | 'manual';
 
@@ -27,6 +30,10 @@ export interface ChainRow {
   tz?: string;
   problems?: ProblemCount;
   dirty: boolean;
+  /** How its file stands: `new` for a chain created in the draft (not on disk yet). */
+  fileState: Exclude<FileState, 'removed'>;
+  /** `namespace` of the chain (`runnerty -n NAME` loads only those). */
+  namespace?: string;
   /** Processes of the chain itself (a for_each container counts as one). */
   processCount: number;
   /** Processes inside for_each containers (run once per row). */
@@ -57,10 +64,12 @@ function startsFromFile(chain: ChainInfo): StartLine[] {
 }
 
 export function useChainRows(nextCount = 20): { rows: ChainRow[]; loading: boolean; inspectError?: string } {
-  const chains = useChains();
+  const chains = useAllChains();
   const inspect = useInspect();
   const problems = useProblemsByChain();
   const drafts = useDocuments(s => s.drafts);
+  const created = useDocuments(s => s.created);
+  const namespaces = useNamespaces();
   const scheduled = useMemo(() => chains.filter(c => c.triggers.some(t => t.kind === 'schedule')), [chains]);
   const explains = useExplainMany(scheduled.map(c => ({ id: c.id, next: nextCount })));
   const explainData = explains.map(q => q.data);
@@ -96,6 +105,9 @@ export function useChainRows(nextCount = 20): { rows: ChainRow[]; loading: boole
         tz: chain.triggers.find(t => t.kind === 'schedule')?.tz,
         problems: problems.get(chain.id),
         dirty: drafts[chain.fileId] !== undefined,
+        fileState:
+          created[chain.fileId] !== undefined ? 'new' : drafts[chain.fileId] !== undefined ? 'modified' : 'clean',
+        namespace: namespaces.get(chain.id),
         // As `runnerty validate` counts them: a for_each with its own processes is a container, not a process.
         processCount: chain.processes.filter(p => !p.parent && !chain.processes.some(q => q.parent === p.id)).length,
         rowProcessCount: chain.processes.filter(p => p.parent).length
@@ -103,11 +115,73 @@ export function useChainRows(nextCount = 20): { rows: ChainRow[]; loading: boole
     });
     // explainData / explainLoading are read through explainKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chains, inspect.data, problems, drafts, scheduled, explainKey]);
+  }, [chains, inspect.data, problems, drafts, created, namespaces, scheduled, explainKey]);
 
   return {
     rows,
     loading: inspect.isLoading,
     inspectError: inspect.data?.error ?? (inspect.error ? String(inspect.error.message) : undefined)
   };
+}
+
+/** `namespace` of each chain, read from the project as edited. */
+export function useNamespaces(): Map<string, string> {
+  const project = useProjectModel();
+  return useMemo(() => {
+    const map = new Map<string, string>();
+    for (const chain of project.chains) {
+      const namespace = chain.value?.namespace;
+      if (chain.id && typeof namespace === 'string' && namespace !== '') map.set(chain.id, namespace);
+    }
+    return map;
+  }, [project]);
+}
+
+/**
+ * Every chain of the plan: those of chain files (`useChains`, which keeps a chain whose draft does not parse),
+ * plus the chains the plan holds inline (which have no file of their own).
+ */
+export function useAllChains(): ChainInfo[] {
+  const fromFiles = useChains();
+  const project = useProjectModel();
+  return useMemo(() => {
+    const known = new Set(fromFiles.map(chain => chain.id));
+    const inline: ChainInfo[] = [];
+    for (const chain of project.chains) {
+      if (!chain.id || known.has(chain.id) || !chain.value || chain.chainPath !== undefined) continue;
+      inline.push(...chainsOfText(chain.fileId, JSON.stringify(chain.value)).chains);
+    }
+    return inline.length ? [...fromFiles, ...inline] : fromFiles;
+  }, [fromFiles, project]);
+}
+
+/** One chain as the sidebar lists it. */
+export interface ChainListItem {
+  chain: ChainInfo;
+  /** `cron`, `hook`, `after`, `trigger`, `manual`. */
+  start: string;
+  fileState: Exclude<FileState, 'removed'>;
+  namespace?: string;
+  problems?: ProblemCount;
+}
+
+/** The chains of the plan for lists (the sidebar), with their file state, namespace and problems. */
+export function useChainList(): ChainListItem[] {
+  const chains = useAllChains();
+  const problems = useProblemsByChain();
+  const drafts = useDocuments(s => s.drafts);
+  const created = useDocuments(s => s.created);
+  const namespaces = useNamespaces();
+  return useMemo(
+    () =>
+      chains.map(chain => ({
+        chain,
+        start: startWord(chain),
+        fileState:
+          created[chain.fileId] !== undefined ? 'new' : drafts[chain.fileId] !== undefined ? 'modified' : 'clean',
+        namespace: namespaces.get(chain.id),
+        problems: problems.get(chain.id)
+      })),
+    [chains, problems, drafts, created, namespaces]
+  );
 }

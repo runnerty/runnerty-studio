@@ -1,0 +1,194 @@
+/** The nodes of the map of chains: a chain card, a chain the plan does not have, and a group (queue / namespace). */
+import type { ReactNode } from 'react';
+import { Handle, Position } from '@xyflow/react';
+import type { Node, NodeProps } from '@xyflow/react';
+import { Ban, CircleHelp, Clock, FlaskConical, Hand, Link2, Repeat, Webhook, Workflow, Zap } from 'lucide-react';
+import { navigate, paths } from '../../app/router.ts';
+import { StatusDot, cn } from '../../ui/index.ts';
+import { MAX_STARTS } from './layout.ts';
+import type { MapChain, MapGrouping, MapStartKind } from './model.ts';
+
+export interface ChainNodeData extends Record<string, unknown> {
+  chain: MapChain;
+  /** Color of its group, when grouped. */
+  color?: string;
+}
+export interface UnknownNodeData extends Record<string, unknown> {
+  id: string;
+  /** The chains that name it. */
+  by: string[];
+}
+export interface GroupNodeData extends Record<string, unknown> {
+  name: string;
+  grouping: Exclude<MapGrouping, 'none'>;
+  color: string;
+  count: number;
+  /** `general.queues.concurrency` of a queue (unlisted: one at a time). */
+  concurrency?: number;
+}
+
+export type ChainFlowNode = Node<ChainNodeData, 'chain'>;
+export type UnknownFlowNode = Node<UnknownNodeData, 'unknown'>;
+export type GroupFlowNode = Node<GroupNodeData, 'mapGroup'>;
+export type MapFlowNode = ChainFlowNode | UnknownFlowNode | GroupFlowNode;
+
+const START_ICONS: Record<MapStartKind, ReactNode> = {
+  schedule: <Clock />,
+  webhook: <Webhook />,
+  after: <Link2 />,
+  manual: <Hand />,
+  trigger: <Zap />,
+  disabled: <Ban />
+};
+
+export function StartIcon({ kind, className }: { kind: MapStartKind; className?: string }) {
+  return (
+    <span className={cn('flex shrink-0 text-fg-3 [&_svg]:size-3', className)} aria-hidden="true">
+      {START_ICONS[kind]}
+    </span>
+  );
+}
+
+/** The dots of a chain: problems (red / amber) and unsaved (white), with what they mean. */
+export function ChainDots({ chain }: { chain: MapChain }) {
+  const p = chain.problems;
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {p?.error ? (
+        <StatusDot status="error" label={`${p.error} error${p.error > 1 ? 's' : ''}`} />
+      ) : p?.warning ? (
+        <StatusDot status="warning" label={`${p.warning} warning${p.warning > 1 ? 's' : ''}`} />
+      ) : null}
+      {chain.fileState === 'new' ? (
+        <span className="rounded-[4px] bg-accent-soft px-1 text-[10px] font-medium leading-4 text-[#9db9ff]">new</span>
+      ) : chain.fileState === 'modified' ? (
+        <StatusDot status="dirty" label="Unsaved changes" />
+      ) : null}
+    </span>
+  );
+}
+
+function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
+  const { chain, color } = data;
+  const starts = chain.starts.slice(0, MAX_STARTS);
+  const more = chain.starts.length - starts.length;
+  const label = `Chain ${chain.id}`;
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      onDoubleClick={() => navigate(paths.chain(chain.id))}
+      className={cn(
+        'rs-map-card relative flex h-full w-full flex-col rounded-[10px] border bg-card px-3 pt-2.5 pb-2 font-sans',
+        'shadow-[0_1px_0_rgba(255,255,255,0.03)_inset,0_8px_24px_-16px_rgba(0,0,0,0.9)] transition-colors',
+        selected ? 'border-accent-line ring-1 ring-accent-line' : 'border-line-strong hover:border-line-focus',
+        chain.disabled && 'opacity-60'
+      )}
+      style={color ? { boxShadow: `inset 3px 0 0 ${color}` } : undefined}
+    >
+      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <Handle type="source" position={Position.Right} isConnectable={false} />
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-[6px] bg-tile-hover text-fg-2 [&_svg]:size-3">
+          {chain.iterable ? <Repeat /> : <Workflow />}
+        </span>
+        <span
+          className="min-w-0 flex-1 truncate text-[12.5px] font-semibold tracking-[-0.005em] text-fg"
+          title={chain.id}
+        >
+          {chain.id}
+        </span>
+        <ChainDots chain={chain} />
+      </div>
+      {chain.name && (
+        <div className="mt-0.5 truncate pl-7 text-[11px] leading-[14px] text-fg-3" title={chain.name}>
+          {chain.name}
+        </div>
+      )}
+      <ul className="mt-2 flex flex-col gap-[3px]">
+        {starts.map((start, index) => (
+          <li key={index} className="flex h-4 min-w-0 items-center gap-1.5">
+            <StartIcon kind={start.kind} />
+            <span className="truncate font-mono text-[10.5px] text-fg-2" title={start.text}>
+              {chain.iterable && start.kind === 'after'
+                ? `each row of ${start.text.slice('after '.length)}`
+                : start.text}
+            </span>
+          </li>
+        ))}
+        {more > 0 && <li className="h-4 pl-[18px] text-[10.5px] text-fg-3">+{more} more</li>}
+      </ul>
+      <div className="mt-auto flex min-w-0 items-center gap-1.5 pt-1.5">
+        {chain.queue && (
+          <span
+            className="inline-flex h-[18px] max-w-[110px] items-center gap-1 truncate rounded-[5px] bg-tile-hover px-1.5 font-mono text-[10px] text-fg-2"
+            title={`Queue ${chain.queue}`}
+          >
+            {color && <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />}
+            {chain.queue}
+          </span>
+        )}
+        {chain.iterable && (
+          <span className="inline-flex h-[18px] items-center rounded-[5px] bg-[rgba(34,184,214,0.14)] px-1.5 text-[10px] font-medium text-cyan">
+            iterable · {chain.iterable.mode}
+          </span>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-2 text-[10.5px] text-fg-3">
+          <span title="Processes">
+            <span className="tabular text-fg-2">{chain.processes}</span> proc
+          </span>
+          <span className="flex items-center gap-1" title={chain.tests.join('\n') || 'No test runs it'}>
+            <FlaskConical className="size-3" aria-hidden="true" />
+            <span className={cn('tabular', chain.tests.length ? 'text-fg-2' : 'text-fg-4')}>{chain.tests.length}</span>
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function UnknownNode({ data, selected }: NodeProps<UnknownFlowNode>) {
+  return (
+    <div
+      role="group"
+      aria-label={`Unknown chain ${data.id}`}
+      className={cn(
+        'rs-map-card flex h-full w-full items-center gap-2 rounded-[10px] border border-dashed bg-error-soft px-3',
+        selected ? 'border-error' : 'border-[color-mix(in_srgb,var(--rs-error)_55%,transparent)]'
+      )}
+    >
+      <Handle type="source" position={Position.Right} isConnectable={false} />
+      <CircleHelp className="size-4 shrink-0 text-error" aria-hidden="true" />
+      <span className="min-w-0">
+        <span className="block truncate font-mono text-[11.5px] font-medium text-fg">{data.id}</span>
+        <span className="block truncate text-[10.5px] text-error">not a chain of the plan</span>
+      </span>
+    </div>
+  );
+}
+
+function GroupNode({ data }: NodeProps<GroupFlowNode>) {
+  return (
+    <div
+      className="h-full w-full rounded-[14px] border"
+      style={{
+        borderColor: `color-mix(in srgb, ${data.color} 34%, transparent)`,
+        background: `color-mix(in srgb, ${data.color} 5%, transparent)`
+      }}
+    >
+      <div className="flex h-[34px] items-center gap-2 px-3.5 text-[11px]">
+        <span className="size-2 rounded-full" style={{ background: data.color }} aria-hidden="true" />
+        <span className="text-fg-3">{data.grouping}</span>
+        <span className="font-mono font-medium text-fg-2">{data.name}</span>
+        <span className="text-fg-4">·</span>
+        <span className="text-fg-3">
+          {data.count} chain{data.count === 1 ? '' : 's'}
+          {data.grouping === 'queue' &&
+            (data.concurrency !== undefined ? ` · ${data.concurrency} at a time` : ' · one at a time')}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export const mapNodeTypes = { chain: ChainNode, unknown: UnknownNode, mapGroup: GroupNode };
