@@ -1,0 +1,32 @@
+{
+  "id": "ORDER_EXPORT",
+  "custom_values": { "CRM_ENABLED": "1", "MODE": "full" },
+  "processes": [
+    {
+      "id": "EXPORT",
+      "chain_action_on_fail": "continue",
+      "exec": { "id": "shell_default", "command": "printf 120" },
+      "outputs": { "rows": "@TRIM(@GV(PROCESS_EXEC_MSG_OUTPUT))" }
+    },
+    {
+      "id": "RESTORE",
+      "depends_process": { "$fail": "EXPORT" },
+      "exec": { "id": "shell_default", "command": "echo restore" }
+    },
+    {
+      "id": "SEND_TO_CRM",
+      "depends_process": ["EXPORT"],
+      "when": { "$and": [{ "@GV(CRM_ENABLED)": { "$eq": "1" } }, { "@GV(MODE)": { "$in": ["full", "partial"] } }] },
+      "exec": { "id": "shell_default", "command": "printf 120" },
+      "expect": { "@GV(PROCESS_EXEC_MSG_OUTPUT)": { "$eq": "@OUT(EXPORT, rows)" } },
+      "notifications": {
+        "on_ignore": [{ "id": "console_default", "message": "@GV(PROCESS_ID) skipped: CRM disabled" }]
+      }
+    },
+    {
+      "id": "CLOSE",
+      "depends_process": { "$or": [{ "$finalized": "SEND_TO_CRM" }, { "$true": "@GV(FORCE_CLOSE)" }] },
+      "exec": { "id": "shell_default", "command": "echo closed" }
+    }
+  ]
+}

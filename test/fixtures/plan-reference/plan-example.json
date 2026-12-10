@@ -1,0 +1,6 @@
+{
+  "chains": [
+    { "chain_path": "chains/orders.json" },
+    { "id": "HELLO", "processes": [{ "id": "SAY", "exec": { "id": "shell_default", "command": "echo hello" } }] }
+  ]
+}

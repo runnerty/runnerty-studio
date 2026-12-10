@@ -1,0 +1,36 @@
+{
+  "id": "PAYMENTS_IMPORT",
+  "retries": 1,
+  "retry_delay": "1m",
+  "ignore_on_concurrence": false,
+  "defaults_processes": {
+    "retries": 2,
+    "retry_delay": "30s",
+    "notificate_only_last_fail": true,
+    "timeout": { "delay": "10m", "action": "error" },
+    "notifications": {
+      "on_fail": [
+        { "id": "console_default", "mode": "error", "message": "@GV(PROCESS_ID) failed: @GV(PROCESS_EXEC_ERR_OUTPUT)" }
+      ]
+    }
+  },
+  "notifications": {
+    "on_retry": [
+      { "id": "console_default", "message": "@GV(CHAIN_ID) retry @GV(CHAIN_RETRIES_COUNT)/@GV(CHAIN_RETRIES)" }
+    ]
+  },
+  "meta": { "team": "finance", "criticality": "high" },
+  "processes": [
+    {
+      "id": "DOWNLOAD",
+      "chain_action_on_fail": "retry",
+      "exec": { "id": "shell_default", "command": "echo download" }
+    },
+    {
+      "id": "LOAD",
+      "depends_process": ["DOWNLOAD"],
+      "retries": 0,
+      "exec": { "id": "shell_default", "command": "echo load" }
+    }
+  ]
+}

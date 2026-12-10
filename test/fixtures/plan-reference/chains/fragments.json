@@ -1,0 +1,20 @@
+{
+  "id": "PLAN_FRAGMENTS",
+  "name": "The one-line examples of plan.md: server trigger, deadline item, single action per row",
+  "triggers": [{ "id": "server_default", "server": { "id": "webhooks", "path": "/orders", "method": "post" } }],
+  "deadlines": [{ "id": "morning", "at": "30 7 * * 1-5", "tz": "Europe/Madrid", "within": "8h" }],
+  "notifications": {
+    "on_deadline": [{ "id": "console_default", "mode": "warn", "message": "@GV(CHAIN_ID) is late" }]
+  },
+  "processes": [
+    {
+      "id": "GET_ORDERS",
+      "exec": { "id": "shell_default", "command": "echo '[{\"orderId\":\"O1\"}]'", "outputJSON": true }
+    },
+    {
+      "id": "CAPTURE",
+      "for_each": { "from": "GET_ORDERS" },
+      "exec": { "id": "shell_default", "command": "echo capture \"$ID\"", "env": { "ID": "@ITEM(orderId)" } }
+    }
+  ]
+}

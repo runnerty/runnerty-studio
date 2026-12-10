@@ -1,0 +1,31 @@
+{
+  "id": "STOCK_EXPORT",
+  "custom_values": { "DAY": "2026-12-04" },
+  "notifications": {
+    "on_end": [
+      { "id": "console_default", "message": "Sent @FILE(EXPORT, stock_csv) (@FILESIZE(EXPORT, stock_csv) bytes)" }
+    ]
+  },
+  "processes": [
+    {
+      "id": "EXPORT",
+      "files": { "stock_csv": "stock_@GV(DAY).csv", "errors": { "name": "errors.log", "optional": true } },
+      "exec": { "id": "shell_default", "command": "printf 'sku,units\\nA1,3\\n' > @FILEQ(stock_csv)" },
+      "output_share": [{ "key": "STOCK", "name": "LAST_DAY", "value": "@GV(DAY)" }]
+    },
+    {
+      "id": "UPLOAD",
+      "depends_process": ["EXPORT"],
+      "timeout": { "delay": "5m", "action": "error" },
+      "exec": { "id": "shell_default", "command": "wc -l @FILEQ(EXPORT, stock_csv)" },
+      "output": [
+        {
+          "file_name": "/tmp/stock-upload.log",
+          "write": ["@GV(PROCESS_ID) @GV(PROCESS_EXEC_MSG_OUTPUT)\n"],
+          "concat": true,
+          "maxsize": "1mb"
+        }
+      ]
+    }
+  ]
+}

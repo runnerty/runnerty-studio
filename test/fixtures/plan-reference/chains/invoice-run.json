@@ -1,0 +1,56 @@
+{
+  "id": "INVOICE_RUN",
+  "processes": [
+    {
+      "id": "LOGIN",
+      "exec": { "id": "shell_default", "command": "printf tok123" },
+      "outputs": { "token": "@GV(PROCESS_EXEC_MSG_OUTPUT)" }
+    },
+    {
+      "id": "GET_ORDERS",
+      "depends_process": ["LOGIN"],
+      "exec": {
+        "id": "shell_default",
+        "command": "echo '[{\"orderId\":\"O1\",\"amount\":10},{\"orderId\":\"O2\",\"amount\":20}]'",
+        "outputJSON": true
+      },
+      "notifications": {
+        "on_fail_childs": [{ "id": "console_default", "mode": "error", "message": "some invoices failed" }]
+      }
+    },
+    {
+      "id": "PER_ORDER",
+      "for_each": {
+        "from": "GET_ORDERS",
+        "item_key": "orderId",
+        "max_parallel": 2,
+        "on_error": "continue",
+        "processes": [
+          {
+            "id": "CREATE_INVOICE",
+            "exec": {
+              "id": "shell_default",
+              "command": "echo invoice \"$ORDER_ID\" \"$AMOUNT\" with \"$TOKEN\"",
+              "env": { "ORDER_ID": "@ITEM(orderId)", "AMOUNT": "@ITEM(amount)", "TOKEN": "@OUT(LOGIN, token)" }
+            },
+            "outputs": { "invoice": "INV-@ITEM(orderId)" }
+          },
+          {
+            "id": "MAIL_INVOICE",
+            "depends_process": ["CREATE_INVOICE"],
+            "exec": {
+              "id": "shell_default",
+              "command": "echo mail \"$INVOICE\"",
+              "env": { "INVOICE": "@OUT(CREATE_INVOICE, invoice)" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "SUMMARY",
+      "depends_process": { "$finalized": "PER_ORDER" },
+      "exec": { "id": "shell_default", "command": "echo done" }
+    }
+  ]
+}

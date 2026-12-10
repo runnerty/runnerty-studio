@@ -1,0 +1,11 @@
+{
+  "chains": [
+    { "chain_path": "chains/daily-invoices.json" },
+    { "chain_path": "chains/order-export.json" },
+    { "chain_path": "chains/nightly-close.json" },
+    { "chain_path": "chains/invoice-run.json" },
+    { "chain_path": "chains/stock-export.json" },
+    { "chain_path": "chains/payments-import.json" },
+    { "chain_path": "chains/fragments.json" }
+  ]
+}
