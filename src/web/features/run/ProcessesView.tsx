@@ -22,10 +22,14 @@ import { isContainer } from './overlay.ts';
 const GRID =
   'grid grid-cols-[16px_minmax(170px,1.3fr)_88px_64px_72px_76px_minmax(160px,2.2fr)] items-center gap-x-3 px-3';
 
-/** The words of a reason token of the server (`until`, `expect`, `when`); other reasons are shown as they are. */
+/**
+ * The words of a reason token of the server (`until`, `force_process`, `expect`, `when`); other reasons are shown
+ * as they are.
+ */
 export function reasonText(reason: string | undefined): string | undefined {
   if (!reason) return undefined;
   if (reason === 'until') return 'Left out by until';
+  if (reason === 'force_process' || reason === 'forceProcess') return 'Left out: only the chosen process runs';
   if (reason === 'expect') return 'Its expect failed';
   if (reason === 'when') return 'Its when condition was not met';
   return reason;

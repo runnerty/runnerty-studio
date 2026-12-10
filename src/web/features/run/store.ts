@@ -6,12 +6,17 @@
  * `run-log` events (appended by `seq`, de-duplicated, at most LOG_LIMIT lines). The full log of a run is fetched
  * once, when it is first shown (`openRun`).
  *
+ * The history (`GET /api/runs?history=1`: this session's runs and those of earlier sessions) is loaded when a
+ * screen asks for it (`useHistory`) and again on every `hello` after that. A run is "of this session" when the
+ * session list (`runs`) has it; any other run the history or `openRun` brings is of an earlier session and is
+ * held in `history`, never in `runs`.
+ *
  * The store keeps what the server said, as it said it: no state is derived or guessed here.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { ChainRunStatus, LogLine, RunRequest, RunSnapshot } from '../../../shared/api.ts';
-import { api, ApiError, errorMessage } from '../../client/client.ts';
+import { api, ApiError, errorMessage, request } from '../../client/client.ts';
 import { onStudioEvent } from '../../client/events.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { toast } from '../../ui/index.ts';
@@ -46,6 +51,14 @@ export interface RunsState {
   runPanelRequest: RunPanelRequest | null;
   /** Runs the user asked to stop: the next press forces. */
   stopRequested: Record<string, boolean>;
+  /** The requests this tab sent, by run id: the mode of a run when its snapshot does not carry it. */
+  requests: Record<string, RunRequest>;
+  /** Runs of the history that are not of this session (without their log), by id. */
+  history: Record<string, RunSnapshot>;
+  /** Ids of every run the history listed in its last load (this session's included). */
+  historyIds: string[];
+  historyStatus: 'idle' | 'loading' | 'ready' | 'error';
+  historyError?: string;
 
   load(): Promise<void>;
   upsert(run: RunSnapshot): void;
@@ -57,6 +70,8 @@ export interface RunsState {
   requestRunPanel(chainId: string, runId: string): void;
   start(request: RunRequest): Promise<RunSnapshot>;
   stop(id: string, force?: boolean): Promise<RunSnapshot>;
+  /** `GET /api/runs?history=1`. */
+  loadHistory(): Promise<void>;
 }
 
 function mergeLog(current: LogLine[] | undefined, incoming: LogLine[]): LogLine[] {
@@ -117,6 +132,7 @@ function notifyEnd(run: RunSnapshot): void {
 
 export const useRunStore = create<RunsState>((set, get) => {
   let loadSeq = 0;
+  let historySeq = 0;
 
   const accept = (run: RunSnapshot): boolean => {
     const held = get().runs[run.id];
@@ -134,6 +150,10 @@ export const useRunStore = create<RunsState>((set, get) => {
     hidden: {},
     runPanelRequest: null,
     stopRequested: {},
+    requests: {},
+    history: {},
+    historyIds: [],
+    historyStatus: 'idle',
 
     async load() {
       const seq = ++loadSeq;
@@ -150,8 +170,11 @@ export const useRunStore = create<RunsState>((set, get) => {
             next[run.id] = withoutLog(run);
           }
         }
-        // Runs the server no longer has (it restarted) are not of this session any more.
-        set({ status: 'ready', error: undefined, runs: next });
+        // Runs the server no longer has (it restarted) are not of this session any more: they belong to the
+        // history now (the next history load lists them with what the server recorded).
+        const history = { ...get().history };
+        for (const id of Object.keys(next)) delete history[id];
+        set({ status: 'ready', error: undefined, runs: next, history });
       } catch (error) {
         if (seq !== loadSeq) return;
         set({ status: get().status === 'ready' ? 'ready' : 'error', error: errorMessage(error) });
@@ -180,7 +203,14 @@ export const useRunStore = create<RunsState>((set, get) => {
       set(state => ({ logFetch: { ...state.logFetch, [id]: 'loading' } }));
       try {
         const run = await api.run(id);
-        get().upsert(run);
+        // A run the session list does not have, and that is over, is of an earlier session.
+        if (get().runs[id] || !run.endedAt || get().status !== 'ready') get().upsert(run);
+        else {
+          set(state => ({
+            history: { ...state.history, [id]: withoutLog(run) },
+            ...(run.log ? { logs: { ...state.logs, [id]: mergeLog(undefined, run.log) } } : {})
+          }));
+        }
         set(state => ({ logFetch: { ...state.logFetch, [id]: 'done' } }));
       } catch (error) {
         const missing = error instanceof ApiError && error.status === 404;
@@ -205,8 +235,9 @@ export const useRunStore = create<RunsState>((set, get) => {
       set(state => ({ runPanelRequest: { chainId, runId, tick: (state.runPanelRequest?.tick ?? 0) + 1 } }));
     },
 
-    async start(request) {
-      const run = await api.runStart(request);
+    async start(body) {
+      const run = await api.runStart(body);
+      set(state => ({ requests: { ...state.requests, [run.id]: body } }));
       get().upsert(run);
       return run;
     },
@@ -216,6 +247,22 @@ export const useRunStore = create<RunsState>((set, get) => {
       set(state => ({ stopRequested: { ...state.stopRequested, [id]: true } }));
       get().upsert(run);
       return run;
+    },
+
+    async loadHistory() {
+      const seq = ++historySeq;
+      if (get().historyStatus !== 'ready') set({ historyStatus: 'loading' });
+      try {
+        const { runs } = await request<{ runs: RunSnapshot[] }>('GET', '/api/runs?history=1');
+        if (seq !== historySeq) return;
+        const session = get().runs;
+        const history: Record<string, RunSnapshot> = {};
+        for (const run of runs) if (!session[run.id]) history[run.id] = withoutLog(run);
+        set({ historyStatus: 'ready', historyError: undefined, history, historyIds: runs.map(run => run.id) });
+      } catch (error) {
+        if (seq !== historySeq) return;
+        set({ historyStatus: get().historyStatus === 'ready' ? 'ready' : 'error', historyError: errorMessage(error) });
+      }
     }
   };
 });
@@ -223,8 +270,12 @@ export const useRunStore = create<RunsState>((set, get) => {
 // The store listens to the event stream from the moment the module is loaded (the app imports it at start).
 onStudioEvent(event => {
   const store = useRunStore.getState();
-  if (event.type === 'hello') void store.load();
-  else if (event.type === 'run') store.upsert(event.run);
+  if (event.type === 'hello') {
+    // The session list first: the history is split by it.
+    void store.load().then(() => {
+      if (useRunStore.getState().historyStatus !== 'idle') void useRunStore.getState().loadHistory();
+    });
+  } else if (event.type === 'run') store.upsert(event.run);
   else if (event.type === 'run-log') store.appendLog(event.id, event.lines);
 });
 
@@ -288,4 +339,56 @@ export function useChainIsRunning(chainId: string): boolean {
 /** The request of the run view to open a chain's Run panel (see `RunPanelRequest`). */
 export function useRunPanelRequest(): RunPanelRequest | null {
   return useRunStore(s => s.runPanelRequest);
+}
+
+// ───────────────────────────── History ─────────────────────────────
+
+/** Loads the history once a screen shows it (and keeps it fresh on every `hello` from then on). */
+export function useHistory(): void {
+  useEffect(() => {
+    if (useRunStore.getState().historyStatus === 'idle') void useRunStore.getState().loadHistory();
+  }, []);
+}
+
+export interface HistoryRun {
+  run: RunSnapshot;
+  /** False for a run of an earlier session of the Studio. */
+  session: boolean;
+}
+
+function mergeHistory(runs: Record<string, RunSnapshot>, history: Record<string, RunSnapshot>): HistoryRun[] {
+  const all: HistoryRun[] = Object.values(runs).map(run => ({ run, session: true }));
+  for (const run of Object.values(history)) if (!runs[run.id]) all.push({ run, session: false });
+  return all.sort((a, b) => newestFirst(a.run, b.run));
+}
+
+/** This session's runs and the history's, newest first. */
+export function useHistoryList(): HistoryRun[] {
+  const runs = useRunStore(s => s.runs);
+  const history = useRunStore(s => s.history);
+  return useMemo(() => mergeHistory(runs, history), [runs, history]);
+}
+
+/** The latest `limit` runs of a chain, of this session and earlier ones. */
+export function useChainHistory(chainId: string, limit = 10): { items: HistoryRun[]; total: number } {
+  const list = useHistoryList();
+  return useMemo(() => {
+    const items = list.filter(item => item.run.chain === chainId);
+    return { items: items.slice(0, limit), total: items.length };
+  }, [list, chainId, limit]);
+}
+
+/** A run by id, of this session or of the history, and whether it is of this session. */
+export function useAnyRun(id: string): HistoryRun | undefined {
+  const session = useRunStore(s => s.runs[id]);
+  const earlier = useRunStore(s => s.history[id]);
+  return useMemo(
+    () => (session ? { run: session, session: true } : earlier ? { run: earlier, session: false } : undefined),
+    [session, earlier]
+  );
+}
+
+/** The request this tab sent for a run, when it started it. */
+export function useRunRequest(id: string): RunRequest | undefined {
+  return useRunStore(s => s.requests[id]);
 }

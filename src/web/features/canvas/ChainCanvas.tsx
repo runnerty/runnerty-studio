@@ -259,7 +259,7 @@ function dropAt(
 const pickable = (graph: ChainGraph | null, key: string): boolean =>
   Boolean(graph?.nodes.some(n => n.key === key && n.kind !== 'start'));
 
-function CanvasInner({ chainId, readOnly, overlay }: ChainCanvasProps) {
+function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasProps) {
   const editor = useChainEditor(chainId);
   const graph = editor?.graph ?? null;
   const selection = useSelectionOf(chainId);
@@ -964,10 +964,11 @@ function CanvasInner({ chainId, readOnly, overlay }: ChainCanvasProps) {
             }}
             attributionPosition="top-right"
           >
-            {overlay && (
+            {overlay && overlayNote !== null && (
               <Panel position="top-left" className="rs-overlay-note">
                 <StatusDot status={overlay.run.status === 'running' ? 'running' : 'neutral'} size="xs" label={null} />
-                Run of {new Date(overlay.run.startedAt).toLocaleTimeString()} · editing is paused while a run is shown
+                {overlayNote ??
+                  `Run of ${new Date(overlay.run.startedAt).toLocaleTimeString()} · editing is paused while a run is shown`}
               </Panel>
             )}
             {showToolbar && (

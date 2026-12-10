@@ -16,6 +16,8 @@ const titles: Partial<Record<Route['name'], string>> = {
   chains: 'Chains',
   map: 'Map',
   schedules: 'Schedules',
+  scheduler: 'Scheduler',
+  watch: 'Watch',
   runs: 'Runs',
   config: 'Config',
   modules: 'Modules',
@@ -28,6 +30,8 @@ const titles: Partial<Record<Route['name'], string>> = {
 function crumbs(route: Route, project: string): Crumb[] {
   const root: Crumb = { label: project, href: paths.overview() };
   if (route.name === 'chain') return [root, { label: 'Chains', href: paths.chains() }, { label: route.id }];
+  if (route.name === 'firing')
+    return [root, { label: 'Scheduler', href: paths.scheduler() }, { label: `#${route.id}`, mono: true }];
   if (route.name === 'run') return [root, { label: 'Runs', href: paths.runs() }, { label: route.id, mono: true }];
   return [root, { label: titles[route.name] ?? '' }];
 }

@@ -8,6 +8,7 @@ import type {
   ProcessRunState,
   ProcessRunStatus,
   RowRunState,
+  RunRequest,
   RunSnapshot
 } from '../../../shared/api.ts';
 import type { DotStatus, Tone } from '../../ui/index.ts';
@@ -159,6 +160,109 @@ export function rowsDone(item: ForEachRunState): string {
   const total = item.total ?? item.rows.length;
   if (item.total === undefined) return `${done} / ${item.rows.length} rows`;
   return `${done} / ${total} rows`;
+}
+
+// ───────────────────────────── Mode of a run ─────────────────────────────
+
+/** What a run was asked to run, beyond the chain: the options of `RunRequest` that shape it. */
+export type RunOptions = Pick<
+  RunRequest,
+  'until' | 'inputValues' | 'forceProcess' | 'forceProcessDependents' | 'forceChainDependents'
+>;
+
+/**
+ * The options of a run: what its snapshot echoes (the server records every option of the request), else the
+ * request this tab sent to start it.
+ */
+export function optionsOf(run: RunSnapshot, request?: RunRequest): RunOptions {
+  const own = run;
+  const options: RunOptions = {};
+  const until = own.until ?? request?.until;
+  if (until) options.until = until;
+  const forceProcess = own.forceProcess ?? request?.forceProcess;
+  if (forceProcess) {
+    options.forceProcess = forceProcess;
+    if (own.forceProcessDependents ?? request?.forceProcessDependents) options.forceProcessDependents = true;
+  }
+  if (own.forceChainDependents ?? request?.forceChainDependents) options.forceChainDependents = true;
+  const inputValues = own.inputValues ?? request?.inputValues;
+  if (Array.isArray(inputValues) && inputValues.length) options.inputValues = inputValues;
+  return options;
+}
+
+export interface ModePart {
+  key: 'until' | 'only' | 'chains' | 'inputs';
+  /** Short words: `only LOAD`, `until X`, `+ dependent chains`, `3 inputs`. */
+  text: string;
+  /** The same, said in full. */
+  title: string;
+}
+
+/** The parts of a run's mode, in the order the dialog asks them. Empty: the whole chain. */
+export function modeParts(options: RunOptions): ModePart[] {
+  const parts: ModePart[] = [];
+  if (options.forceProcess) {
+    parts.push(
+      options.forceProcessDependents
+        ? {
+            key: 'only',
+            text: `${options.forceProcess} + dependents`,
+            title: `Only ${options.forceProcess} and the processes that depend on it (--force_process, --force_process_dependents)`
+          }
+        : {
+            key: 'only',
+            text: `only ${options.forceProcess}`,
+            title: `Only the process ${options.forceProcess} (--force_process)`
+          }
+    );
+  }
+  if (options.until) {
+    parts.push({ key: 'until', text: `until ${options.until}`, title: `${options.until} and what it needs (--until)` });
+  }
+  if (options.forceChainDependents) {
+    parts.push({
+      key: 'chains',
+      text: '+ dependent chains',
+      title: 'Also the chains that depend on it (--force_chain_dependents)'
+    });
+  }
+  if (options.inputValues?.length) {
+    const n = options.inputValues.length;
+    parts.push({
+      key: 'inputs',
+      text: `${n} input${n === 1 ? '' : 's'}`,
+      title: `${n} input value${n === 1 ? '' : 's'} (--input_values): an iterable chain runs once per element`
+    });
+  }
+  return parts;
+}
+
+/** What the Mode column says of a run without options. */
+export const WHOLE_CHAIN_TITLE =
+  'The whole chain: no --until, --force_process, --force_chain_dependents or --input_values.';
+
+/** Local day of an instant, `YYYY-MM-DD`, to group runs by day. */
+export function dayKey(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'unknown';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** `Today`, `Yesterday`, `Tuesday 8 December 2026`. */
+export function dayLabel(key: string): string {
+  if (key === 'unknown') return 'Unknown date';
+  const today = dayKey(new Date().toISOString());
+  const yesterday = dayKey(new Date(Date.now() - 86_400_000).toISOString());
+  if (key === today) return 'Today';
+  if (key === yesterday) return 'Yesterday';
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
 }
 
 export async function copyText(text: string): Promise<boolean> {

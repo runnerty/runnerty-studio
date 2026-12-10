@@ -12,9 +12,15 @@ export type Route =
   | { name: 'map'; chain?: string }
   /** `process` and `path` point at what to focus (a diagnostic's target): the next wave's canvas and inspector. */
   | { name: 'chain'; id: string; process?: string; path?: string }
-  | { name: 'schedules'; chain?: string }
+  /** `view`: list, day, week or month; `date`: a day of the period (YYYY-MM-DD); `tz`: local, chain or a zone. */
+  | { name: 'schedules'; chain?: string; view?: string; date?: string; tz?: string }
+  /** The durable scheduler's registry; `tab`: status, firings or deadlines, with the firings' filters. */
+  | { name: 'scheduler'; tab?: string; chain?: string; state?: string; origin?: string }
+  | { name: 'firing'; id: string }
   | { name: 'runs' }
   | { name: 'run'; id: string }
+  /** Read-only watch of a running instance; `chain` is the watched chain shown. */
+  | { name: 'watch'; chain?: string }
   | { name: 'config'; path?: string }
   | { name: 'modules' }
   | { name: 'environment' }
@@ -48,11 +54,20 @@ export function parseLocation(pathname: string, search: string): Route {
       if (parts.length === 1) return { name: 'map', chain: opt('chain') };
       break;
     case 'schedules':
-      if (parts.length === 1) return { name: 'schedules', chain: opt('chain') };
+      if (parts.length === 1)
+        return { name: 'schedules', chain: opt('chain'), view: opt('view'), date: opt('date'), tz: opt('tz') };
+      break;
+    case 'scheduler':
+      if (parts.length === 1)
+        return { name: 'scheduler', tab: opt('tab'), chain: opt('chain'), state: opt('state'), origin: opt('origin') };
+      if (parts.length === 3 && parts[1] === 'firings') return { name: 'firing', id: parts[2] };
       break;
     case 'runs':
       if (parts.length === 1) return { name: 'runs' };
       if (parts.length === 2) return { name: 'run', id: parts[1] };
+      break;
+    case 'watch':
+      if (parts.length === 1) return { name: 'watch', chain: opt('chain') };
       break;
     case 'config':
       if (parts.length === 1) return { name: 'config', path: opt('path') };
@@ -85,9 +100,14 @@ export const paths = {
   chain: (id: string, focus?: { process?: string; path?: string }) =>
     withQuery(`/chains/${encodeURIComponent(id)}`, { process: focus?.process, path: focus?.path }),
   map: (chain?: string) => withQuery('/map', { chain }),
-  schedules: (chain?: string) => withQuery('/schedules', { chain }),
+  schedules: (chain?: string, period?: { view?: string; date?: string; tz?: string }) =>
+    withQuery('/schedules', { view: period?.view, date: period?.date, tz: period?.tz, chain }),
+  scheduler: (query?: { tab?: string; chain?: string; state?: string; origin?: string }) =>
+    withQuery('/scheduler', { ...query }),
+  firing: (id: number | string) => `/scheduler/firings/${encodeURIComponent(String(id))}`,
   runs: () => '/runs',
   run: (id: string) => `/runs/${encodeURIComponent(id)}`,
+  watch: (chain?: string) => withQuery('/watch', { chain }),
   config: (path?: string) => withQuery('/config', { path }),
   modules: () => '/modules',
   environment: () => '/environment',

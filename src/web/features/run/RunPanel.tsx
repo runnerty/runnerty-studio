@@ -7,6 +7,8 @@ import { LogView } from './LogView.tsx';
 import { ProcessesView } from './ProcessesView.tsx';
 import { LogsOnlyBanner, RunHeader } from './RunHeader.tsx';
 import { openRunDialog } from './RunDialog.tsx';
+import { ChainHistoryButton, ChainHistoryList } from './History.tsx';
+import { DependentsList } from './Dependents.tsx';
 import { chainStatusLabel, clock } from './model.ts';
 import { useOpenRun } from './overlay.ts';
 import { useChainRuns, useRunStore, useShownRun } from './store.ts';
@@ -89,7 +91,7 @@ export function RunPanel({ chainId }: { chainId: string }) {
 
   if (!run) {
     return (
-      <div className="flex h-full min-h-[200px] items-center justify-center">
+      <div className="flex h-full min-h-[200px] items-start justify-center gap-8 overflow-auto px-4 py-2">
         <EmptyState
           compact
           icon={<Play />}
@@ -101,6 +103,7 @@ export function RunPanel({ chainId }: { chainId: string }) {
             </Button>
           }
         />
+        <ChainHistoryList chainId={chainId} className="mt-3 w-[560px] shrink-0" />
       </div>
     );
   }
@@ -113,6 +116,7 @@ export function RunPanel({ chainId }: { chainId: string }) {
         extra={
           <>
             <RunSelector chainId={chainId} run={run} />
+            <ChainHistoryButton chainId={chainId} />
             <Button
               size="sm"
               variant="subtle"
@@ -125,6 +129,7 @@ export function RunPanel({ chainId }: { chainId: string }) {
           </>
         }
       />
+      <DependentsList run={run} compact className="shrink-0 border-b border-line px-3 py-1.5" />
       <RunBody run={run} chainId={chainId} className="min-h-0 flex-1" />
     </div>
   );

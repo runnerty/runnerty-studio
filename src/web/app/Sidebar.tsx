@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  Binoculars,
   CalendarClock,
   ChevronsUpDown,
   Copy,
+  DatabaseZap,
   FlaskConical,
   FolderTree,
   KeyRound,
@@ -103,6 +105,8 @@ function sectionOf(route: Route): string {
       return 'chains';
     case 'run':
       return 'runs';
+    case 'firing':
+      return 'scheduler';
     default:
       return route.name;
   }
@@ -390,7 +394,9 @@ export function Sidebar() {
             label="Schedules"
             active={section === 'schedules'}
           />
+          <NavItem href={paths.scheduler()} icon={<DatabaseZap />} label="Scheduler" active={section === 'scheduler'} />
           <NavItem href={paths.runs()} icon={<Play />} label="Runs" active={section === 'runs'} />
+          <NavItem href={paths.watch()} icon={<Binoculars />} label="Watch" active={section === 'watch'} />
           <NavItem
             href="#"
             icon={<FlaskConical />}

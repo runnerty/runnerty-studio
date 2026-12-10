@@ -9,8 +9,13 @@
  *   WEBHOOK_NEW_ORDER     fails to start
  *   DEMO_RESET            log only: the engine's API never answers; it runs until stopped
  *
- * Preview: every process runs, except those after `until` in file order. `until` on a for_each is refused, as the
- * real server does. Hooked from mock.ts with `installMockRuns(emit)`.
+ * Preview: every process runs, except those after `until` in file order; with `forceProcess`, only that process
+ * (and, with `forceProcessDependents`, every process after it in file order). `until` on a for_each is refused, as
+ * the real server does. The snapshot echoes the options of the request; processes left out by `forceProcess` are
+ * `skipped` with the reason `force_process`.
+ *
+ * History (`GET /api/runs?history=1`): this session's runs and five runs of "earlier sessions" (yesterday and before;
+ * one of them reports a process the chain no longer has). Hooked from mock.ts with `installMockRuns(emit)`.
  */
 import type {
   ForEachRunState,
@@ -378,10 +383,13 @@ class MockRun {
   #last = '';
   #stopAt?: number;
   #forced = false;
+  /** Processes `forceProcess` lets run (undefined: all). */
+  readonly #selected?: Set<string>;
 
   constructor(id: string, request: RunRequest, script: Script, emit: Emit) {
     this.#script = script;
     this.#emit = emit;
+    if (request.forceProcess) this.#selected = new Set(select(script, request.chain, request).runs);
     this.snapshot = {
       id,
       chain: request.chain,
@@ -394,7 +402,8 @@ class MockRun {
         : [],
       revision: 0,
       ...(request.until ? { until: request.until } : {}),
-      ...(request.customValues ? { customValues: request.customValues } : {})
+      ...(request.customValues ? { customValues: request.customValues } : {}),
+      ...options(request)
     };
     this.#timer = setInterval(() => this.tick(), 250);
   }
@@ -424,8 +433,31 @@ class MockRun {
       stopAt: this.#stopAt,
       forced: this.#forced
     });
+    const selected = this.#selected;
+    if (selected && t >= 300) {
+      // What --force_process leaves out: the engine marks it ended without a start; the server says skipped.
+      if (state.processes) {
+        state.processes = state.processes.map(p =>
+          selected.has(p.id) ? p : { id: p.id, status: 'skipped', reason: 'force_process' }
+        );
+      }
+      if (state.forEach) {
+        state.forEach = state.forEach.map(item =>
+          [...selected].some(label => label === item.id || label.startsWith(`${item.id} › `))
+            ? item
+            : { id: item.id, from: item.from, status: 'skipped', rows: [], failed: 0, reason: 'force_process' }
+        );
+      }
+    }
     if (state.executionId === undefined && t >= 300 && state.status !== 'failed-to-start') {
       state.executionId = `${this.snapshot.chain}_${this.snapshot.id.slice(-8)}`;
+    }
+    if (final && this.snapshot.forceChainDependents) {
+      // The mock plan has one dependent chain only when a test adds AFTER_STOCK (after STOCK_ALERTS).
+      state.dependents =
+        this.snapshot.chain === 'STOCK_ALERTS'
+          ? [{ chain: 'AFTER_STOCK', status: 'unknown', reason: 'It did not start: STOCK_ALERTS ended with an error.' }]
+          : [];
     }
     const key = JSON.stringify(state);
     if (key !== this.#last) {
@@ -451,6 +483,218 @@ class MockRun {
 
 const runs = new Map<string, MockRun>();
 
+// ───────────────────────────── Earlier sessions ─────────────────────────────
+
+interface Earlier {
+  snapshot: RunSnapshot;
+  log: LogLine[];
+}
+
+function ended(id: string, startedAt: number, ms: number, extra: Partial<ProcessRunState> = {}): ProcessRunState {
+  return {
+    id,
+    status: 'end',
+    startedAt: new Date(startedAt).toISOString(),
+    endedAt: new Date(startedAt + ms).toISOString(),
+    ...extra
+  };
+}
+
+function earlierRun(
+  id: string,
+  chain: string,
+  daysAgo: number,
+  hour: number,
+  build: (
+    at: number
+  ) => Omit<RunSnapshot, 'id' | 'chain' | 'startedAt' | 'observation' | 'revision' | 'forEach'> & Partial<RunSnapshot>,
+  lines: string[]
+): Earlier {
+  // daysAgo 0: some time before now (never in the future); else that day at `hour`.
+  const day = new Date();
+  day.setDate(day.getDate() - daysAgo);
+  day.setHours(hour, 7, 12, 0);
+  const at = daysAgo === 0 ? Date.now() - hour * 60_000 : day.getTime();
+  const snapshot: RunSnapshot = {
+    id,
+    chain,
+    observation: 'api',
+    startedAt: new Date(at).toISOString(),
+    forEach: [],
+    revision: 9,
+    executionId: `${chain}_${id.slice(-8)}`,
+    ...build(at)
+  };
+  const log = lines.map((text, i): LogLine => ({
+    seq: i + 1,
+    at: new Date(at + 200 + i * 150).toISOString(),
+    stream: text.startsWith('error') ? 'stderr' : 'stdout',
+    text,
+    ...(/^(info|warn|error):/.exec(text) ? { level: /^(info|warn|error)/.exec(text)?.[1] as LogLine['level'] } : {})
+  }));
+  return { snapshot, log };
+}
+
+const earlier: Earlier[] = [
+  earlierRun(
+    'old-0001-7f3a9c21',
+    'RETRIES_AND_TIMEOUTS',
+    0,
+    95,
+    at => ({
+      status: 'stopped',
+      reason: 'Stopped from the Studio.',
+      endedAt: new Date(at + 41_000).toISOString(),
+      processes: [
+        ended('FLAKY', at + 300, 1600, { retries: 2, retriesCount: 1 }),
+        { id: 'SLOW', status: 'stopped', startedAt: new Date(at + 300).toISOString() },
+        { id: 'FALLBACK', status: 'stopped' },
+        { id: 'CLOSE', status: 'stopped' }
+      ]
+    }),
+    ['info: ▶ RETRIES_AND_TIMEOUTS started', 'warn: FLAKY failed, retrying (1 of 2) in 1s', 'info: stop asked']
+  ),
+  earlierRun(
+    'old-0002-1b44e0aa',
+    'ORDERS_PIPELINE',
+    1,
+    17,
+    at => ({
+      status: 'end',
+      endedAt: new Date(at + 5200).toISOString(),
+      processes: [
+        ended('GET_PENDING', at + 300, 600, { outputs: { count: 3 } }),
+        { id: 'NOTHING_TO_DO', status: 'ignored', reason: 'when' },
+        ended('EXPORT_LEGACY', at + 3600, 400, { msgOutput: 'exported 3 orders to legacy.csv\n' }),
+        ended('REPORT', at + 4000, 700),
+        ended('RECORD_RUN', at + 4700, 400)
+      ],
+      forEach: [
+        {
+          id: 'PER_ORDER',
+          from: 'GET_PENDING',
+          status: 'end',
+          total: 3,
+          pending: 0,
+          failed: 0,
+          rows: [0, 1, 2].map(i => ({
+            index: i,
+            key: String(990 + i),
+            status: 'end' as const,
+            startedAt: new Date(at + 1000 + i * 600).toISOString(),
+            endedAt: new Date(at + 1500 + i * 600).toISOString(),
+            processes: [
+              ended('SCORE', at + 1000 + i * 600, 200),
+              ended('SAVE', at + 1200 + i * 600, 200),
+              { id: 'ALERT', status: 'ignored' as const, reason: 'when' }
+            ]
+          }))
+        }
+      ]
+    }),
+    [
+      'info: ▶ ORDERS_PIPELINE started',
+      'info:   3 pending orders',
+      'info:   exported 3 orders to legacy.csv',
+      'info: ✔ ORDERS_PIPELINE ended'
+    ]
+  ),
+  earlierRun(
+    'old-0003-c09d5e12',
+    'STOCK_ALERTS',
+    1,
+    9,
+    at => ({
+      status: 'error',
+      endedAt: new Date(at + 2900).toISOString(),
+      forceChainDependents: true,
+      dependents: [
+        { chain: 'AFTER_STOCK', status: 'unknown', reason: 'It did not start: STOCK_ALERTS ended with an error.' }
+      ],
+      processes: [
+        ended('GET_LOW_STOCK', at + 300, 500, { outputs: { count: 2 } }),
+        { id: 'SUMMARY', status: 'waiting', reason: 'It did not run.' }
+      ],
+      forEach: [
+        {
+          id: 'SAVE_ALERT',
+          from: 'GET_LOW_STOCK',
+          status: 'error',
+          total: 2,
+          pending: 0,
+          failed: 1,
+          rows: [
+            {
+              index: 0,
+              key: 'SKU-201',
+              status: 'end',
+              startedAt: new Date(at + 900).toISOString(),
+              endedAt: new Date(at + 1400).toISOString(),
+              processes: [ended('SAVE_ALERT', at + 900, 500)]
+            },
+            {
+              index: 1,
+              key: 'SKU-202',
+              status: 'error',
+              startedAt: new Date(at + 1400).toISOString(),
+              endedAt: new Date(at + 1900).toISOString(),
+              processes: [
+                {
+                  id: 'SAVE_ALERT',
+                  status: 'error',
+                  startedAt: new Date(at + 1400).toISOString(),
+                  endedAt: new Date(at + 1900).toISOString(),
+                  errOutput: "ER_DUP_ENTRY: Duplicate entry 'SKU-202' for key 'alerts.sku'"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }),
+    ['info: ▶ STOCK_ALERTS started', "error: STOCK_ALERTS › SAVE_ALERT failed: ER_DUP_ENTRY: Duplicate entry 'SKU-202'"]
+  ),
+  earlierRun(
+    'old-0004-5aa8f310',
+    'ORDERS_PIPELINE',
+    2,
+    11,
+    at => ({
+      status: 'end',
+      endedAt: new Date(at + 900).toISOString(),
+      forceProcess: 'REPORT',
+      processes: [
+        { id: 'GET_PENDING', status: 'skipped', reason: 'force_process' },
+        { id: 'NOTHING_TO_DO', status: 'skipped', reason: 'force_process' },
+        ended('REPORT', at + 200, 600),
+        { id: 'RECORD_RUN', status: 'skipped', reason: 'force_process' }
+      ],
+      forEach: [
+        { id: 'PER_ORDER', from: 'GET_PENDING', status: 'skipped', failed: 0, rows: [], reason: 'force_process' }
+      ]
+    }),
+    ['info: ▶ ORDERS_PIPELINE started (only REPORT)', 'info: ✔ ORDERS_PIPELINE ended']
+  ),
+  earlierRun(
+    'old-0005-e61b7d04',
+    'CUSTOMER_SEGMENTS',
+    3,
+    22,
+    () => ({
+      status: 'unknown',
+      reason: 'The Studio stopped before the run ended: the states it had not read are unknown.',
+      processes: [
+        { id: 'GET_CUSTOMERS', status: 'unknown', reason: 'The Studio stopped before the run ended.' },
+        { id: 'SEGMENT', status: 'unknown', reason: 'The Studio stopped before the run ended.' },
+        { id: 'TO_CSV', status: 'unknown', reason: 'The Studio stopped before the run ended.' },
+        { id: 'SHOW', status: 'unknown', reason: 'The Studio stopped before the run ended.' }
+      ],
+      inputValues: [{ segment: 'gold' }, { segment: 'silver' }, { segment: 'bronze' }]
+    }),
+    ['info: ▶ CUSTOMER_SEGMENTS started']
+  )
+];
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 }
@@ -466,24 +710,56 @@ function labels(script: Script, chain: string): string[] {
   return all;
 }
 
-function preview(chain: string, until?: string): RunPreview {
+type Options = Pick<RunRequest, 'until' | 'forceProcess' | 'forceProcessDependents'>;
+
+/** The options a snapshot echoes. */
+function options(request: RunRequest): Partial<RunRequest> {
+  const out: Partial<RunRequest> = {};
+  if (request.forceProcess) out.forceProcess = request.forceProcess;
+  if (request.forceProcess && request.forceProcessDependents) out.forceProcessDependents = true;
+  if (request.forceChainDependents) out.forceChainDependents = true;
+  if (request.inputValues?.length) out.inputValues = request.inputValues;
+  return out;
+}
+
+/** What runs and what does not, in file order (the mock's scripts have no dependencies: file order stands in). */
+function select(script: Script, chain: string, request: Options): { runs: string[]; skipped: string[] } {
+  const all = labels(script, chain);
+  if (request.forceProcess) {
+    const at = all.indexOf(request.forceProcess);
+    const runs = request.forceProcessDependents ? all.slice(at) : [request.forceProcess];
+    return { runs, skipped: all.filter(label => !runs.includes(label)) };
+  }
+  const cut = request.until ? all.indexOf(request.until) + 1 : all.length;
+  return { runs: all.slice(0, cut), skipped: all.slice(cut) };
+}
+
+function preview(chain: string, request: Options = {}): RunPreview {
+  const { until, forceProcess } = request;
   const script = scripts[chain];
   if (!script) return { text: '', runs: [], skipped: [], error: `The chain ${chain} is not in the plan.` };
-  if (until && script.forEach && (until === script.forEach.id || script.forEach.processes.includes(until))) {
+  const target = until ?? forceProcess;
+  const flag = until ? '--until' : '--force_process';
+  if (target && script.forEach && (target === script.forEach.id || script.forEach.processes.includes(target))) {
     return {
       text: '',
       runs: [],
       skipped: [],
-      error: `--until ${until}: it is a for_each or one of its row processes. Pick a process of the main chain.`
+      error: `${flag} ${target}: it is a for_each or one of its row processes. Pick a process of the main chain.`
     };
   }
-  const all = labels(script, chain);
-  const cut = until ? all.indexOf(until) + 1 : all.length;
-  const runsList = all.slice(0, cut);
-  const skipped = all.slice(cut);
+  if (until && forceProcess) {
+    return { text: '', runs: [], skipped: [], error: '--until cannot be combined with --force_process.' };
+  }
+  const { runs: runsList, skipped } = select(script, chain, request);
   const column = (items: string[]) => items.map(label => `    ${label.padEnd(24)}  shell_default`).join('\n');
+  const selection = until
+    ? ` until ${until}`
+    : forceProcess
+      ? ` from ${forceProcess}${request.forceProcessDependents ? ' and its dependents' : ''}`
+      : '';
   const text = [
-    `${chain}: forced execution${until ? ` until ${until}` : ''}`,
+    `${chain}: forced execution${selection}`,
     '',
     `  Runs (${runsList.length})`,
     column(runsList),
@@ -496,22 +772,27 @@ function preview(chain: string, until?: string): RunPreview {
   return { text, runs: runsList, skipped };
 }
 
-async function handle(method: string, path: string, body: unknown, emit: Emit): Promise<Response> {
+async function handle(method: string, path: string, body: unknown, emit: Emit, history: boolean): Promise<Response> {
   await new Promise(resolve => setTimeout(resolve, 80 + Math.random() * 120));
   if (path === '/api/runs/preview' && method === 'POST') {
-    const request = body as { chain: string; until?: string };
+    const request = body as { chain: string } & Options;
     await new Promise(resolve => setTimeout(resolve, 350));
-    return json(preview(request.chain, request.until));
+    return json(preview(request.chain, request));
   }
   if (path === '/api/runs' && method === 'GET') {
-    return json({ runs: [...runs.values()].map(run => ({ ...run.snapshot })) });
+    const session = [...runs.values()].map(run => ({ ...run.snapshot }));
+    if (!history) return json({ runs: session });
+    const all = [...session, ...earlier.map(item => item.snapshot)].sort((a, b) =>
+      a.startedAt < b.startedAt ? 1 : -1
+    );
+    return json({ runs: all });
   }
   if (path === '/api/runs' && method === 'POST') {
     const request = body as RunRequest;
     const script = scripts[request.chain];
     if (!script)
       return json({ error: `The chain ${request.chain} is not in the plan.`, code: 'invalid-run-request' }, 400);
-    const check = preview(request.chain, request.until);
+    const check = preview(request.chain, request);
     if (check.error) return json({ error: check.error, code: 'invalid-run-request' }, 400);
     const id = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
     const run = new MockRun(id, request, script, emit);
@@ -521,7 +802,10 @@ async function handle(method: string, path: string, body: unknown, emit: Emit): 
   const match = /^\/api\/runs\/([^/]+)(\/stop)?$/.exec(path);
   if (match) {
     const run = runs.get(decodeURIComponent(match[1]));
-    if (!run) return json({ error: 'No such run in this session.', code: 'not-found' }, 404);
+    const old = earlier.find(item => item.snapshot.id === decodeURIComponent(match[1]));
+    if (!run && old && !match[2]) return json({ ...old.snapshot, log: old.log });
+    if (!run && old) return json({ error: 'The run is over.', code: 'not-running' }, 409);
+    if (!run) return json({ error: 'No such run.', code: 'not-found' }, 404);
     if (match[2] && method === 'POST') {
       run.stop(Boolean((body as { force?: boolean } | undefined)?.force));
       return json({ ...run.snapshot });
@@ -542,7 +826,7 @@ export function installMockRuns(emit: Emit): void {
     if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/runs')) return inner(input, init);
     const method = (init?.method ?? 'GET').toUpperCase();
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    return handle(method, url.pathname, body, emit);
+    return handle(method, url.pathname, body, emit, url.searchParams.get('history') === '1');
   };
-  (window as unknown as { __studioMockRuns: unknown }).__studioMockRuns = { runs };
+  (window as unknown as { __studioMockRuns: unknown }).__studioMockRuns = { runs, earlier };
 }

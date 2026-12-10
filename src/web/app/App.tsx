@@ -17,11 +17,13 @@ import { ChainsPage } from '../features/chains/ChainsPage.tsx';
 import { ChainPage } from '../features/chains/ChainPage.tsx';
 import { MapPage } from '../features/map/MapPage.tsx';
 import { SchedulesPage } from '../features/schedules/SchedulesPage.tsx';
+import { FiringDetailPage, SchedulerPage } from '../features/scheduler/index.ts';
 import { ProblemsPage } from '../features/problems/ProblemsPage.tsx';
 import { ConfigPage } from '../features/config/ConfigPage.tsx';
 import { ModulesPage } from '../features/project/ModulesPage.tsx';
 import { EnvironmentPage } from '../features/project/EnvironmentPage.tsx';
 import { RunsPage, RunDetailPage } from '../features/run/index.ts';
+import { WatchPage } from '../features/watch/index.ts';
 import { NotFoundPage } from '../features/project/NotFoundPage.tsx';
 
 const KitPage = lazy(() => import('../features/kit/KitPage.tsx'));
@@ -37,11 +39,17 @@ function Page({ route }: { route: Route }) {
     case 'chain':
       return <ChainPage key={route.id} id={route.id} focus={{ process: route.process, path: route.path }} />;
     case 'schedules':
-      return <SchedulesPage chain={route.chain} />;
+      return <SchedulesPage chain={route.chain} view={route.view} date={route.date} tz={route.tz} />;
+    case 'scheduler':
+      return <SchedulerPage tab={route.tab} chain={route.chain} state={route.state} origin={route.origin} />;
+    case 'firing':
+      return <FiringDetailPage key={route.id} id={route.id} />;
     case 'runs':
       return <RunsPage />;
     case 'run':
       return <RunDetailPage key={route.id} id={route.id} />;
+    case 'watch':
+      return <WatchPage chain={route.chain} />;
     case 'config':
       return <ConfigPage path={route.path} />;
     case 'modules':

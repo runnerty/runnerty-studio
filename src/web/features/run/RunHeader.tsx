@@ -4,7 +4,18 @@ import { Copy, OctagonX, Square, TriangleAlert } from 'lucide-react';
 import type { RunSnapshot } from '../../../shared/api.ts';
 import { errorMessage } from '../../client/client.ts';
 import { Badge, Button, Dialog, IconButton, StatusDot, Tooltip, cn, toast } from '../../ui/index.ts';
-import { chainStatusDot, chainStatusLabel, chainStatusTone, clock, copyText, durationOf, isActive } from './model.ts';
+import {
+  chainStatusDot,
+  chainStatusLabel,
+  chainStatusTone,
+  clock,
+  copyText,
+  durationOf,
+  isActive,
+  modeParts,
+  optionsOf
+} from './model.ts';
+import type { ModePart } from './model.ts';
 import { useRunStore } from './store.ts';
 
 /** `Date.now()`, refreshed every `ms` while `active`. */
@@ -138,11 +149,7 @@ export function RunHeader({ run, extra, size = 'sm', className }: RunHeaderProps
           />
         </span>
       )}
-      {run.until && (
-        <Badge tone="outline" mono>
-          until {run.until}
-        </Badge>
-      )}
+      <ModeBadges run={run} />
       {run.observation === 'logs' && (
         <Tooltip content="The engine's API was not reachable: process states are unknown.">
           <Badge tone="warning" icon={<TriangleAlert />}>
@@ -156,6 +163,28 @@ export function RunHeader({ run, extra, size = 'sm', className }: RunHeaderProps
         {active && <StopButton run={run} size={size} />}
       </div>
     </div>
+  );
+}
+
+/** The parts of a run's mode (what it was asked to run), from its snapshot or the request this tab sent. */
+export function useModeParts(run: RunSnapshot): ModePart[] {
+  const request = useRunStore(s => s.requests[run.id]);
+  return modeParts(optionsOf(run, request));
+}
+
+/** `only LOAD`, `until X`, `+ dependent chains`, `3 inputs` as outline badges; nothing for the whole chain. */
+export function ModeBadges({ run }: { run: RunSnapshot }) {
+  const parts = useModeParts(run);
+  return (
+    <>
+      {parts.map(part => (
+        <Tooltip key={part.key} content={part.title}>
+          <Badge tone="outline" mono={part.key !== 'chains' && part.key !== 'inputs'}>
+            {part.text}
+          </Badge>
+        </Tooltip>
+      ))}
+    </>
   );
 }
 

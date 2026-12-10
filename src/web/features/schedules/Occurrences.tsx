@@ -36,12 +36,15 @@ export function OccurrenceTable({
   occurrences,
   tz,
   mode = 'both',
-  compact
+  compact,
+  zoneLabel = 'Chain time'
 }: {
   occurrences: ExplainOccurrence[];
   tz?: string;
   mode?: TimeMode;
   compact?: boolean;
+  /** Header of the column in `tz` (a zone chosen by the user instead of the chain's own). */
+  zoneLabel?: string;
 }) {
   const sameZone = !tz || tz === localTimeZone;
   const showChain = !sameZone && mode !== 'local';
@@ -51,7 +54,11 @@ export function OccurrenceTable({
       <THead>
         <tr>
           <Th className="w-10">#</Th>
-          {showChain && <Th>Chain time · {tz}</Th>}
+          {showChain && (
+            <Th>
+              {zoneLabel} · {tz}
+            </Th>
+          )}
           {showLocal && <Th>{sameZone ? `Time · ${localTimeZone}` : `Local · ${localTimeZone}`}</Th>}
           {!compact && <Th>When</Th>}
           <Th>Calendar</Th>

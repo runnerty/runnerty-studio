@@ -16,6 +16,11 @@ export interface ChainCanvasProps {
   readOnly?: boolean;
   /** States of a run to paint on the nodes. Null/undefined: the plain graph. */
   overlay?: RunOverlay | null;
+  /**
+   * What the overlay is, in the note at the top left of the graph. Default: "Run of <time> · editing is paused
+   * while a run is shown". `null`: no note (the page says it itself).
+   */
+  overlayNote?: string | null;
 }
 
 export interface InspectorProps {

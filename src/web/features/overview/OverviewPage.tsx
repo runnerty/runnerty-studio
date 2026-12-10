@@ -28,6 +28,7 @@ import { EnvList } from '../project/EnvironmentPage.tsx';
 import { openCreateChain } from '../chain-actions/index.ts';
 import { MapPreview } from '../map/MapPreview.tsx';
 import { UnsavedChains } from './UnsavedChains.tsx';
+import { SchedulerOverviewCard } from '../scheduler/index.ts';
 
 function mapDescription(chains: number, after: number): string {
   if (!chains) return 'No chains yet.';
@@ -266,6 +267,8 @@ export function OverviewPage() {
           </>
         )}
       </div>
+
+      {ready && <SchedulerOverviewCard />}
 
       <Card>
         <CardHeader

@@ -65,12 +65,13 @@ async function runFromDialog(chain: string, options: { until?: string; values?: 
     .first()
     .waitFor();
   if (options.until) {
-    await dialog.getByRole('combobox').first().click();
+    await dialog.getByRole('radio', { name: 'Until a process' }).click();
+    await dialog.getByRole('combobox', { name: 'Run until' }).click();
     await page.getByRole('option', { name: options.until, exact: true }).click();
     await page.waitForTimeout(700);
   }
   if (options.values !== undefined) {
-    const editor = dialog.locator('.cm-content');
+    const editor = dialog.getByRole('textbox', { name: 'Custom values' });
     await editor.click();
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type(options.values);
@@ -115,7 +116,8 @@ async function runFromChainPage(
     .first()
     .waitFor({ timeout: 30_000 });
   if (options.until) {
-    await dialog.getByRole('combobox').first().click();
+    await dialog.getByRole('radio', { name: 'Until a process' }).click();
+    await dialog.getByRole('combobox', { name: 'Run until' }).click();
     await page.getByRole('option', { name: options.until, exact: true }).click();
     await dialog
       .getByText(/^Does not run \(\d+\)$/)
@@ -124,7 +126,7 @@ async function runFromChainPage(
     await page.waitForTimeout(1500);
   }
   if (options.values !== undefined) {
-    await dialog.locator('.cm-content').click();
+    await dialog.getByRole('textbox', { name: 'Custom values' }).click();
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type(options.values);
     await page.waitForTimeout(200);
@@ -136,7 +138,7 @@ async function runFromChainPage(
 
 /** The detail page of the latest run of a chain, through the Runs list. */
 async function openLatest(chain: string): Promise<void> {
-  await go('/runs');
+  await go('/runs?session=1');
   await page.locator('table').getByRole('link', { name: chain, exact: true }).first().click();
   await page.waitForTimeout(800);
 }
@@ -258,8 +260,11 @@ if (real) {
 await page.goto(`${base}/?token=${token}`);
 await page.waitForTimeout(1200);
 await go('/runs');
-await expectText(page, 'No runs yet', 'empty runs page');
+// The history may hold runs of earlier sessions (the mock has five): this session has none yet.
+await page.getByRole('radio', { name: 'From this session' }).click();
+await expectText(page, 'No run matches these filters', 'no run of this session yet');
 await shot('20-runs-empty');
+await page.getByRole('radio', { name: 'All sessions' }).click();
 
 // ── Dialog: preview, until, invalid custom values, until refused ──
 await page.getByRole('button', { name: 'Run a chain' }).click();
@@ -272,12 +277,13 @@ await dialog
 await expectText(dialog, 'This really runs', 'dialog warning');
 await expectText(dialog, 'Values are data: they are not evaluated as expressions', 'custom values note');
 await shot('21-dialog');
-await dialog.getByRole('combobox').first().click();
+await dialog.getByRole('radio', { name: 'Until a process' }).click();
+await dialog.getByRole('combobox', { name: 'Run until' }).click();
 await page.getByRole('option', { name: 'NOTHING_TO_DO', exact: true }).click();
 await expectText(dialog, 'Does not run (5)', 'preview with until');
-await dialog.locator('summary').click();
+await dialog.getByText('Output of runnerty --preview').click();
 await shot('22-dialog-until');
-await dialog.locator('.cm-content').click();
+await dialog.getByRole('textbox', { name: 'Custom values' }).click();
 await page.keyboard.press('ControlOrMeta+A');
 await page.keyboard.type('[1, 2]');
 await expectText(dialog, 'Custom values must be a JSON object', 'custom values validation');
@@ -300,7 +306,8 @@ await expectText(page, 'Failed to start', 'failed-to-start in list');
 await expectText(page, 'log only', 'logs-only in list');
 await shot('26-runs-list');
 
-// ── Detail of the successful run ──
+// ── Detail of the successful run (of this session: the history also lists earlier ones) ──
+await go('/runs?session=1');
 await page.locator('table').getByRole('link', { name: 'ORDERS_PIPELINE' }).first().click();
 await page.waitForTimeout(800);
 await expectText(page, 'Ended', 'ORDERS_PIPELINE ended');
@@ -319,7 +326,7 @@ await page.evaluate(() => document.getElementById('main')?.scrollTo({ top: 99999
 await shot('29-detail-log');
 
 // ── Detail of the failing for_each ──
-await go('/runs');
+await go('/runs?session=1');
 await page.locator('table').getByRole('link', { name: 'STOCK_ALERTS' }).first().click();
 await page.waitForTimeout(800);
 await expectText(page, '1 failed', 'one failed row');
@@ -337,7 +344,7 @@ await page.evaluate(() => document.getElementById('main')?.scrollTo({ top: 520 }
 await shot('30-detail-row-error');
 
 // ── Unknown midway ──
-await go('/runs');
+await go('/runs?session=1');
 await page.locator('table').getByRole('link', { name: 'RETRIES_AND_TIMEOUTS' }).first().click();
 await page.waitForTimeout(800);
 await expectText(page, 'before the Studio read the final state', 'unknown reason');
@@ -345,21 +352,21 @@ await page.evaluate(() => document.getElementById('main')?.scrollTo({ top: 520 }
 await shot('31-detail-unknown');
 
 // ── Failed to start ──
-await go('/runs');
+await go('/runs?session=1');
 await page.locator('table').getByRole('link', { name: 'WEBHOOK_NEW_ORDER' }).first().click();
 await page.waitForTimeout(800);
 await expectText(page, 'Failed to start', 'failed to start');
 await shot('32-detail-failed-to-start');
 
 // ── Log only ──
-await go('/runs');
+await go('/runs?session=1');
 await page.locator('table').getByRole('link', { name: 'DEMO_RESET' }).first().click();
 await page.waitForTimeout(800);
 await expectText(page, 'Only the log is known for this run', 'logs-only banner');
 await shot('33-detail-logs-only');
 
 // ── Stop, then force stop ──
-await go('/runs');
+await go('/runs?session=1');
 await page.locator('table').getByRole('link', { name: 'CUSTOMER_SEGMENTS' }).first().click();
 await page.waitForTimeout(600);
 await page.getByRole('button', { name: 'Stop', exact: true }).click();
@@ -388,7 +395,7 @@ await shot('38-toast');
 // ── Unknown run id ──
 await go('/runs/does-not-exist');
 await page.waitForTimeout(800);
-await expectText(page, 'This run is not in this session', 'unknown run id');
+await expectText(page, 'This run is not in the history', 'unknown run id');
 await shot('39-not-in-session');
 
 // ── Harness: the Run panel as the chain page shows it ──

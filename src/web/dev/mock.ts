@@ -46,6 +46,8 @@ import inspectSnapshot from './data/inspect.json';
 import functionsSnapshot from './data/functions.json';
 import { nextOccurrences } from './cron.ts';
 import { installMockRuns } from './mock-runs.ts';
+import { installMockWatch } from './mock-watch.ts';
+import { installMockSchedules } from './mock-schedules.ts';
 import { useDocuments } from '../store/documents.ts';
 
 const ROOT = '/projects/demo';
@@ -791,4 +793,6 @@ const controls = {
 // The document store, for scripted checks and screenshots (mock mode only).
 (window as unknown as { __studio: typeof useDocuments }).__studio = useDocuments;
 installMockRuns(emit);
+installMockWatch(emit);
+installMockSchedules(emit, view, ready);
 console.info('[studio] mock API active');
