@@ -184,6 +184,32 @@
   color: var(--rs-warning);
   background: var(--rs-warning-soft);
 }
+button.rs-issue {
+  cursor: pointer;
+  outline: none;
+}
+button.rs-issue:hover,
+button.rs-issue[data-state='open'] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+button.rs-issue:focus-visible {
+  box-shadow: var(--rs-focus-ring);
+}
+/* A problem with a quick fix: a small dot on its marker */
+button.rs-issue[data-fixable] {
+  position: relative;
+}
+button.rs-issue[data-fixable]::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--rs-accent);
+  box-shadow: 0 0 0 1.5px var(--rs-card);
+}
 
 .rs-badges {
   display: flex;
@@ -465,7 +491,7 @@
 .rs-process.is-selected .rs-row1 + .rs-row3 {
   margin-top: 5px;
 }
-.rs-stack {
+.rs-process.is-selected .rs-stack {
   border-color: var(--rs-accent-line);
 }
 
@@ -832,4 +858,205 @@
   background: var(--rs-raised);
   color: var(--rs-fg-2);
   font-size: 11px;
+}
+
+/* ───────────── Structural editing ───────────── */
+
+/* A block can be dragged into / out of a for_each and along the sequence */
+.rs-canvas[data-editable] .react-flow__node-process.draggable {
+  cursor: grab;
+}
+.rs-canvas[data-dragging] .react-flow__node-process.dragging {
+  cursor: grabbing;
+}
+.rs-process.is-dragging .rs-card {
+  border-color: var(--rs-accent-line);
+  box-shadow:
+    0 0 0 1px var(--rs-accent),
+    0 18px 40px -12px rgba(0, 0, 0, 0.85);
+  opacity: 0.94;
+}
+.rs-canvas[data-dragging] .rs-plus {
+  opacity: 0 !important;
+}
+/* React Flow's box around a multiple selection (it would drag them all): the blocks show their own ring */
+.rs-canvas .react-flow__nodesselection {
+  display: none;
+}
+.rs-canvas .react-flow__selection {
+  border: 1px solid var(--rs-accent-line);
+  background: rgba(47, 107, 255, 0.08);
+  border-radius: 6px;
+}
+
+.rs-container.drop-valid,
+.rs-lane.drop-valid {
+  border: 1px solid var(--rs-accent);
+  background-color: rgba(47, 107, 255, 0.07);
+  box-shadow: 0 0 0 4px rgba(47, 107, 255, 0.14);
+}
+.rs-container.drop-invalid,
+.rs-lane.drop-invalid {
+  border: 1px dashed color-mix(in srgb, var(--rs-error) 70%, transparent);
+  background-color: color-mix(in srgb, var(--rs-error) 5%, transparent);
+}
+.rs-drop-gap {
+  position: absolute;
+  top: 36px;
+  bottom: 14px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 3px;
+  background: var(--rs-accent);
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.22);
+}
+.rs-canvas .rs-drop-hint {
+  margin-top: 12px;
+  padding: 6px 11px;
+  border-radius: var(--rs-radius-control);
+  border: 1px solid color-mix(in srgb, var(--rs-error) 50%, transparent);
+  background: var(--rs-raised);
+  color: #ff9b98;
+  font-size: 11.5px;
+  max-width: 560px;
+  box-shadow: var(--rs-shadow-float);
+}
+.rs-canvas .rs-drop-hint[data-ok] {
+  border-color: var(--rs-accent-line);
+  color: var(--rs-fg);
+}
+
+/* The toolbar of the selection */
+.rs-canvas .rs-selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 12px;
+  padding: 3px;
+  border-radius: var(--rs-radius-control);
+  border: 1px solid var(--rs-line-strong);
+  background: var(--rs-raised);
+  box-shadow: var(--rs-shadow-float);
+  animation: rs-fade var(--rs-medium) var(--rs-ease);
+}
+
+/* ───────────── Data flow ───────────── */
+
+.rs-canvas .react-flow__handle.rs-data-port {
+  width: 6px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  bottom: auto;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.rs-canvas .react-flow__edge-data .react-flow__edge-path {
+  transition: stroke-opacity var(--rs-fast) var(--rs-ease);
+}
+.rs-canvas .react-flow__edge-data:hover .react-flow__edge-path {
+  stroke-opacity: 1 !important;
+}
+.rs-data-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  padding: 0 2px 0 5px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #b394ff 38%, transparent);
+  background: #141218;
+  color: #cbb6ff;
+}
+.rs-data-label > svg {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+.rs-data-label.is-warning {
+  border-color: color-mix(in srgb, var(--rs-error) 55%, transparent);
+  background: #1c1213;
+  color: #ff9b98;
+}
+.rs-data-label.is-warning > svg {
+  opacity: 1;
+}
+.rs-data-part {
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--rs-font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rs-data-part:hover,
+.rs-data-part:focus-visible {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  outline: none;
+}
+.rs-items {
+  position: absolute;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 232px;
+  height: 18px;
+  overflow: hidden;
+  outline: none;
+}
+.rs-items-head {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8fd8e8;
+  opacity: 0.75;
+}
+.rs-item {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--rs-cyan) 13%, transparent);
+  color: #8fd8e8;
+  font-family: var(--rs-font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.rs-items[data-outside] .rs-items-head,
+.rs-items[data-outside] .rs-item {
+  background: var(--rs-warning-soft);
+  color: var(--rs-warning);
+}
+.rs-canvas .rs-dataflow-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--rs-line-strong);
+  background: var(--rs-raised);
+  color: var(--rs-fg-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.rs-legend-line {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  margin-left: 4px;
+  border-top: 1.5px dashed #b394ff;
+}
+.rs-legend-line.is-warning {
+  border-top-color: var(--rs-error);
 }

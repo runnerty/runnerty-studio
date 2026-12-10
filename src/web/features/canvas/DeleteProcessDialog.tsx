@@ -19,9 +19,31 @@ const KIND_LABEL: Record<ProcessReference['kind'], string> = {
   'test-notification': 'test notification'
 };
 
-function referenceLine(reference: ProcessReference): string {
+export function referenceLine(reference: ProcessReference): string {
   const where = reference.from ? `${reference.from} ` : '';
   return `${where}${KIND_LABEL[reference.kind]}: ${reference.text}`;
+}
+
+/** A warning toast with what an operation could not rewrite (file:line and what it is). */
+export function remainingToast(what: string, remaining: ProcessReference[], description?: string) {
+  toast({
+    tone: 'warning',
+    title: `${remaining.length} reference${remaining.length > 1 ? 's' : ''} ${what}`,
+    description: (
+      <>
+        {description && <span className="block">{description}</span>}
+        <ul className="mt-1 flex flex-col gap-0.5">
+          {remaining.slice(0, 6).map((reference, i) => (
+            <li key={i} className="truncate font-mono text-[11px]">
+              {reference.fileId}:{reference.line} · {referenceLine(reference)}
+            </li>
+          ))}
+          {remaining.length > 6 && <li>… and {remaining.length - 6} more</li>}
+        </ul>
+      </>
+    ),
+    duration: 9000
+  });
 }
 
 export function DeleteProcessDialog({
@@ -47,23 +69,7 @@ export function DeleteProcessDialog({
     onClose();
     if (!result.ok) return;
     useEditorSelection.getState().clear(editor.chain.id ?? '');
-    if (result.remaining?.length) {
-      toast({
-        tone: 'warning',
-        title: `${result.remaining.length} reference${result.remaining.length > 1 ? 's' : ''} to ${id} remain`,
-        description: (
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {result.remaining.slice(0, 6).map((reference, i) => (
-              <li key={i} className="truncate font-mono text-[11px]">
-                {reference.fileId}:{reference.line} · {referenceLine(reference)}
-              </li>
-            ))}
-            {result.remaining.length > 6 && <li>… and {result.remaining.length - 6} more</li>}
-          </ul>
-        ),
-        duration: 9000
-      });
-    }
+    if (result.remaining?.length) remainingToast(`to ${id} remain`, result.remaining);
   };
 
   return (

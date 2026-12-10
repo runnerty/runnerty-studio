@@ -3,37 +3,73 @@
  * effective values of `inspect` (inherited defaults), next occurrences of `explain`.
  */
 import { useMemo } from 'react';
-import type { InspectedProcess } from '../../../shared/api.ts';
-import { locateDiagnostic, type ChainGraph, type ProjectModel } from '../../../shared/model/index.ts';
+import type { Diagnostic, InspectedProcess } from '../../../shared/api.ts';
+import {
+  availableFixes,
+  locateDiagnostic,
+  type ChainGraph,
+  type DataFlow,
+  type ProjectModel,
+  type QuickFix
+} from '../../../shared/model/index.ts';
 import { useExplain, useInspect } from '../../client/queries.ts';
 import { diagnosticChain, useChains, useDiagnostics } from '../../store/project.ts';
-import type { NodeIssues } from './state.ts';
+import type { NodeIssue, NodeIssues } from './state.ts';
 
-/** Diagnostics of the chain and problems of its graph, by node key. */
-export function useNodeIssues(chainId: string, graph: ChainGraph | null, project: ProjectModel | null) {
+/** `availableFixes`, never throwing (a diagnostic the model cannot place has none). */
+function fixesOf(project: ProjectModel, diagnostic: Diagnostic): QuickFix[] {
+  try {
+    return availableFixes(project, diagnostic);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Diagnostics of the chain (with their quick fixes) and problems of its graph, by node key; with the data flow,
+ * also its problems (a producer that does not exist, `@ITEM` outside the rows).
+ */
+export function useNodeIssues(
+  chainId: string,
+  graph: ChainGraph | null,
+  project: ProjectModel | null,
+  flow: DataFlow | null = null
+) {
   const diagnostics = useDiagnostics();
   const chains = useChains();
   return useMemo(() => {
     const map = new Map<string, NodeIssues>();
     if (!graph || !project) return map;
-    const add = (key: string, level: 'error' | 'warning' | 'info', text: string) => {
+    const add = (key: string, issue: NodeIssue) => {
       const entry = map.get(key) ?? { level: 'warning', messages: [] };
-      if (entry.messages.some(m => m.text === text)) return;
-      entry.messages.push({ level, text });
-      if (level === 'error') entry.level = 'error';
+      if (entry.messages.some(m => m.text === issue.text)) return;
+      entry.messages.push(issue);
+      if (issue.level === 'error') entry.level = 'error';
       map.set(key, entry);
     };
-    for (const problem of graph.problems) if (problem.node) add(problem.node, problem.level, problem.message);
+    for (const problem of graph.problems)
+      if (problem.node) add(problem.node, { level: problem.level, text: problem.message });
     for (const d of diagnostics) {
       if (d.level === 'info') continue;
       if (diagnosticChain(d, chains) !== chainId) continue;
       const target = locateDiagnostic(project, d);
       const key = target?.node ?? '@start';
       if (!graph.nodes.some(n => n.key === key)) continue;
-      add(key, d.level, d.suggestion ? `${d.message} → ${d.suggestion}` : d.message);
+      const fixes = fixesOf(project, d);
+      add(key, {
+        level: d.level,
+        text: d.suggestion ? `${d.message} → ${d.suggestion}` : d.message,
+        diagnostic: d,
+        ...(fixes.length ? { fixes } : {})
+      });
+    }
+    for (const problem of flow?.problems ?? []) {
+      if (problem.kind === 'not-waiting') continue; // (drawn on its data edge)
+      if (!graph.nodes.some(n => n.key === problem.node)) continue;
+      add(problem.node, { level: 'warning', text: problem.message });
     }
     return map;
-  }, [diagnostics, chains, chainId, graph, project]);
+  }, [diagnostics, chains, chainId, graph, project, flow]);
 }
 
 /** Effective values of each process as `inspect` reads them from disk, by node key. */

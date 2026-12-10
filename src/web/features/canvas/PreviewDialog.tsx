@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { api } from '../../client/client.ts';
 import { Badge, Dialog, Skeleton } from '../../ui/index.ts';
-import { useDocuments } from '../../store/documents.ts';
+import { useDirtyCount, useDocuments } from '../../store/documents.ts';
 
 export function PreviewDialog({ chainId, open, onClose }: { chainId: string; open: boolean; onClose: () => void }) {
   const diskRevision = useDocuments(s => s.diskRevision);
-  const dirty = useDocuments(s => Object.keys(s.drafts).length > 0);
+  const dirty = useDirtyCount() > 0;
   const preview = useQuery({
     queryKey: ['run-preview', chainId, diskRevision],
     queryFn: () => api.runPreview({ chain: chainId }),

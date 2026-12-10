@@ -62,6 +62,11 @@ async function open(chain: string, query = ''): Promise<void> {
   await page.goto(`${base}/chains/${chain}${query}`);
   await page.locator('.react-flow__node').first().waitFor({ timeout: 10_000 });
   await settle(page);
+  // The outline is closed by default (a preference of the browser): these checks use it.
+  if ((await page.locator('nav[aria-label="Outline"]').count()) === 0) {
+    await page.getByRole('main').getByRole('button', { name: 'Outline', exact: true }).click();
+    await page.waitForTimeout(300);
+  }
 }
 
 const node = (key: string): Locator => page.locator(`.react-flow__node[data-id="${key}"]`);

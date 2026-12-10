@@ -1,10 +1,13 @@
 /**
  * The outline of the chain page: Start, the processes in order (rows nested under their for_each, steps under
  * the sequence), a problem dot on each, and "+ Add process". A click selects the node and brings it into view.
+ * Dragging a process (or Alt+↑ / Alt+↓) changes its place in the file (`reorderProcess`): what runs when does not
+ * change.
  */
-import type { CSSProperties } from 'react';
+import { useState } from 'react';
+import type { CSSProperties, DragEvent } from 'react';
 import { ListOrdered, Play, Plus, Repeat } from 'lucide-react';
-import { START_KEY } from '../../../shared/model/index.ts';
+import { START_KEY, reorderProcess, type GraphNode } from '../../../shared/model/index.ts';
 import { Button, StatusDot, cn } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts';
@@ -12,7 +15,20 @@ import type { AddProcess } from './AddProcessMenu.tsx';
 import { AddProcessMenu } from './AddProcessMenu.tsx';
 import { useNodeIssues } from './decorations.ts';
 import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind } from './executors.ts';
+import { runOperation, shiftResult } from './actions.ts';
 import { canvasCommands } from './state.ts';
+
+/** The list a node can be reordered in (`processes` or the rows of a container) and its index there. */
+function listOf(node: GraphNode): { list: string; index: number } | null {
+  if (node.kind === 'container') return { list: '', index: node.path[node.path.length - 1] as number };
+  if (node.kind !== 'process') return null;
+  if (node.placement.kind === 'processes') return { list: '', index: node.placement.index };
+  if (node.placement.kind === 'row') return { list: node.placement.container, index: node.placement.index };
+  return null;
+}
+
+const REORDER_HINT =
+  'Drag (or Alt+↑ / Alt+↓) to change its place in the file. Only the order of the file changes: what runs when does not.';
 
 export function ChainOutline({
   editor,
@@ -34,6 +50,38 @@ export function ChainOutline({
   const open = (key: string) => {
     useEditorSelection.getState().select(chainId, { kind: 'node', key });
     canvasCommands(chainId).reveal(key);
+  };
+
+  // Reordering by drag and drop: the dragged key, and the gap it would go to (before / after a node).
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [gap, setGap] = useState<{ key: string; after: boolean } | null>(null);
+  const draggedAt = dragged ? graph.nodes.find(n => n.key === dragged) : undefined;
+  const draggedList = draggedAt ? listOf(draggedAt) : null;
+
+  const reorder = (key: string, toIndex: number) => {
+    const result = reorderProcess(editor.doc, key, toIndex);
+    if (result.ok && result.edits.length === 0) return;
+    runOperation(editor, result, { label: `Reorder ${key.split('/').pop()} in the file` });
+  };
+  const onDragOver = (event: DragEvent, node: GraphNode) => {
+    const at = listOf(node);
+    if (!dragged || !draggedList || !at || at.list !== draggedList.list) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const after = event.clientY > box.top + box.height / 2;
+    if (gap?.key !== node.key || gap.after !== after) setGap({ key: node.key, after });
+  };
+  const onDrop = (event: DragEvent, node: GraphNode) => {
+    const at = listOf(node);
+    event.preventDefault();
+    const key = dragged;
+    setDragged(null);
+    setGap(null);
+    if (!key || !draggedList || !at || at.list !== draggedList.list) return;
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const slot = at.index + (event.clientY > box.top + box.height / 2 ? 1 : 0);
+    reorder(key, slot > draggedList.index ? slot - 1 : slot);
   };
 
   let sequenceShown = false;
@@ -98,22 +146,65 @@ export function ChainOutline({
             trailing = node.perRow ? 'per row' : node.executor?.id;
             if (node.parent || node.placement.kind === 'sequence') depth = 1;
           }
+          const place = editable ? listOf(node) : null;
           items.push(
-            <li key={node.key}>
+            <li
+              key={node.key}
+              className="relative"
+              onDragOver={event => onDragOver(event, node)}
+              onDrop={event => onDrop(event, node)}
+            >
+              {gap?.key === node.key && dragged !== node.key && (
+                <span
+                  className={cn(
+                    'pointer-events-none absolute right-1 left-1 z-10 h-0.5 rounded-full bg-accent',
+                    gap.after ? '-bottom-px' : '-top-px',
+                    depth && 'left-6'
+                  )}
+                  aria-hidden="true"
+                />
+              )}
               <button
                 type="button"
+                draggable={Boolean(place)}
+                title={place ? REORDER_HINT : undefined}
+                onDragStart={event => {
+                  if (!place) return;
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', node.key);
+                  setDragged(node.key);
+                }}
+                onDragEnd={() => {
+                  setDragged(null);
+                  setGap(null);
+                }}
                 onClick={() => open(node.key)}
                 onKeyDown={event => {
                   if ((event.key === 'Delete' || event.key === 'Backspace') && node.kind !== 'start') {
                     event.preventDefault();
                     canvasCommands(chainId).remove(node.key);
                   }
+                  if (place && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+                    event.preventDefault();
+                    const result = shiftResult(editor, node.key, event.key === 'ArrowUp' ? -1 : 1);
+                    if (result)
+                      runOperation(editor, result, { label: `Reorder ${node.key.split('/').pop()} in the file` });
+                    const key = node.key;
+                    requestAnimationFrame(() =>
+                      document
+                        .querySelector<HTMLElement>(`nav[aria-label="Outline"] [data-key="${CSS.escape(key)}"]`)
+                        ?.focus()
+                    );
+                  }
                 }}
+                data-key={node.key}
                 aria-current={active || undefined}
+                aria-description={place ? REORDER_HINT : undefined}
                 className={cn(
                   'flex h-8 w-full items-center gap-2 rounded-control px-2 text-left text-xs transition-colors hover:bg-tile',
                   active ? 'bg-tile text-fg ring-1 ring-accent-line' : 'text-fg-2',
-                  depth && 'pl-6'
+                  depth && 'pl-6',
+                  dragged === node.key && 'opacity-40'
                 )}
               >
                 {node.kind === 'process' && node.step !== undefined && (

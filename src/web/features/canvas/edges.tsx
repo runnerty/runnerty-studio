@@ -5,13 +5,15 @@
  */
 import { BaseEdge, EdgeLabelRenderer, EdgeToolbar, getBezierPath } from '@xyflow/react';
 import type { Edge, EdgeProps } from '@xyflow/react';
-import { Lock, Trash2, TriangleAlert } from 'lucide-react';
+import { FileText, Lock, Trash2, TriangleAlert } from 'lucide-react';
+import type { JsonPath } from '../../../shared/jsonedit.ts';
 import { DEPENDENCY_STATUSES, type DependencyStatus, type GraphEdge } from '../../../shared/model/index.ts';
 import { IconButton, SegmentedControl, Tooltip, cn } from '../../ui/index.ts';
 import { useCanvas } from './state.ts';
-import type { ChainEdgeData } from './state.ts';
+import type { ChainEdgeData, DataEdgeData } from './state.ts';
 
 export type ChainFlowEdge = Edge<ChainEdgeData, 'chain'>;
+export type DataFlowEdgeType = Edge<DataEdgeData, 'data'>;
 
 export interface EdgeLook {
   stroke: string;
@@ -260,4 +262,113 @@ export function ChainEdgeView({
   );
 }
 
-export const edgeTypes = { chain: ChainEdgeView };
+// ───────────────────────────── Data flow ─────────────────────────────
+
+const DATA = '#b394ff';
+
+/** `exec.command`, `notifications.on_end[0].message`. */
+export function fieldText(path: JsonPath): string {
+  return path
+    .map((segment, i) => (typeof segment === 'number' ? `[${segment}]` : `${i ? '.' : ''}${segment}`))
+    .join('');
+}
+
+const VIA: Record<string, string> = {
+  depends_process: 'it waits for it (depends_process)',
+  sequence: 'it runs after it (sequence)',
+  rows: 'its rows start after it (from of the for_each)',
+  'chain end': 'the chain notifies when every process has finished'
+};
+
+/**
+ * A line of the data-flow layer: producer → reader of `@OUT/@FILE/@FILESIZE`, thin, dashed, violet, leaving and
+ * reaching the blocks by their bottom so it never reads as a dependency. Red with a warning when the reader may
+ * run before the producer. Its label names what is read; a click selects the reader on the field that reads it.
+ */
+export function DataEdgeView({ sourceX, sourceY, targetX, targetY, data, markerEnd }: EdgeProps<DataFlowEdgeType>) {
+  const ctx = useCanvas();
+  if (!data) return null;
+  // Both control points at the same depth: the lowest point (t = ½) is at `floor`.
+  const lowest = Math.max(sourceY, targetY) + 26;
+  const cy = (Math.max(lowest, data.floor ?? lowest) - 0.125 * (sourceY + targetY)) / 0.75;
+  const path = `M ${sourceX},${sourceY} C ${sourceX},${cy} ${targetX},${cy} ${targetX},${targetY}`;
+  const labelX = (sourceX + targetX) / 2;
+  const labelY = 0.125 * sourceY + 0.75 * cy + 0.125 * targetY;
+  const warn = data.notWaiting;
+  const names = new Map<string, { read: DataEdgeData['reads'][number]; count: number }>();
+  for (const item of data.reads) {
+    const name = `${item.read.kind === 'output' ? '' : item.read.kind === 'file' ? 'file ' : 'size '}${item.read.name}`;
+    const known = names.get(name);
+    if (known) known.count++;
+    else names.set(name, { read: item, count: 1 });
+  }
+  const title = (
+    <span className="flex max-w-96 flex-col gap-1 py-0.5 text-[11.5px] leading-4">
+      {data.reads.map(({ read, field }, i) => (
+        <span key={i}>
+          <span className="font-mono text-fg">{read.reader === '@start' ? 'The chain' : read.reader}</span> reads{' '}
+          <span className="font-mono">{read.text}</span> in{' '}
+          <span className="font-mono text-fg-2">{fieldText(field)}</span>
+          {read.waits ? (
+            <span className="text-fg-3"> · {VIA[read.via ?? ''] ?? 'it waits for it'}</span>
+          ) : (
+            <span className="text-error"> · it does not wait for {read.producerId}</span>
+          )}
+        </span>
+      ))}
+      {data.problems.map((problem, i) => (
+        <span key={`p${i}`} className="text-error">
+          {problem}
+        </span>
+      ))}
+    </span>
+  );
+  return (
+    <>
+      <BaseEdge
+        path={path}
+        markerEnd={markerEnd}
+        interactionWidth={10}
+        className="rs-data-edge"
+        style={{
+          stroke: warn ? ERROR : DATA,
+          strokeWidth: warn ? 1.4 : 1.15,
+          strokeDasharray: '4 3',
+          strokeOpacity: warn ? 0.95 : 0.72
+        }}
+      />
+      <EdgeLabelRenderer>
+        <div
+          className="rs-edge-label-anchor nodrag nopan"
+          style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+        >
+          <Tooltip content={title}>
+            <span
+              className={cn('rs-data-label', warn && 'is-warning')}
+              role="group"
+              aria-label={`Data read by ${data.reader}`}
+            >
+              {warn ? <TriangleAlert aria-hidden="true" /> : <FileText aria-hidden="true" />}
+              {[...names.entries()].map(([name, { read }]) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="rs-data-part"
+                  onClick={event => {
+                    event.stopPropagation();
+                    ctx.focusRead(read.read.reader, read.field);
+                  }}
+                  aria-label={`${read.read.text} read by ${read.read.reader} in ${fieldText(read.field)}${read.read.waits ? '' : ' (it does not wait for it)'}: go to the field`}
+                >
+                  {name}
+                </button>
+              ))}
+            </span>
+          </Tooltip>
+        </div>
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+
+export const edgeTypes = { chain: ChainEdgeView, data: DataEdgeView };

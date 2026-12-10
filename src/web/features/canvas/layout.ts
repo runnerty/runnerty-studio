@@ -21,6 +21,8 @@ export const SIZES = {
   stack: 8,
   start: { width: 268 },
   container: { header: 64, side: 20, bottom: 20 },
+  /** Bottom of a container with the data-flow layer on: room for the `@ITEM` chips and the lines of its rows. */
+  containerDataFlowBottom: 62,
   lane: { header: 34, side: 16, bottom: 16 }
 } as const;
 
@@ -101,13 +103,18 @@ export function parentOf(node: GraphNode): string | undefined {
 }
 
 /** What makes a different picture: nodes, their parents and sizes, edges. Badges and texts do not. */
-export function layoutSignature(graph: ChainGraph): string {
+export interface LayoutOptions {
+  /** The data-flow layer is on: containers keep room under their rows for its chips and lines. */
+  dataFlow?: boolean;
+}
+
+export function layoutSignature(graph: ChainGraph, options: LayoutOptions = {}): string {
   const nodes = graph.nodes.map(n => {
     const size = n.kind === 'container' ? 'c' : `${leafSize(n).width}x${leafSize(n).height}`;
     return `${n.key}|${parentOf(n) ?? ''}|${size}`;
   });
   const edges = graph.edges.map(e => `${e.kind}:${e.source}>${e.target}`);
-  return `${nodes.join(',')}#${edges.join(',')}`;
+  return `${nodes.join(',')}#${edges.join(',')}${options.dataFlow ? '#data' : ''}`;
 }
 
 const ROOT_OPTIONS: Record<string, string> = {
@@ -128,10 +135,58 @@ const ROOT_OPTIONS: Record<string, string> = {
 
 const elk = new ELK();
 
-/** Lays the graph out. Resolves with the rects of every node; never rejects (a failure gives a plain grid). */
-export async function layoutGraph(graph: ChainGraph): Promise<Layout> {
-  const signature = layoutSignature(graph);
+/**
+ * The nodes in an order that follows the edges (a node after what it waits for), ties broken by the order of the
+ * file. ELK reads the model order (cycle breaking, crossing minimisation): giving it the file order as it is
+ * would turn edges backwards when a process is moved up in the file, which changes nothing of what runs when.
+ */
+export function modelOrder(graph: ChainGraph): GraphNode[] {
+  const index = new Map(graph.nodes.map((n, i) => [n.key, i]));
+  const incoming = new Map(graph.nodes.map(n => [n.key, 0]));
+  const next = new Map<string, string[]>();
+  for (const edge of graph.edges) {
+    if (!index.has(edge.source) || !index.has(edge.target) || edge.source === edge.target) continue;
+    incoming.set(edge.target, (incoming.get(edge.target) ?? 0) + 1);
+    next.set(edge.source, [...(next.get(edge.source) ?? []), edge.target]);
+  }
+  // A container comes before its rows (they are its children for ELK).
+  for (const node of graph.nodes)
+    if (node.kind === 'container')
+      for (const child of node.children) {
+        if (!index.has(child)) continue;
+        incoming.set(child, (incoming.get(child) ?? 0) + 1);
+        next.set(node.key, [...(next.get(node.key) ?? []), child]);
+      }
+  const ready = graph.nodes.filter(n => incoming.get(n.key) === 0).map(n => n.key);
+  const out: string[] = [];
+  const done = new Set<string>();
+  while (out.length < graph.nodes.length) {
+    if (ready.length === 0) {
+      // A cycle: take the first node left in file order.
+      const first = graph.nodes.find(n => !done.has(n.key))!;
+      ready.push(first.key);
+    }
+    ready.sort((a, b) => index.get(a)! - index.get(b)!);
+    const key = ready.shift()!;
+    if (done.has(key)) continue;
+    done.add(key);
+    out.push(key);
+    for (const target of next.get(key) ?? []) {
+      const left = (incoming.get(target) ?? 0) - 1;
+      incoming.set(target, left);
+      if (left === 0 && !done.has(target)) ready.push(target);
+    }
+  }
   const byKey = new Map(graph.nodes.map(n => [n.key, n]));
+  return out.map(key => byKey.get(key)!);
+}
+
+/** Lays the graph out. Resolves with the rects of every node; never rejects (a failure gives a plain grid). */
+export async function layoutGraph(graph: ChainGraph, options: LayoutOptions = {}): Promise<Layout> {
+  const signature = layoutSignature(graph, options);
+  const bottom = options.dataFlow ? SIZES.containerDataFlowBottom : SIZES.container.bottom;
+  const byKey = new Map(graph.nodes.map(n => [n.key, n]));
+  const ordered = modelOrder(graph);
   const parents = new Map<string, string>();
   const elkNodes = new Map<string, ElkNode>();
   const root: ElkNode = { id: '@root', layoutOptions: ROOT_OPTIONS, children: [], edges: [] };
@@ -150,7 +205,7 @@ export async function layoutGraph(graph: ChainGraph): Promise<Layout> {
     elkNodes.set(LANE_KEY, laneNode);
   }
 
-  for (const node of graph.nodes) {
+  for (const node of ordered) {
     let elkNode: ElkNode;
     if (node.kind === 'container') {
       elkNode = {
@@ -158,10 +213,10 @@ export async function layoutGraph(graph: ChainGraph): Promise<Layout> {
         children: [],
         edges: [],
         layoutOptions: {
-          'elk.padding': `[top=${SIZES.container.header},left=${SIZES.container.side},bottom=${SIZES.container.bottom},right=${SIZES.container.side}]`,
+          'elk.padding': `[top=${SIZES.container.header},left=${SIZES.container.side},bottom=${bottom},right=${SIZES.container.side}]`,
           'elk.layered.spacing.nodeNodeBetweenLayers': '56',
           'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-          'elk.nodeSize.minimum': `(${SIZES.process.width + 2 * SIZES.container.side}, ${SIZES.process.height + SIZES.container.header + SIZES.container.bottom})`
+          'elk.nodeSize.minimum': `(${SIZES.process.width + 2 * SIZES.container.side}, ${SIZES.process.height + SIZES.container.header + bottom})`
         }
       };
     } else {
@@ -172,7 +227,7 @@ export async function layoutGraph(graph: ChainGraph): Promise<Layout> {
 
   // The lane goes where its first step would be in the model order: after Start.
   let laneAdded = false;
-  for (const node of graph.nodes) {
+  for (const node of ordered) {
     const parent = parentOf(node);
     const elkNode = elkNodes.get(node.key)!;
     if (parent) {
@@ -191,7 +246,11 @@ export async function layoutGraph(graph: ChainGraph): Promise<Layout> {
   }
 
   const holderOf = (key: string): string | undefined => parents.get(key);
-  graph.edges.forEach((edge, index) => {
+  const rank = new Map(ordered.map((n, i) => [n.key, i]));
+  const edges = graph.edges
+    .map((edge, index) => ({ edge, index }))
+    .sort((a, b) => (rank.get(a.edge.source) ?? 0) - (rank.get(b.edge.source) ?? 0) || a.index - b.index);
+  edges.forEach(({ edge, index }) => {
     if (!byKey.has(edge.source) || !byKey.has(edge.target)) return;
     const elkEdge: ElkExtendedEdge = { id: `e${index}`, sources: [edge.source], targets: [edge.target] };
     const a = holderOf(edge.source);

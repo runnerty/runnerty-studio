@@ -1,27 +1,48 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
+  CopyPlus,
+  Ellipsis,
   Eye,
   Lock,
   Maximize,
   PanelLeft,
+  PencilLine,
   Play,
   Redo2,
   Save,
   SlidersHorizontal,
+  Trash2,
   TriangleAlert,
   Undo2,
+  Waypoints,
   Workflow
 } from 'lucide-react';
 import { parsePathString, pathStartsWith } from '../../../shared/jsonedit.ts';
 import type { JsonPath } from '../../../shared/jsonedit.ts';
 import { locateDiagnostic as locateInModel, type ChainGraph } from '../../../shared/model/index.ts';
 import type { Diagnostic } from '../../../shared/api.ts';
-import { Badge, Button, EmptyState, Kbd, SegmentedControl, Skeleton, StatusDot, Tooltip } from '../../ui/index.ts';
+import {
+  Badge,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  EmptyState,
+  IconButton,
+  Kbd,
+  SegmentedControl,
+  Skeleton,
+  StatusDot,
+  Tooltip
+} from '../../ui/index.ts';
 import type { CodeEditorHandle } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { useExplain } from '../../client/queries.ts';
-import { useDocuments, useIsDirty } from '../../store/documents.ts';
+import { currentText, useDirtyCount, useDocuments, useFileDoc, useIsDirty } from '../../store/documents.ts';
 import { diagnosticChain, useChain, useChains, useDiagnostics } from '../../store/project.ts';
 import { locateDiagnostic } from '../../lib/locate.ts';
 import { dateTime, relative } from '../../lib/format.ts';
@@ -31,7 +52,8 @@ import { DiagnosticList } from '../problems/DiagnosticList.tsx';
 import { OccurrenceTable } from '../schedules/Occurrences.tsx';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts';
-import { ChainCanvas, ChainOutline, canvasCommands, useAddProcess } from '../canvas/index.ts';
+import { ChainCanvas, ChainOutline, canvasCommands, useAddProcess, useDataFlow } from '../canvas/index.ts';
+import { openDeleteChain, openDuplicateChain, openRenameChain } from '../chain-actions/index.ts';
 import { PreviewDialog } from '../canvas/PreviewDialog.tsx';
 import { Inspector } from '../inspector/index.ts';
 import { RunPanel, openRunDialog, useRunOverlay, useRunPanelRequest } from '../run/index.ts';
@@ -56,11 +78,11 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
   const chain = useChain(id);
   const editor = useChainEditor(id);
   const fileId = chain?.fileId;
-  const doc = useDocuments(s => (fileId ? s.docs[fileId] : undefined));
+  const doc = useFileDoc(fileId);
   const dirty = useIsDirty(fileId);
   const canUndo = useDocuments(s => s.past.length > 0);
   const canRedo = useDocuments(s => s.future.length > 0);
-  const anyDirty = useDocuments(s => Object.keys(s.drafts).length > 0);
+  const anyDirty = useDirtyCount() > 0;
   const saving = useDocuments(s => s.saving);
   const { undo, redo, save } = useDocuments.getState();
   const diagnostics = useDiagnostics();
@@ -82,6 +104,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
   const overlay = useRunOverlay(id);
   const panelRequest = useRunPanelRequest();
   const adder = useAddProcess(editor);
+  const [dataFlow, setDataFlow] = useDataFlow(id);
 
   const parseError = chain?.parseError;
   const showJson = view === 'json' || Boolean(parseError) || !editor?.chain.value;
@@ -146,8 +169,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
   /** A diagnostic of the Problems list: select its node and focus its property (and its text in the JSON). */
   const openDiagnostic = (d: Diagnostic) => {
     if (showJson) {
-      const state = useDocuments.getState();
-      const text = state.drafts[fileId] ?? doc.text;
+      const text = currentText(useDocuments.getState(), fileId) ?? doc.text;
       const at = locateDiagnostic(text, d, 'chain');
       if (at) jsonEditor.current?.select(at.from, at.to);
     }
@@ -170,6 +192,33 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
           {chain.disabled && <Badge tone="warning">disabled</Badge>}
           {parseError && <Badge tone="error">invalid JSON</Badge>}
           {!doc.writable && <Badge tone="outline">read only</Badge>}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <IconButton size="sm" variant="ghost" label="Chain actions" icon={<Ellipsis />} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel className="font-mono">{chain.id}</DropdownMenuLabel>
+              <DropdownMenuItem
+                icon={<PencilLine />}
+                disabled={!writable}
+                onSelect={() => void openRenameChain(chain.id)}
+              >
+                Rename chain…
+              </DropdownMenuItem>
+              <DropdownMenuItem icon={<CopyPlus />} onSelect={() => void openDuplicateChain(chain.id)}>
+                Duplicate chain…
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                icon={<Trash2 />}
+                tone="danger"
+                disabled={!writable}
+                onSelect={() => void openDeleteChain(chain.id)}
+              >
+                Delete chain…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         <p className="mt-1 truncate text-[12.5px] text-fg-3">
           {chain.name ?? 'No name'} · <span className="font-mono text-[11.5px]">{fileId}</span>
@@ -229,6 +278,20 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
           onClick={() => setOutlineOpen(!outlineOpen)}
         >
           Outline
+        </Button>
+      </Tooltip>
+      <Tooltip
+        content="Lines from the process that writes a value to the ones that read it (@OUT, @FILE, @ITEM)"
+        keys="d"
+      >
+        <Button
+          variant="subtle"
+          icon={<Waypoints />}
+          aria-pressed={dataFlow}
+          disabled={showJson}
+          onClick={() => setDataFlow(!dataFlow)}
+        >
+          Data flow
         </Button>
       </Tooltip>
       <SegmentedControl<'canvas' | 'json'>

@@ -4,26 +4,68 @@
  */
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
-import type { ForEachRunState, InspectedProcess } from '../../../shared/api.ts';
+import type { JsonPath } from '../../../shared/jsonedit.ts';
+import type { Diagnostic, ForEachRunState, InspectedProcess } from '../../../shared/api.ts';
 import type {
   ContainerNode,
+  DataFlowEdge,
   DependencyStatus,
   GraphEdge,
   ProcessNode,
+  QuickFix,
   StartNode
 } from '../../../shared/model/index.ts';
 import type { NodeRunState } from '../chain-editor/contracts.ts';
 import type { AddProcess } from './AddProcessMenu.tsx';
 
+/** One problem of a node: a diagnostic of `validate` (with its quick fixes), a problem of the graph or of its data. */
+export interface NodeIssue {
+  level: 'error' | 'warning' | 'info';
+  text: string;
+  /** The diagnostic of `runnerty validate` it comes from (none for problems of the graph). */
+  diagnostic?: Diagnostic;
+  /** What the model can do about it (`availableFixes`). */
+  fixes?: QuickFix[];
+}
+
 /** Diagnostics and graph problems of one node. */
 export interface NodeIssues {
   level: 'error' | 'warning';
-  messages: { level: 'error' | 'warning' | 'info'; text: string }[];
+  messages: NodeIssue[];
 }
 
-/** Where a new process goes: after a node (it depends on it), into a container, or as a sequence step. */
+/** What a context menu is about. */
+export type MenuTarget =
+  | { kind: 'node'; key: string }
+  | { kind: 'edge'; id: string }
+  | { kind: 'pane' }
+  /** The blocks of a multiple selection. */
+  | { kind: 'selection' };
+
+/** Where a dragged block would go if released now, and whether the model accepts it. */
+export interface DropState {
+  /** The dragged block. */
+  key: string;
+  target:
+    | { kind: 'container'; key: string }
+    | { kind: 'lane'; index: number }
+    | { kind: 'out-of-rows'; container: string }
+    | { kind: 'out-of-sequence' };
+  ok: boolean;
+  /** What happens on release, or why it cannot. */
+  message: string;
+}
+
+/**
+ * Where a new process goes: after a node (it depends on it), into a container, as the last step of the sequence,
+ * or as a step at a position (0-based) of it.
+ */
 export type AddAnchor =
-  { kind: 'chain' } | { kind: 'after'; key: string } | { kind: 'container'; key: string } | { kind: 'step' };
+  | { kind: 'chain' }
+  | { kind: 'after'; key: string }
+  | { kind: 'container'; key: string }
+  | { kind: 'step' }
+  | { kind: 'step-at'; index: number };
 
 export interface CanvasContextValue {
   chainId: string;
@@ -36,6 +78,12 @@ export interface CanvasContextValue {
   selectEdge(id: string): void;
   setEdgeStatus(edge: GraphEdge, status: DependencyStatus): void;
   removeEdge(edge: GraphEdge): void;
+  /** Opens the context menu of a block, an edge, the pane or the selection (at a point of the screen). */
+  openMenu(target: MenuTarget, at?: { x: number; y: number }): void;
+  /** Applies a quick fix of a diagnostic (one file: at once; several: the preview first). */
+  applyFix(diagnostic: Diagnostic, fix: QuickFix): void;
+  /** A read of the data-flow layer was clicked: select its reader and focus the field (path inside it). */
+  focusRead(reader: string, field: JsonPath): void;
 }
 
 export const CanvasContext = createContext<CanvasContextValue | null>(null);
@@ -55,6 +103,10 @@ export interface ProcessNodeData extends Record<string, unknown> {
   rows?: ForEachRunState;
   /** The run overlay is on (the canvas paints states instead of badges where it has them). */
   overlay: boolean;
+  /** The data-flow layer: the `@ITEM(field)` fields it reads (chips under the block), and whether it runs per row. */
+  items?: { fields: string[]; perRow: boolean };
+  /** It is being dragged. */
+  dragging?: boolean;
 }
 
 export interface ContainerNodeData extends Record<string, unknown> {
@@ -63,6 +115,8 @@ export interface ContainerNodeData extends Record<string, unknown> {
   run?: NodeRunState;
   rows?: ForEachRunState;
   overlay: boolean;
+  /** A block is dragged over it: what would happen on release. */
+  drop?: { ok: boolean; message: string };
 }
 
 export interface StartNodeData extends Record<string, unknown> {
@@ -75,12 +129,28 @@ export interface StartNodeData extends Record<string, unknown> {
 
 export interface LaneNodeData extends Record<string, unknown> {
   steps: number;
+  /** A block is dragged over it: where it would go (x of the gap, relative to the lane) and whether it can. */
+  drop?: { ok: boolean; message: string; x: number };
 }
 
 export interface ChainEdgeData extends Record<string, unknown> {
   edge: GraphEdge;
   /** The source finished in the run overlay. */
   emphasis?: 'end' | 'error' | null;
+}
+
+/** A line of the data-flow layer: what a reader reads from one producer (one or more `@OUT/@FILE` reads). */
+export interface DataEdgeData extends Record<string, unknown> {
+  producer: string;
+  reader: string;
+  /** Each read, with the path of its field inside the reader (`['exec', 'command']`). */
+  reads: { read: DataFlowEdge; field: JsonPath }[];
+  /** Some read happens without waiting for the producer. */
+  notWaiting: boolean;
+  /** Explanations of the reads that do not wait. */
+  problems: string[];
+  /** y (flow coordinates) the line passes through at its lowest: under the blocks between its ends. */
+  floor?: number;
 }
 
 // ───────────────────────────── Commands ─────────────────────────────
@@ -123,4 +193,45 @@ export function canvasCommands(chainId: string): CanvasCommands {
       remove: () => undefined
     }
   );
+}
+
+// ───────────────────────────── Preferences (per browser) ─────────────────────────────
+
+const DATA_FLOW_KEY = 'studio.canvas.dataFlow';
+
+function readDataFlow(): Record<string, boolean> {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(DATA_FLOW_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+interface PrefsState {
+  /** The data-flow layer, per chain. */
+  dataFlow: Record<string, boolean>;
+  setDataFlow(chainId: string, on: boolean): void;
+}
+
+export const useCanvasPrefs = create<PrefsState>(set => ({
+  dataFlow: readDataFlow(),
+  setDataFlow: (chainId, on) =>
+    set(state => {
+      const dataFlow = { ...state.dataFlow };
+      if (on) dataFlow[chainId] = true;
+      else delete dataFlow[chainId];
+      try {
+        window.localStorage.setItem(DATA_FLOW_KEY, JSON.stringify(dataFlow));
+      } catch {
+        // Private mode or blocked storage: the choice lasts for this page only.
+      }
+      return { dataFlow };
+    })
+}));
+
+/** Whether the data-flow layer is on for a chain (kept in localStorage per chain). */
+export function useDataFlow(chainId: string): [boolean, (on: boolean) => void] {
+  const on = useCanvasPrefs(state => Boolean(state.dataFlow[chainId]));
+  return [on, value => useCanvasPrefs.getState().setDataFlow(chainId, value)];
 }

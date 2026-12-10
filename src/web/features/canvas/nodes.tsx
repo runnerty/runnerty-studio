@@ -5,6 +5,7 @@
  */
 import type { CSSProperties, ReactNode } from 'react';
 import { Handle, Position, useConnection } from '@xyflow/react';
+import { Popover } from 'radix-ui';
 import type { Node, NodeProps } from '@xyflow/react';
 import {
   CalendarClock,
@@ -18,13 +19,14 @@ import {
   Repeat,
   Square,
   TriangleAlert,
+  Wand2,
   Webhook,
   X,
   Zap
 } from 'lucide-react';
 import type { ProcessRunStatus } from '../../../shared/api.ts';
 import type { StartRow } from '../../../shared/model/index.ts';
-import { StatusDot, Tooltip, cn } from '../../ui/index.ts';
+import { Button, StatusDot, Tooltip, cn } from '../../ui/index.ts';
 import type { DotStatus } from '../../ui/index.ts';
 import { relative, time } from '../../lib/format.ts';
 import type { NodeRunState } from '../chain-editor/contracts.ts';
@@ -47,30 +49,129 @@ const CONTAINER_PORT_Y = 30;
 
 // ───────────────────────────── Pieces ─────────────────────────────
 
-/** The red/amber dot of a node with diagnostics or graph problems; the messages in its tooltip. */
-function IssuesDot({ issues }: { issues?: NodeIssues }) {
+/**
+ * The red/amber marker of a node with diagnostics or graph problems. A click lists them; a diagnostic the model
+ * can fix has a Fix button (`availableFixes` → `applyFix`).
+ */
+function IssuesDot({ issues, label }: { issues?: NodeIssues; label: string }) {
+  const ctx = useCanvas();
   if (!issues) return null;
-  const content = (
-    <span className="flex max-w-80 flex-col gap-1 py-0.5">
-      {issues.messages.map((m, i) => (
-        <span key={i} className="flex gap-1.5 leading-4">
-          <StatusDot status={m.level} size="xs" className="mt-[5px]" label={null} />
-          <span>{m.text}</span>
-        </span>
-      ))}
-    </span>
-  );
+  const count = issues.messages.length;
+  const fixable = issues.messages.some(m => m.fixes?.length);
   return (
-    <Tooltip content={content}>
-      <span
-        tabIndex={-1}
-        className="rs-issue"
-        data-level={issues.level}
-        aria-label={`${issues.messages.length} problem${issues.messages.length > 1 ? 's' : ''}: ${issues.messages.map(m => m.text).join('; ')}`}
-      >
-        <TriangleAlert />
-        {issues.messages.length > 1 && <span>{issues.messages.length}</span>}
-      </span>
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          className="rs-issue nodrag nopan"
+          data-level={issues.level}
+          data-fixable={fixable || undefined}
+          aria-label={`${count} problem${count > 1 ? 's' : ''} of ${label}${fixable ? ' (with a quick fix)' : ''}: ${issues.messages.map(m => m.text).join('; ')}`}
+          title={issues.messages.map(m => m.text).join('\n')}
+        >
+          <TriangleAlert />
+          {count > 1 && <span>{count}</span>}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+          className="rs-pop z-50 flex w-[360px] flex-col gap-1 rounded-card border border-line-strong bg-raised p-2 shadow-float"
+          aria-label={`Problems of ${label}`}
+          // (a React child of a block: its clicks must not select it)
+          onClick={event => event.stopPropagation()}
+          onKeyDown={event => event.stopPropagation()}
+        >
+          <h3 className="px-1.5 pt-0.5 pb-1 text-2xs font-medium text-fg-3">
+            {count} problem{count > 1 ? 's' : ''} of <span className="font-mono">{label}</span>
+          </h3>
+          <ul className="flex flex-col gap-1">
+            {issues.messages.map((m, i) => (
+              <li key={i} className="rounded-control bg-tile px-2 py-1.5">
+                <div className="flex gap-2 text-xs leading-[18px] text-fg-2">
+                  <StatusDot status={m.level} size="xs" className="mt-[6px]" label={null} />
+                  <span className="min-w-0 flex-1 break-words">
+                    {m.diagnostic?.code && (
+                      <span className="mr-1.5 font-mono text-[10.5px] text-fg-4">{m.diagnostic.code}</span>
+                    )}
+                    {m.text}
+                  </span>
+                </div>
+                {ctx.editable && m.diagnostic && m.fixes?.length ? (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 pl-4">
+                    {m.fixes.map(fix => (
+                      <Popover.Close asChild key={fix.id}>
+                        <Button
+                          size="sm"
+                          variant="subtle"
+                          icon={<Wand2 className="size-3.5" />}
+                          className="h-auto min-h-7 max-w-full justify-start py-1 text-left whitespace-normal"
+                          title={fix.description}
+                          aria-label={`Fix: ${fix.title}`}
+                          onClick={() => ctx.applyFix(m.diagnostic!, fix)}
+                        >
+                          {fix.title}
+                        </Button>
+                      </Popover.Close>
+                    ))}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/** Hidden ports of the data-flow layer (its lines leave and reach a block by its bottom edge). */
+function DataPorts({ width, height }: { width: number; height: number }) {
+  return (
+    <>
+      <Handle
+        type="source"
+        id="data-out"
+        position={Position.Bottom}
+        className="rs-data-port"
+        style={{ left: width * 0.62, top: height }}
+        isConnectable={false}
+      />
+      <Handle
+        type="target"
+        id="data-in"
+        position={Position.Bottom}
+        className="rs-data-port"
+        style={{ left: width * 0.38, top: height }}
+        isConnectable={false}
+      />
+    </>
+  );
+}
+
+/** `@ITEM(field)` reads of a block, under it (data-flow layer). */
+function ItemChips({ items, top }: { items: { fields: string[]; perRow: boolean }; top: number }) {
+  const text = items.fields.map(field => `@ITEM(${field})`).join(', ');
+  return (
+    <Tooltip
+      content={
+        items.perRow
+          ? `Reads the fields ${items.fields.join(', ')} of each row: ${text}`
+          : `Reads ${text}, but it does not run per row: it reads nothing`
+      }
+    >
+      <div tabIndex={-1} className="rs-items" data-outside={!items.perRow || undefined} style={{ top }}>
+        <span className="rs-items-head">item</span>
+        {items.fields.slice(0, 4).map(field => (
+          <span key={field} className="rs-item">
+            {field}
+          </span>
+        ))}
+        {items.fields.length > 4 && <span className="rs-item">+{items.fields.length - 4}</span>}
+      </div>
     </Tooltip>
   );
 }
@@ -210,7 +311,7 @@ export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
         <span className="text-xs font-semibold text-fg">Start</span>
         {node.header.disable === true && <span className="rs-mini-tag is-warning">disabled</span>}
         <span className="flex-1" />
-        <IssuesDot issues={issues} />
+        <IssuesDot issues={issues} label="Start" />
         {queue !== undefined && (
           <Tooltip content={`Runs in the queue ${String(queue)}`}>
             <span tabIndex={-1} className="rs-mini-tag font-mono">
@@ -241,6 +342,14 @@ export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
         </div>
       )}
       <Handle type="source" position={Position.Right} className="rs-port rs-port-out" isConnectable={false} />
+      <Handle
+        type="target"
+        id="data-in"
+        position={Position.Bottom}
+        className="rs-data-port"
+        style={{ left: '50%', top: '100%' }}
+        isConnectable={false}
+      />
     </div>
   );
 }
@@ -249,7 +358,7 @@ export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
 
 export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) {
   const ctx = useCanvas();
-  const { node, issues, inspected, run, rows, overlay } = data;
+  const { node, issues, inspected, run, rows, overlay, items, dragging } = data;
   const H = cardHeight(node);
   const link = useLinkState(node.key);
   const kind = executorKind(node.executor?.type, node.executor?.id);
@@ -268,7 +377,8 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         run && `run-${run.status}`,
         overlay && !run && 'run-none',
         graphLevel && `has-${graphLevel}`,
-        link.state && `link-${link.state}`
+        link.state && `link-${link.state}`,
+        dragging && 'is-dragging'
       )}
       style={style}
       aria-label={`Process ${label}${node.name ? `, ${node.name}` : ''}`}
@@ -289,7 +399,7 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
             </span>
           </Tooltip>
           <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold text-fg">{label}</span>
-          <IssuesDot issues={issues} />
+          <IssuesDot issues={issues} label={label} />
           {run && <RunChip state={run} />}
         </div>
         {(node.name || node.perRow) && (
@@ -343,6 +453,8 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         aria-label={`Link from ${label}`}
       />
       <AddAfter nodeKey={node.key} id={label} left={W + 16} top={H / 2} />
+      {items && <ItemChips items={items} top={H + (node.perRow ? 12 : 5)} />}
+      <DataPorts width={W} height={H} />
     </div>
   );
 }
@@ -351,7 +463,7 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
 
 export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNode>) {
   const ctx = useCanvas();
-  const { node, issues, rows, run } = data;
+  const { node, issues, rows, run, drop } = data;
   const link = useLinkState(node.key);
   const graphLevel = node.problems.some(p => p.level === 'error') ? 'error' : node.problems.length ? 'warning' : null;
   const done = rows?.total !== undefined ? rows.total - (rows.pending ?? 0) : undefined;
@@ -362,7 +474,8 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
         selected && 'is-selected',
         rows && `run-${rows.status}`,
         graphLevel && `has-${graphLevel}`,
-        link.state && `link-${link.state}`
+        link.state && `link-${link.state}`,
+        drop && (drop.ok ? 'drop-valid' : 'drop-invalid')
       )}
       aria-label={`for_each ${node.id}: ${node.forEach.text}`}
       aria-current={selected ? 'true' : undefined}
@@ -376,7 +489,7 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
           <span className="truncate font-mono text-[12.5px] font-semibold text-fg">{node.id}</span>
           {node.name && <span className="min-w-0 truncate text-xs text-fg-3">{node.name}</span>}
           <span className="flex-1" />
-          <IssuesDot issues={issues} />
+          <IssuesDot issues={issues} label={node.id} />
           {rows && (
             <Tooltip content={`${rows.status}${rows.reason ? ` · ${rows.reason}` : ''}`}>
               <span tabIndex={-1} className="rs-run-chip" data-status={rows.status}>
@@ -432,6 +545,22 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
         aria-label={`Link from ${node.id}`}
       />
       {ctx.editable && <AddAfterContainer nodeKey={node.key} id={node.id} />}
+      <Handle
+        type="source"
+        id="data-out"
+        position={Position.Bottom}
+        className="rs-data-port"
+        style={{ left: '62%', top: '100%' }}
+        isConnectable={false}
+      />
+      <Handle
+        type="target"
+        id="data-in"
+        position={Position.Bottom}
+        className="rs-data-port"
+        style={{ left: '38%', top: '100%' }}
+        isConnectable={false}
+      />
     </div>
   );
 }
@@ -448,8 +577,13 @@ function AddAfterContainer({ nodeKey, id }: { nodeKey: string; id: string }) {
 
 export function LaneNodeView({ data }: NodeProps<LaneFlowNode>) {
   const ctx = useCanvas();
+  const drop = data.drop;
   return (
-    <div className="rs-node rs-lane" aria-label={`Sequence of ${data.steps} steps`}>
+    <div
+      className={cn('rs-node rs-lane', drop && (drop.ok ? 'drop-valid' : 'drop-invalid'))}
+      aria-label={`Sequence of ${data.steps} steps`}
+    >
+      {drop?.ok && <div className="rs-drop-gap" style={{ left: drop.x }} aria-hidden="true" />}
       <div className="rs-lane-head">
         <ListOrdered aria-hidden="true" />
         <span>Sequence</span>

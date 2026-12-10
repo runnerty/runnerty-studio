@@ -9,6 +9,7 @@ import {
   addProcess,
   appendSequenceStep,
   indexChain,
+  insertSequenceStep,
   type ChainGraph,
   type ModuleRef
 } from '../../../shared/model/index.ts';
@@ -55,6 +56,10 @@ export function useAddProcess(editor: ChainEditor | null): AddProcess {
       let result;
       if (anchor.kind === 'step') {
         result = editor.apply(appendSequenceStep(editor.doc, { id, exec }), { label: `Add step ${id}` });
+      } else if (anchor.kind === 'step-at') {
+        result = editor.apply(insertSequenceStep(editor.doc, { id, exec }, anchor.index), {
+          label: `Insert step ${id}`
+        });
       } else if (anchor.kind === 'container') {
         result = editor.apply(addProcess(editor.doc, { process: { id, exec }, container: anchor.key }), {
           label: `Add ${id}`
