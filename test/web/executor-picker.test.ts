@@ -3,8 +3,8 @@ import type { CatalogModule, ModuleAddJob, ModuleCatalog, ModuleInfo } from '../
 import { applyEdits, parseDocument } from '../../src/shared/jsonedit.ts';
 import { buildProjectModel, type ModuleRef, type ProjectDocument } from '../../src/shared/model/index.ts';
 import type { ProjectOperationResult } from '../../src/shared/model/changes.ts';
-import { executorChoices, planExecutorUse, suggestId } from '../../src/web/features/modules/executor-use.ts';
-import { createInstallFlow, type InstallDeps } from '../../src/web/features/modules/executor-install.ts';
+import { moduleChoices, planModuleUse, suggestId } from '../../src/web/features/modules/module-use.ts';
+import { createInstallFlow, type InstallDeps } from '../../src/web/features/modules/module-install.ts';
 
 // ── A small project: config.json, plan.json and one chain file ──
 
@@ -101,7 +101,7 @@ const declared: ModuleRef[] = [
 
 describe('the groups of the executor picker', () => {
   it('lists the declared executors, the installed modules not declared, then the official ones not installed', () => {
-    const choices = executorChoices(declared, [WAIT, SHELL, CONSOLE, HTTP], CATALOG);
+    const choices = moduleChoices('executor', declared, [WAIT, SHELL, CONSOLE, HTTP], CATALOG);
     expect(choices.declared.map(item => item.id)).toEqual(['shell_default', 'shell_other']);
     // Executor modules only, without the one config.json declares; by name.
     expect(choices.installed.map(module => module.name)).toEqual([
@@ -113,11 +113,11 @@ describe('the groups of the executor picker', () => {
   });
 
   it('has no official group while the list is not loaded', () => {
-    expect(executorChoices(declared, [SHELL], undefined).official).toEqual([]);
+    expect(moduleChoices('executor', declared, [SHELL], undefined).official).toEqual([]);
   });
 
   it('offers an official executor that is not in node_modules', () => {
-    const choices = executorChoices(declared, [SHELL], CATALOG);
+    const choices = moduleChoices('executor', declared, [SHELL], CATALOG);
     expect(choices.installed).toEqual([]);
     expect(choices.official.map(module => module.name)).toEqual([
       '@runnerty/executor-s3',
@@ -130,7 +130,7 @@ describe('the groups of the executor picker', () => {
 describe('declaring an installed executor and using it', () => {
   it('declares it from its sample with a free id and switches the process, keeping the params its schema has', () => {
     const docs = documents();
-    const plan = planExecutorUse(
+    const plan = planModuleUse(
       buildProjectModel(docs),
       HTTP,
       { kind: 'switch', chainId: 'ORDERS', processId: 'FETCH' },
@@ -138,7 +138,7 @@ describe('declaring an installed executor and using it', () => {
     );
     if (!plan.ok) throw new Error(plan.message);
     // `http_default` (the sample's id) is taken by another executor.
-    expect(plan.executorId).toBe('http_2');
+    expect(plan.moduleId).toBe('http_2');
     expect(plan.envNames).toEqual(['HTTP_TOKEN']);
     const after = applyResult(docs, plan.result) as Record<string, { executors?: unknown[]; processes?: unknown[] }>;
     expect(after['config.json'].executors?.[2]).toEqual({
@@ -158,7 +158,7 @@ describe('declaring an installed executor and using it', () => {
 
   it('adds a process with it after another one', () => {
     const docs = documents();
-    const plan = planExecutorUse(
+    const plan = planModuleUse(
       buildProjectModel(docs),
       HTTP,
       { kind: 'add', chainId: 'ORDERS', anchor: { kind: 'after', key: 'REPORT' } },
@@ -184,11 +184,11 @@ describe('declaring an installed executor and using it', () => {
 }
 `;
     const docs: ProjectDocument[] = [{ id: 'config.json', kind: 'config', text: config }];
-    const plan = planExecutorUse(buildProjectModel(docs), HTTP, { kind: 'switch', chainId: 'INLINE', processId: 'A' }, [
+    const plan = planModuleUse(buildProjectModel(docs), HTTP, { kind: 'switch', chainId: 'INLINE', processId: 'A' }, [
       HTTP
     ]);
     if (!plan.ok) throw new Error(plan.message);
-    expect(plan.executorId).toBe('http_default');
+    expect(plan.moduleId).toBe('http_default');
     const after = applyResult(docs, plan.result) as Record<
       string,
       { executors: unknown[]; general: { plan: { chains: { processes: unknown[] }[] } } }
@@ -198,7 +198,7 @@ describe('declaring an installed executor and using it', () => {
   });
 
   it('refuses when the process is not there any more', () => {
-    const plan = planExecutorUse(
+    const plan = planModuleUse(
       buildProjectModel(documents()),
       HTTP,
       { kind: 'switch', chainId: 'ORDERS', processId: 'GONE' },
@@ -310,7 +310,7 @@ describe('installing an official executor from the picker', () => {
     expect(after['chains/orders.json'].processes?.[0].exec.id).toBe('http_2');
     expect(state()).toMatchObject({
       phase: 'done',
-      outcome: { executorId: 'http_2', processId: 'FETCH', envNames: ['HTTP_TOKEN'] }
+      outcome: { moduleId: 'http_2', processId: 'FETCH', envNames: ['HTTP_TOKEN'] }
     });
     expect(deps.notify).not.toHaveBeenCalled();
   });

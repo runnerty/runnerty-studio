@@ -1,9 +1,10 @@
+import { useId, useMemo } from 'react';
 import { Plus, X } from 'lucide-react';
 import { isObject, type JsonPath } from '../../../../shared/jsonedit.ts';
 import { indexChain } from '../../../../shared/model/index.ts';
 import { getT, useT } from '../../../i18n/index.ts';
 
-import { IconButton, Select } from '../../../ui/index.ts';
+import { IconButton, Select, type SelectOption } from '../../../ui/index.ts';
 import {
   AddButton,
   EnumWidget,
@@ -18,7 +19,9 @@ import {
   serverHints,
   useFormEnv
 } from '../../forms/index.ts';
+import { newTrigger, type ModuleTarget } from '../../modules/module-use.ts';
 import { schemaFromValue, useElement, useModuleOf } from '../model.ts';
+import { useModulePicker } from '../module-picker.tsx';
 import { Muted, Section } from '../parts.tsx';
 import { CronBuilder } from './schedule/CronBuilder.tsx';
 import { Calendars, Reading, ScheduleBuilder, configValue } from './schedule/ScheduleBuilder.tsx';
@@ -30,6 +33,20 @@ export function StartsTab() {
   const { editor, value, set } = useElement();
   const { disabled } = useFormEnv();
   const triggers = value.triggers;
+  const declaredTriggers = editor.project.config.triggers;
+  // A trigger not declared yet (installed, official, or another package) is declared and added to the chain.
+  const chainId = editor.chain.id;
+  const target = useMemo<ModuleTarget | null>(
+    () => (chainId && !disabled ? { kind: 'trigger', chainId, index: null } : null),
+    [chainId, disabled]
+  );
+  const picker = useModulePicker('trigger', declaredTriggers, target);
+  const addId = useId();
+  const declaredOptions: SelectOption[] = declaredTriggers.map(item => ({
+    value: item.id,
+    label: item.id,
+    hint: item.type?.replace('@runnerty-trigger-', '')
+  }));
   return (
     <>
       <Section title={t('triggers.title')} path="triggers" description={t('triggers.description')}>
@@ -49,9 +66,10 @@ export function StartsTab() {
                 }}
               />
             ))}
-            {editor.project.config.triggers.length > 0 && (
+            {(declaredTriggers.length > 0 || target) && (
               <Select
                 key={(triggers ?? []).length}
+                id={addId}
                 size="sm"
                 label={t('triggers.add')}
                 placeholder={t('triggers.addPlaceholder')}
@@ -59,20 +77,13 @@ export function StartsTab() {
                 disabled={disabled}
                 value={undefined}
                 onValueChange={id => {
-                  const type = editor.project.config.triggers.find(item => item.id === id)?.type;
-                  const item: Record<string, unknown> =
-                    type === '@runnerty-trigger-schedule'
-                      ? { id, schedule_interval: '0 6 * * *' }
-                      : type === '@runnerty-trigger-server'
-                        ? { id, server: { id: editor.project.config.servers[0]?.id ?? '', path: '/', method: 'post' } }
-                        : { id };
+                  if (picker.choose(id, addId)) return;
+                  const type = declaredTriggers.find(item => item.id === id)?.type;
+                  const item = newTrigger(id, type ?? undefined, editor.project.config.servers[0]?.id ?? '');
                   set(['triggers'], [...(Array.isArray(triggers) ? triggers : []), item], t('triggers.add'));
                 }}
-                options={editor.project.config.triggers.map(item => ({
-                  value: item.id,
-                  label: item.id,
-                  hint: item.type?.replace('@runnerty-trigger-', '')
-                }))}
+                onOpenChange={picker.opened}
+                options={picker.options(declaredOptions)}
                 className="w-full"
               />
             )}
@@ -93,11 +104,17 @@ function TriggerCard({ index, trigger, onRemove }: { index: number; trigger: unk
   const object = isObject(trigger) ? trigger : null;
   const id = object && typeof object.id === 'string' ? object.id : undefined;
   const { type, params } = useModuleOf(editor, 'triggers', id);
+  const chainId = editor.chain.id;
+  const target = useMemo<ModuleTarget | null>(
+    () => (chainId && !disabled && object ? { kind: 'trigger', chainId, index } : null),
+    [chainId, disabled, object, index]
+  );
+  const picker = useModulePicker('trigger', editor.project.config.triggers, target);
   if (!object)
     return (
       <JsonWidget value={trigger} label={t('trigger.item', { number: index + 1 })} onChange={next => set(path, next)} />
     );
-  const options = editor.project.config.triggers.map(item => ({
+  const options: SelectOption[] = editor.project.config.triggers.map(item => ({
     value: item.id,
     label: item.id,
     hint: item.type?.replace('@runnerty-trigger-', '')
@@ -118,8 +135,11 @@ function TriggerCard({ index, trigger, onRemove }: { index: number; trigger: unk
               label={t('trigger.label')}
               value={id}
               disabled={disabled}
-              onValueChange={next => set([...path, 'id'], next)}
-              options={options}
+              onValueChange={next => {
+                if (!picker.choose(next, ids.id)) set([...path, 'id'], next);
+              }}
+              onOpenChange={picker.opened}
+              options={picker.options(options)}
               className="w-full"
             />
           )}

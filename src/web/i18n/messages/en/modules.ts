@@ -188,5 +188,98 @@ export default {
   'useExecutor.toast.declared': 'Executor {id} declared and in use',
   'useExecutor.toast.unsaved': 'Unsaved changes in config.json and the chain: save to write them.',
   'useExecutor.toast.failed': 'Adding {name} failed',
-  'useExecutor.toast.show': 'Show'
+  'useExecutor.toast.show': 'Show',
+
+  // Using a notifier or a trigger from its picker (Notify tab, chain notifications, defaults, Starts tab).
+  'useModule.title.notifier': 'Install {name} as a notifier',
+  'useModule.title.trigger': 'Install {name} as a trigger',
+  'useModule.then.notification':
+    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in .env), and uses it in this notification.",
+  'useModule.then.trigger':
+    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in .env), and uses it in this trigger of <mono>{chain}</mono>.",
+  'useModule.then.addTrigger':
+    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in .env), and adds a trigger with it to <mono>{chain}</mono>.",
+  'useModule.then.server':
+    'The config has no HTTP server for it: it also adds <code>{server}</code> to <mono>general.servers</mono>, on 127.0.0.1, with its port and its api key read from .env (<mono>{port}</mono>, <mono>{apikey}</mono>).',
+  'useModule.done.notification': 'Declared <code>{id}</code> in config.json and used it in the notification.',
+  'useModule.done.trigger':
+    'Declared <code>{id}</code> in config.json and used it in the trigger of <mono>{chain}</mono>.',
+  'useModule.done.addTrigger':
+    'Declared <code>{id}</code> in config.json and added a trigger with it to <mono>{chain}</mono>.',
+  'useModule.done.server': 'Added the server <code>{server}</code> to general.servers.',
+  'useModule.kept.notification': 'Nothing was declared: the notification keeps its notifier.',
+  'useModule.kept.trigger': 'Nothing was declared: the trigger keeps what it had.',
+  'useModule.kept.addTrigger': 'Nothing was declared and no trigger was added.',
+  'useModule.kept.none': 'Nothing was declared.',
+  'useModule.notListed':
+    '{name} was installed, but the project does not list it as a {kind} module: declare it in Config.',
+  'useModule.noTarget': 'There is nothing to use it in.',
+  'useModule.notificationGone': 'The notification is not in {chain} any more.',
+  'useModule.triggerGone': 'The trigger is not in {chain} any more.',
+  'useModule.triggersNotList': 'The triggers of {chain} are not a list.',
+  'useModule.undo.notifier': 'Use notifier {id} in {process}',
+  'useModule.undo.trigger': 'Use trigger {id} in {process}',
+  'useModule.toast.done.notifier': 'Notifier {id} installed and in use',
+  'useModule.toast.done.trigger': 'Trigger {id} installed and in use',
+  'useModule.toast.declared.notifier': 'Notifier {id} declared and in use',
+  'useModule.toast.declared.trigger': 'Trigger {id} declared and in use',
+  'useModule.toast.server': 'The server {server} was added to general.servers.',
+  'useModule.toast.installed': '{name} installed',
+
+  // A package outside the official list.
+  'other.button': 'Other npm package…',
+  'other.title': 'Install an npm package',
+  'other.title.executor': 'Install an npm package as an executor',
+  'other.title.notifier': 'Install an npm package as a notifier',
+  'other.title.trigger': 'Install an npm package as a trigger',
+  'other.description': 'A package that is not in the official list of modules.',
+  'other.warning.title': 'This package is not official',
+  'other.warning.body':
+    'Installing it runs <em>npm install</em>, which can run code from it on this machine, with your permissions. It becomes a dependency of the project (<mono>package.json</mono>, <mono>package-lock.json</mono>).',
+  'other.spec': 'Package',
+  'other.specHelp': 'A name, optionally with an exact version or a tag: name, @scope/name, name@1.2.3, name@next.',
+  'other.lookUp': 'Look up',
+  'other.lookingUp': 'Reading the npm registry…',
+  'other.meta.label': 'What the npm registry says of {name}',
+  'other.meta.version': 'Version',
+  'other.meta.tag': 'the tag {tag}',
+  'other.meta.license': 'License',
+  'other.meta.author': 'Author',
+  'other.meta.maintainers': 'Maintainers',
+  'other.meta.repository': 'Repository',
+  'other.meta.homepage': 'Home page',
+  'other.meta.published': 'Published',
+  'other.meta.registry': 'Registry',
+  'other.meta.none': 'not given',
+  'other.similar': {
+    one: 'Its name is close to the official module {names}: check that it is the package you mean.',
+    other: 'Its name is close to the official modules {names}: check that it is the package you mean.'
+  },
+  'other.deprecated': 'This version is deprecated: {message}',
+  'other.scripts.title': 'npm runs these scripts of it when installing it:',
+  'other.scripts.none':
+    'It declares no install script (preinstall, install, postinstall). Its dependencies are not checked.',
+  'other.runnerty.likely': 'It looks like a Runnerty module: {signs}.',
+  'other.runnerty.unlikely':
+    'Nothing says it is a Runnerty module (no keyword runnerty, no dependency on @runnerty/module-core). If it is not one, it is installed but not declared.',
+  'other.sign.keyword': 'the keyword runnerty',
+  'other.sign.moduleCore': 'it depends on @runnerty/module-core',
+  'other.sign.peerRunnerty': 'a peer dependency on runnerty',
+  'other.sign.name': 'its name',
+  'other.kindMismatch': 'Its name says it is a {kind}, not a {wanted}.',
+  'other.installedNow': 'Installed now: {installed}. This installs {version}.',
+  'other.confirm': 'Type {name} to confirm',
+  'other.confirmHelp': 'Install is enabled once the name is typed exactly.',
+  'other.install': 'Install',
+  'other.then.module':
+    'If it is a Runnerty module (a schema.json with config and params), you can then declare it like an official one.',
+  'other.then.notModule': 'If it is not a Runnerty module of this kind, it stays installed and nothing is declared.',
+  'other.done.notModule':
+    '{name} is installed, but it does not look like a Runnerty module (no schema.json with config and params): nothing was declared. It stays a dependency of the project.',
+  'other.done.otherKind':
+    '{name} is installed: it is a {kind} module, not a {wanted}. Nothing was declared: declare it from Modules.',
+  'other.done.installed':
+    '{name} is installed and is a Runnerty {kind} module. Declare it now: give it an id and its settings.',
+  'other.done.unknownKind':
+    '{name} is installed and has a schema.json, but its kind is not known: declare it in config.json by hand.'
 } as const satisfies SourceCatalog;

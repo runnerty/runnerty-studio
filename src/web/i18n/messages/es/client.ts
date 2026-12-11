@@ -42,6 +42,18 @@ export default {
   'code.not-in-catalog':
     'El módulo no está en la lista de módulos oficiales: el Studio solo añade esos. Instala los demás con npm.',
   'code.unsupported-module': 'El módulo aún no tiene versión para el Runnerty de este proyecto.',
+  'code.bad-package-spec':
+    'Indica un nombre de paquete, con una versión exacta o una etiqueta si quieres (name, @scope/name, name@1.2.3, name@next): sin rangos, rutas, URL, git, tarballs, alias ni opciones.',
+  'code.protected-package': 'Ese paquete es Runnerty o el propio Studio: no se añade como módulo.',
+  'code.official-module': 'Es un módulo oficial: añádelo desde la lista de módulos oficiales.',
+  'code.offline':
+    'El Studio se arrancó con --offline: no lee el registro de npm, así que no puede mostrar qué es el paquete. Instálalo en una terminal, o arranca el Studio sin --offline.',
+  'code.registry-not-read': 'El registro de npm del proyecto no es uno que el Studio lea: {detail}',
+  'code.registry-failed': 'No se ha podido leer el registro de npm: {detail}',
+  'code.package-not-found': 'El paquete no está en el registro de npm.',
+  'code.version-not-found': 'El paquete no tiene esa versión o etiqueta en el registro de npm.',
+  'code.confirm-mismatch': 'Escribe el nombre del paquete exactamente para instalarlo.',
+  'code.metadata-first': 'Consulta primero el paquete: lo que dice el registro se muestra antes de instalar.',
   'code.closing': 'El Studio se está cerrando.',
   'code.cli-failed': 'Falló un comando de runnerty: {detail}',
   'code.internal': 'Error interno del servidor del Studio: {detail}',

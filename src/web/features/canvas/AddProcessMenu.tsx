@@ -2,11 +2,12 @@
  * Adding a process: a small picker of executors and the operation that adds a process for one of them (after a
  * node, into a container, or as a sequence step) and selects it. The picker lists the executors declared in the
  * config, then installed executor modules not declared yet (declared from their sample when picked) and official
- * executors not installed (installed after a confirmation, then declared): each group under its label.
+ * executors not installed (installed after a confirmation, then declared): each group under its label; and, last,
+ * a package outside the official list (its metadata and a typed confirmation first).
  */
 import { useCallback, useEffect, useId, useMemo } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { Cog, Download, PackageCheck } from 'lucide-react';
+import { Cog, Download, PackageCheck, PackageSearch } from 'lucide-react';
 import type { CatalogModule, ModuleInfo } from '../../../shared/api.ts';
 import type { ModuleRef } from '../../../shared/model/index.ts';
 import { useProject } from '../../client/queries.ts';
@@ -22,13 +23,14 @@ import {
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection } from '../chain-editor/selection.ts';
 import { shortModuleName } from '../config/model.tsx';
-import { executorChoices } from '../modules/executor-use.ts';
+import { moduleChoices } from '../modules/module-use.ts';
 import {
-  declareInstalledExecutor,
-  requestExecutorInstall,
+  declareInstalledModule,
+  requestModuleInstall,
+  requestPackageInstall,
   usePickerCatalog,
-  wantExecutorCatalog
-} from '../modules/ExecutorInstallDialog.tsx';
+  wantModuleCatalog
+} from '../modules/ModuleInstallDialog.tsx';
 import { addProcessAt } from './add-process.ts';
 import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, minimalExec } from './executors.ts';
 import type { AddAnchor } from './state.ts';
@@ -47,6 +49,10 @@ export interface AddProcess {
   addWithModule(anchor: AddAnchor, module: ModuleInfo): void;
   /** Asks to install an official executor; once installed, declares it and adds a process with it. */
   addWithOfficial(anchor: AddAnchor, module: CatalogModule): void;
+  /** Whether a package outside the official list can be installed from here (the chain can be edited). */
+  canAddOther: boolean;
+  /** Asks for a package outside the official list; once installed, if it is an executor, adds a process with it. */
+  addWithOther(anchor: AddAnchor): void;
 }
 
 export function useAddProcess(editor: ChainEditor | null): AddProcess {
@@ -57,7 +63,7 @@ export function useAddProcess(editor: ChainEditor | null): AddProcess {
   const chainId = editor?.chain.id ?? null;
   const editable = Boolean(editor?.writable && chainId);
   const choices = useMemo(
-    () => executorChoices(executors, modules ?? [], catalog.data),
+    () => moduleChoices('executor', executors, modules ?? [], catalog.data),
     [executors, modules, catalog.data]
   );
   const add = useCallback(
@@ -83,13 +89,19 @@ export function useAddProcess(editor: ChainEditor | null): AddProcess {
   );
   const addWithModule = useCallback(
     (anchor: AddAnchor, module: ModuleInfo) => {
-      if (chainId) declareInstalledExecutor(module, { kind: 'add', chainId, anchor }, modules ?? []);
+      if (chainId) declareInstalledModule(module, { kind: 'add', chainId, anchor }, modules ?? []);
     },
     [chainId, modules]
   );
   const addWithOfficial = useCallback(
     (anchor: AddAnchor, module: CatalogModule) => {
-      if (chainId) requestExecutorInstall(module, { kind: 'add', chainId, anchor });
+      if (chainId) requestModuleInstall(module, { kind: 'add', chainId, anchor });
+    },
+    [chainId]
+  );
+  const addWithOther = useCallback(
+    (anchor: AddAnchor) => {
+      if (chainId) requestPackageInstall({ kind: 'add', chainId, anchor });
     },
     [chainId]
   );
@@ -99,7 +111,9 @@ export function useAddProcess(editor: ChainEditor | null): AddProcess {
     official: editable ? choices.official : [],
     add,
     addWithModule,
-    addWithOfficial
+    addWithOfficial,
+    canAddOther: editable,
+    addWithOther
   };
 }
 
@@ -147,8 +161,8 @@ export function ExecutorMenuItems({
 }) {
   const t = useT('canvas');
   // Mounted when a menu opens: the official list is read from then on.
-  useEffect(() => wantExecutorCatalog(), []);
-  const grouped = adder.installed.length + adder.official.length > 0;
+  useEffect(() => wantModuleCatalog(), []);
+  const grouped = adder.installed.length + adder.official.length > 0 || adder.canAddOther;
   const declared = adder.executors.map(executor => {
     const kind = executorKind(executor.type, executor.id);
     const Icon = EXECUTOR_ICON[kind];
@@ -240,6 +254,16 @@ export function ExecutorMenuItems({
               </span>
             </DropdownMenuItem>
           ))}
+        </MenuGroup>
+      )}
+      {adder.canAddOther && (
+        <MenuGroup label={t('add.group.other')} icon={<PackageSearch />}>
+          <DropdownMenuItem className={item} onSelect={() => adder.addWithOther(anchor)} icon={<PackageSearch />}>
+            <span className="flex min-w-0 items-center justify-between gap-2">
+              <span className="truncate text-fg">{t('add.other')}</span>
+              <span className="shrink-0 text-[10.5px] text-fg-3">{t('add.otherHint')}</span>
+            </span>
+          </DropdownMenuItem>
         </MenuGroup>
       )}
     </>

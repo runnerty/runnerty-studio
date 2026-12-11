@@ -4,7 +4,7 @@
  * project (modules) and the catalog are asked for again; the files it changed arrive as `files` events.
  */
 import { create } from 'zustand';
-import type { LogLine, ModuleAddJob, ModuleAddRequest, StudioEvent } from '../../shared/api.ts';
+import type { LogLine, ModuleAddJob, ModuleAddRequest, PackageAddRequest, StudioEvent } from '../../shared/api.ts';
 import { api } from './client.ts';
 import { onReconnect, onStudioEvent } from './events.ts';
 
@@ -64,6 +64,13 @@ export function handleModuleEvent(event: StudioEvent): void {
 /** Starts `runnerty add` for a package and tracks its job. Throws the ApiError of a refusal. */
 export async function addModule(request: ModuleAddRequest): Promise<ModuleAddJob> {
   const job = await api.addModule(request);
+  upsertJob(job);
+  return job;
+}
+
+/** Starts `runnerty add` for a package outside the official list and tracks its job. Throws a refusal. */
+export async function addPackage(request: PackageAddRequest): Promise<ModuleAddJob> {
+  const job = await api.addPackage(request);
   upsertJob(job);
   return job;
 }

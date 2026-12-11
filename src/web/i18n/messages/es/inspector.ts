@@ -292,6 +292,9 @@ export default {
   'exec.group.official': 'Oficiales, sin instalar',
   'exec.declareHint': 'declarar',
   'exec.installHint': 'instalar…',
+  'picker.group.other': 'Fuera de la lista oficial',
+  'picker.other': 'Otro paquete de npm…',
+  'picker.otherHint': 'consultar…',
 
   'outputs.title': 'Salidas',
   'outputs.description': 'Valores de esta ejecución; en otros sitios se leen con <code>@OUT({id}, name)</code>.',

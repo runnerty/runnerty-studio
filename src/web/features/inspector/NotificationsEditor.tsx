@@ -1,8 +1,9 @@
+import { useMemo } from 'react';
 import { BellOff, Plus, Undo2, Wand2, X } from 'lucide-react';
 import { isObject, type JsonPath } from '../../../shared/jsonedit.ts';
 import type { ModuleRef } from '../../../shared/model/index.ts';
 import { getT, useT } from '../../i18n/index.ts';
-import { IconButton, Select, Tooltip, cn } from '../../ui/index.ts';
+import { IconButton, Select, Tooltip, cn, type SelectOption } from '../../ui/index.ts';
 import { useProject } from '../../client/queries.ts';
 import { FieldFrame, JsonWidget, Note, SchemaForm, hintsFor, useFormEnv } from '../forms/index.ts';
 import {
@@ -13,6 +14,8 @@ import {
   useElement,
   type InheritedNotifications
 } from './model.ts';
+import type { ModuleTarget } from '../modules/module-use.ts';
+import { useModulePicker } from './module-picker.tsx';
 import { LinkButton, Muted, Section } from './parts.tsx';
 
 export const PROCESS_EVENTS = [
@@ -331,16 +334,25 @@ function NotificationCard({
   onRemove: () => void;
 }) {
   const t = useT('inspector');
-  const { set } = useElement();
+  const { editor, base, set } = useElement();
   const { disabled } = useFormEnv();
   const project = useProject();
+  // The notifier may be one not declared yet (installed, official, or another package): it is declared and used
+  // here. The notification is found again by its path in the chain, which needs the chain's id.
+  const chainId = editor.chain.id;
+  const fullPath = useMemo(() => [...base, ...path], [base, path]);
+  const target = useMemo<ModuleTarget | null>(
+    () => (chainId && !disabled && isObject(item) ? { kind: 'notification', chainId, path: fullPath } : null),
+    [chainId, disabled, item, fullPath]
+  );
+  const picker = useModulePicker('notifier', notifiers, target);
   if (!isObject(item))
     return <JsonWidget value={item} label={t('notification.label')} onChange={next => set(path, next)} />;
   const id = typeof item.id === 'string' ? item.id : '';
   const type = notifiers.find(notifier => notifier.id === id)?.type ?? null;
   const module = type ? project.data?.modules.find(candidate => candidate.type === type) : undefined;
   const schema = module?.schema.params ?? schemaFromValue(item, ['id']);
-  const options = notifiers.map(notifier => ({
+  const options: SelectOption[] = notifiers.map(notifier => ({
     value: notifier.id,
     label: notifier.id,
     hint: notifier.type?.replace('@runnerty-notifier-', '')
@@ -358,8 +370,11 @@ function NotificationCard({
               label={t('notification.notifier')}
               value={id || undefined}
               disabled={disabled}
-              onValueChange={next => set([...path, 'id'], next)}
-              options={options}
+              onValueChange={next => {
+                if (!picker.choose(next, ids.id)) set([...path, 'id'], next);
+              }}
+              onOpenChange={picker.opened}
+              options={picker.options(options)}
               className="w-full"
             />
           )}

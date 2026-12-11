@@ -49,6 +49,18 @@ export default {
   'code.not-in-catalog':
     'The module is not in the list of official modules: the Studio only adds those. Install others with npm.',
   'code.unsupported-module': "The module has no version for this project's Runnerty yet.",
+  'code.bad-package-spec':
+    'Give a package name, optionally with an exact version or a tag (name, @scope/name, name@1.2.3, name@next): no range, path, URL, git, tarball, alias or option.',
+  'code.protected-package': 'That package is Runnerty or the Studio itself: it is not added as a module.',
+  'code.official-module': 'That is an official module: add it from the list of official modules.',
+  'code.offline':
+    'The Studio was started with --offline: it does not read the npm registry, so it cannot show what the package is. Install it in a terminal, or start the Studio without --offline.',
+  'code.registry-not-read': 'The npm registry of the project is not one the Studio reads: {detail}',
+  'code.registry-failed': 'The npm registry could not be read: {detail}',
+  'code.package-not-found': 'The package is not in the npm registry.',
+  'code.version-not-found': 'The package has no such version or tag in the npm registry.',
+  'code.confirm-mismatch': 'Type the name of the package exactly to install it.',
+  'code.metadata-first': 'Look up the package first: what the registry says of it is shown before installing.',
   'code.closing': 'The Studio is closing.',
   'code.cli-failed': 'A command of runnerty failed: {detail}',
   'code.internal': 'Internal error of the Studio server: {detail}',
