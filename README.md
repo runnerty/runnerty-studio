@@ -31,7 +31,7 @@ open, with a token for that start, and opens the browser. `Ctrl+C` stops it.
 | `[dir]`                 | Project folder (default: the current one)                                                         |
 | `-c, --config <path>`   | Config file (default: `<dir>/config.json`)                                                        |
 | `--port <n>`            | Port (default 4400; the next free one when it is busy)                                            |
-| `--env-file <path>`     | Env file for runnerty (default: `.env` of the project)                                            |
+| `--env-file <path>`     | Env file for runnerty, from the current folder (default: `.env` of the project)                   |
 | `--no-open`             | Do not open the browser                                                                           |
 | `--offline`             | Do not read the official list of modules from GitHub (use the last copy read, or the one shipped) |
 | `--catalog <url\|path>` | Another list of modules (an https URL or a file)                                                  |

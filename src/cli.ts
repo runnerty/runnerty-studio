@@ -16,7 +16,7 @@ Options:
   -c, --config <path>   config file of the project (default: <dir>/config.json)
   --port <n>            port to listen on, on 127.0.0.1 (default 4400; the next free one if busy)
   --no-open             do not open the browser
-  --env-file <path>     env file to give to runnerty (default: .env of the project)
+  --env-file <path>     env file to give to runnerty, from the current folder (default: .env of the project)
   --offline             never read the list of official modules from the network: use the last copy read
                         (in the user's cache folder) or the one shipped with the Studio
   --catalog <url|path>  read the list of official modules from another https URL or a local file

@@ -51,7 +51,7 @@ Installed in the project (`npm install --save-dev @runnerty/studio@next`), the c
 | `[dir]`                 | Folder of the project (default: the current one)                                                                 |
 | `-c, --config <path>`   | Config file (default: `<dir>/config.json`)                                                                       |
 | `--port <n>`            | Port on `127.0.0.1` (default `4400`; the next free one when it is busy)                                          |
-| `--env-file <path>`     | Env file for runnerty (default: `.env` of the project)                                                           |
+| `--env-file <path>`     | Env file for runnerty, from the current folder (default: `.env` of the project)                                  |
 | `--no-open`             | Do not open the browser                                                                                          |
 | `--offline`             | Do not read the list of official modules from GitHub: use the last copy read, or the one shipped with the Studio |
 | `--catalog <url\|path>` | Read the list of modules from another `https` URL or a local file                                                |

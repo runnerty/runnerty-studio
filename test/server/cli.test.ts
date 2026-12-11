@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,6 +39,23 @@ describe('runnerty-studio CLI', () => {
     const version = cli(['-v']);
     expect(version.status).toBe(0);
     expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
+  it('--env-file is read from the current folder, as Node checks it, not from the project', () => {
+    const demo = copyDemo();
+    try {
+      const file = path.join(outside, 'studio.env');
+      writeFileSync(file, 'A=1\n');
+      // A path relative to the folder the Studio starts in: the Studio and Node agree.
+      expect(locateProject({ dir: demo.dir, envFile: path.relative(process.cwd(), file) }).project.envFile).toBe(
+        realpathSync(file)
+      );
+      // The name of a file of the project, from a folder where it is not: refused (Node refuses it too).
+      writeFileSync(path.join(demo.dir, 'only-here.env'), 'A=1\n');
+      expect(() => locateProject({ dir: demo.dir, envFile: 'only-here.env' })).toThrow(StartError);
+    } finally {
+      demo.remove();
+    }
   });
 
   it('a folder without config says how to give one', () => {

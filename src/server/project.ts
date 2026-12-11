@@ -51,7 +51,7 @@ export interface LocateOptions {
   dir?: string;
   /** `-c`: the config file (default `<dir>/config.json`). */
   config?: string;
-  /** `--env-file` */
+  /** `--env-file`: relative to the current folder (not to `dir`). */
   envFile?: string;
 }
 
@@ -74,7 +74,10 @@ export function locateProject(options: LocateOptions = {}): LocatedProject {
   const root = path.dirname(configPath);
   let envFile: string | null = null;
   if (options.envFile) {
-    envFile = path.resolve(dir, options.envFile);
+    // Relative to the folder the Studio is started in, as Node itself reads it: Node 24 checks that a
+    // `--env-file` it sees on the command line exists from there (and stops with "node: <path>: not found"),
+    // even when the option comes after the script and belongs to the Studio.
+    envFile = path.resolve(options.envFile);
     if (!existsSync(envFile)) throw new StartError(`The env file ${envFile} does not exist.`);
     envFile = realpathSync(envFile);
   }
