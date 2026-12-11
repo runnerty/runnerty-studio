@@ -149,5 +149,44 @@ export default {
   },
   'declare.done': 'Declared {id}',
   'declare.done.description': 'In config.json, unsaved: save to write it.',
-  'declare.openInConfig': 'Open in Config'
+  'declare.openInConfig': 'Open in Config',
+
+  // Using an executor from the picker of a process (Exec tab, add-process menu).
+  'useExecutor.title': 'Install {name} as an executor',
+  'useExecutor.dependency': 'This adds <code>{name}</code> as a dependency of the project.',
+  'useExecutor.npm':
+    '<em>runnerty add</em> runs <em>npm install</em>: it changes <mono>package.json</mono> and <mono>package-lock.json</mono> and needs the network (the npm registry).',
+  'useExecutor.offline':
+    'The official list shown is the bundled copy (offline). The install itself still needs the network.',
+  'useExecutor.then': 'Then',
+  'useExecutor.then.switch':
+    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in .env), and switches <mono>{process}</mono> to it.",
+  'useExecutor.then.add':
+    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in .env), and adds a process with it.",
+  'useExecutor.then.draft':
+    'Both are unsaved changes that you review and save as usual. Discarding them later does not uninstall the module: the dependency stays in package.json.',
+  'useExecutor.install': 'Install and use',
+  'useExecutor.saveAndContinue': 'Save and continue',
+  'useExecutor.declaring': 'Declaring it in config.json…',
+  'useExecutor.done.switch': 'Declared <code>{id}</code> in config.json and switched <mono>{process}</mono> to it.',
+  'useExecutor.done.add': 'Declared <code>{id}</code> in config.json and added <mono>{process}</mono> with it.',
+  'useExecutor.envNames': {
+    one: 'Its declaration reads {names} from .env: add it there (NAME=value) before running.',
+    other: 'Its declaration reads {names} from .env: add them there (NAME=value) before running.'
+  },
+  'useExecutor.unsaved':
+    'These are unsaved changes: save to write them. If you discard them, the module stays installed (package.json keeps the dependency).',
+  'useExecutor.kept.switch': 'Nothing was declared: {process} keeps its executor.',
+  'useExecutor.kept.add': 'Nothing was declared and no process was added.',
+  'useExecutor.notListed':
+    '{name} was installed, but the project does not list it as an executor module: declare it in Config.',
+  'useExecutor.noConfig': 'There is no config.json to declare the executor in.',
+  'useExecutor.chainGone': 'The chain {chain} is not in the project any more.',
+  'useExecutor.processGone': 'The process {process} is not in {chain} any more.',
+  'useExecutor.undo': 'Use executor {id} in {process}',
+  'useExecutor.toast.done': 'Executor {id} installed and in use',
+  'useExecutor.toast.declared': 'Executor {id} declared and in use',
+  'useExecutor.toast.unsaved': 'Unsaved changes in config.json and the chain: save to write them.',
+  'useExecutor.toast.failed': 'Adding {name} failed',
+  'useExecutor.toast.show': 'Show'
 } as const satisfies SourceCatalog;

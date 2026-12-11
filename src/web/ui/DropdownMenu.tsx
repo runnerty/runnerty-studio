@@ -5,6 +5,8 @@ import { Kbd } from './Kbd.tsx';
 
 export const DropdownMenu = RMenu.Root;
 export const DropdownMenuTrigger = RMenu.Trigger;
+/** A `role="group"`: give it `aria-labelledby` the id of its DropdownMenuLabel, so it is announced by name. */
+export const DropdownMenuGroup = RMenu.Group;
 
 export function DropdownMenuContent({
   className,

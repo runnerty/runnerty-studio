@@ -291,6 +291,11 @@ export default {
   'exec.notInstalled':
     'El módulo {type} no está instalado en el proyecto: el formulario muestra los params tal como están escritos.',
   'exec.params': 'Parámetros',
+  'exec.group.declared': 'Declarados en config.json',
+  'exec.group.installed': 'Instalados, sin declarar',
+  'exec.group.official': 'Oficiales, sin instalar',
+  'exec.declareHint': 'declarar',
+  'exec.installHint': 'instalar…',
 
   'outputs.title': 'Salidas',
   'outputs.description': 'Valores de esta ejecución; en otros sitios se leen con <code>@OUT({id}, name)</code>.',

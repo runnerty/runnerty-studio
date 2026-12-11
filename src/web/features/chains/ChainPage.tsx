@@ -56,6 +56,7 @@ import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts
 import { ChainCanvas, ChainOutline, canvasCommands, useAddProcess, useDataFlow } from '../canvas/index.ts';
 import { openDeleteChain, openDuplicateChain, openRenameChain } from '../chain-actions/index.ts';
 import { PreviewDialog } from '../canvas/PreviewDialog.tsx';
+import { ExecutorInstallHost } from '../modules/ExecutorInstallDialog.tsx';
 import { Inspector } from '../inspector/index.ts';
 import { RunPanel, openRunDialog, useRunOverlay, useRunPanelRequest } from '../run/index.ts';
 import { ChainBottomPanel, ChainPageLayout } from './ChainPageLayout.tsx';
@@ -448,6 +449,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
         }
       />
       <PreviewDialog chainId={id} open={previewOpen} onClose={() => setPreviewOpen(false)} />
+      <ExecutorInstallHost />
     </>
   );
 }

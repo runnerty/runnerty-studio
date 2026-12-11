@@ -233,14 +233,18 @@ export function AddModuleDialog({
   );
 }
 
-function JobView({
+/** The job of a `runnerty add`: its state, its log and, when it failed, the likely cause. */
+export function JobView({
   job,
   installed,
-  scaffold
+  scaffold,
+  declareNote = true
 }: {
   job: ModuleAddJob & { log: LogLine[] };
   installed: boolean;
   scaffold: boolean;
+  /** Say what to do once it is installed (declare it); off when the caller declares it itself. */
+  declareNote?: boolean;
 }) {
   const t = useT('modules');
   const logRef = useRef<HTMLDivElement>(null);
@@ -291,6 +295,7 @@ function JobView({
         ))}
       </div>
       {job.status === 'done' &&
+        declareNote &&
         (installed ? (
           <Note>
             {scaffold ? t('job.declareNowSample', { name: job.name }) : t('job.declareNow', { name: job.name })}

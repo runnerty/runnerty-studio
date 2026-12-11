@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, Cog, PackagePlus, Zap } from 'lucide-react';
-import type { ModuleInfo } from '../../../shared/api.ts';
 import { isObject, parseDocument, valueAt, type JsonPath } from '../../../shared/jsonedit.ts';
 import { addConfigDeclaration, type ConfigKind } from '../../../shared/model/index.ts';
 import { Button, Dialog, EmptyState, Input, Select, toast } from '../../ui/index.ts';
@@ -11,6 +10,7 @@ import { useConfigEditor } from '../chain-editor/useChainEditor.ts';
 import { FormEnvProvider, Note, SchemaForm } from '../forms/index.ts';
 import { configHintsFor } from '../forms/hints/config/index.ts';
 import { DECLARATION_ID, SECTION_OF_KIND, envNamesIn, setInValue, shortModuleName } from '../config/model.tsx';
+import { sampleParams, suggestId } from './executor-use.ts';
 import { useT } from '../../i18n/index.ts';
 
 export const KIND_ICON: Record<ConfigKind, typeof Cog> = { executor: Cog, notifier: Bell, trigger: Zap };
@@ -21,23 +21,6 @@ function declaredIds(config: unknown, kind: ConfigKind): string[] {
   return (Array.isArray(list) ? list : [])
     .map(item => (isObject(item) ? item.id : undefined))
     .filter((id): id is string => typeof id === 'string');
-}
-
-/** A free id for a new declaration of a module: the sample's, else `<name>_default`, else `<name>_2`… */
-export function suggestId(module: ModuleInfo, taken: string[]): string {
-  const sampleId = module.sample?.[0]?.id;
-  if (typeof sampleId === 'string' && DECLARATION_ID.test(sampleId) && !taken.includes(sampleId)) return sampleId;
-  const base = shortModuleName(module.name).replace(/[^A-Za-z0-9]+/g, '_');
-  if (!taken.includes(`${base}_default`)) return `${base}_default`;
-  for (let n = 2; ; n++) if (!taken.includes(`${base}_${n}`)) return `${base}_${n}`;
-}
-
-/** The sample of a module without id and type: what a new declaration starts from. */
-function sampleParams(module: ModuleInfo | undefined): Record<string, unknown> {
-  const sample = module?.sample?.[0];
-  if (!sample) return {};
-  const { id: _id, type: _type, ...rest } = sample;
-  return rest;
 }
 
 export interface DeclareDialogProps {

@@ -4,7 +4,7 @@
  * model's operation when chosen; one the model would refuse is shown dimmed with its reason (choosing it shows
  * the explanation and changes nothing).
  */
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { DropdownMenu as RMenu } from 'radix-ui';
 import {
   ArrowDown,
@@ -33,7 +33,6 @@ import {
   START_KEY,
   type DependencyStatus,
   type GraphEdge,
-  type ModuleRef,
   type OperationResult
 } from '../../../shared/model/index.ts';
 import { getT, useT } from '../../i18n/index.ts';
@@ -47,11 +46,10 @@ import {
   cn
 } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
-import type { AddProcess } from './AddProcessMenu.tsx';
+import { ExecutorMenuItems, type AddProcess } from './AddProcessMenu.tsx';
 import { indexInList, shiftResult, stepsOf, structure } from './actions.ts';
 import { linksOf } from './a11y.ts';
 import { edgeLock } from './edges.tsx';
-import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind } from './executors.ts';
 import type { AddAnchor, MenuTarget } from './state.ts';
 
 export type MenuEntry =
@@ -424,36 +422,6 @@ const subTrigger = cn(
   'data-[highlighted]:bg-tile-hover data-[highlighted]:text-fg data-[state=open]:bg-tile-hover data-[state=open]:text-fg'
 );
 
-function ExecutorItems({ adder, anchor }: { adder: AddProcess; anchor: AddAnchor }) {
-  const t = useT('canvas');
-  if (adder.executors.length === 0) return <div className="px-2 py-1.5 text-2xs text-fg-3">{t('add.noExecutors')}</div>;
-  return (
-    <>
-      {adder.executors.map((executor: ModuleRef) => {
-        const kind = executorKind(executor.type, executor.id);
-        const Icon = EXECUTOR_ICON[kind];
-        return (
-          <DropdownMenuItem
-            key={executor.id}
-            onSelect={() => adder.add(anchor, executor)}
-            icon={
-              <span
-                className="rs-exec-icon"
-                style={{ '--rs-exec': EXECUTOR_COLOR[kind] } as CSSProperties}
-                aria-hidden="true"
-              >
-                <Icon />
-              </span>
-            }
-          >
-            <span className="font-mono text-[11.5px] text-fg">{executor.id}</span>
-          </DropdownMenuItem>
-        );
-      })}
-    </>
-  );
-}
-
 function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }) {
   const t = useT('canvas');
   // No separator first, last or twice in a row.
@@ -518,7 +486,7 @@ function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }
               </DropdownMenuItem>
             );
           case 'executor-items':
-            return <ExecutorItems key={i} adder={adder} anchor={entry.anchor} />;
+            return <ExecutorMenuItems key={i} adder={adder} anchor={entry.anchor} compact />;
           case 'sub':
           case 'executors':
             return (
@@ -531,7 +499,7 @@ function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }
                 <RMenu.Portal>
                   <RMenu.SubContent className={subContent} sideOffset={4} alignOffset={-4}>
                     {entry.kind === 'executors' ? (
-                      <ExecutorItems adder={adder} anchor={entry.anchor} />
+                      <ExecutorMenuItems adder={adder} anchor={entry.anchor} compact />
                     ) : entry.entries.length ? (
                       <Entries entries={entry.entries} adder={adder} />
                     ) : (
