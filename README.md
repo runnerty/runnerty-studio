@@ -4,36 +4,38 @@ A local, visual development tool for [Runnerty](https://runnerty.io) 4 projects.
 build, understand and run its chains in the browser: processes are blocks on a canvas, dependencies are the links
 between them, and the files of the project stay the source of truth.
 
-> Status: phases 1 to 4 (see [Roadmap](#roadmap)). Not published to npm yet.
+![A chain of the demo project on the canvas](docs/site/img/studio-chain.png)
+
+> Status: `0.1.0-alpha.0`, an alpha for Runnerty `4.0.0-alpha.0`. See the [Roadmap](#roadmap).
+
+## Requirements
+
+- Node.js `^24.15.0 || >=26.0.0`.
+- A Runnerty project with **Runnerty 4** installed in it (`npm i runnerty@next`). The Studio uses the project's own
+  `runnerty` (`node_modules/runnerty`), so what you see and run is what that version does. The first version it was
+  tested with is `4.0.0-alpha.0`; older versions (3.x) are refused and newer ones work with a notice.
+- A browser on the same machine.
 
 ## Start
 
 ```bash
-npx @runnerty/studio            # in the folder of a Runnerty project (where config.json is)
-npx @runnerty/studio ../orders  # or pointing at it
+npx @runnerty/studio@next            # in the folder of a Runnerty project (where config.json is)
+npx @runnerty/studio@next ../orders  # or pointing at it
 ```
 
-Until the package is published, build it and run the CLI from the repository:
+Or install it in the project, `npm i -D @runnerty/studio@next`, and run `npx runnerty-studio`. It prints the URL to
+open, with a token for that start, and opens the browser. `Ctrl+C` stops it.
 
-```bash
-npm install
-npm run build
-node dist/cli.js ../my-runnerty-project
-```
-
-| Option                | Meaning                                                |
-| :-------------------- | :----------------------------------------------------- |
-| `[dir]`               | Project folder (default: the current one)              |
-| `-c, --config <path>` | Config file (default: `<dir>/config.json`)             |
-| `--port <n>`          | Port (default 4400; the next free one when it is busy) |
-| `--env-file <path>`   | Env file for runnerty (default: `.env` of the project) |
-| `--no-open`           | Do not open the browser                                |
-| `--offline`           | Do not read the official list of modules from GitHub   |
-| `--catalog <url       | path>`                                                 | Another list of modules (an https URL or a file) |
-
-The Studio uses **the project's own runnerty** (`node_modules/runnerty`), so what you see and run is what that
-version does. The first version it was tested with is `4.0.0-alpha.0`; older versions (3.x) are refused and newer
-ones work with a notice. It needs Node `^24.15.0 || >=26.0.0`.
+| Option                  | Meaning                                                                                           |
+| :---------------------- | :------------------------------------------------------------------------------------------------ |
+| `[dir]`                 | Project folder (default: the current one)                                                         |
+| `-c, --config <path>`   | Config file (default: `<dir>/config.json`)                                                        |
+| `--port <n>`            | Port (default 4400; the next free one when it is busy)                                            |
+| `--env-file <path>`     | Env file for runnerty (default: `.env` of the project)                                            |
+| `--no-open`             | Do not open the browser                                                                           |
+| `--offline`             | Do not read the official list of modules from GitHub (use the last copy read, or the one shipped) |
+| `--catalog <url\|path>` | Another list of modules (an https URL or a file)                                                  |
+| `-v`, `-h`              | Version, help                                                                                     |
 
 ## What it does
 
@@ -45,10 +47,10 @@ ones work with a notice. It needs Node `^24.15.0 || >=26.0.0`.
   forms generated from the engine's schemas and each module's `schema.json` (executor params, notifications,
   triggers), a condition builder and an expression field with the function catalog and a preview through
   `runnerty expr`. What has no form is edited as JSON of the same element.
-- **The files are the document.** Edits are minimal changes of the text of `config.json`, the plan and the chain
-  files: unknown properties, key order and formatting stay as they were, and Prettier formats on save when the file
-  was already formatted with it. A change made outside (editor, git) shows up at once; if it meets unsaved changes
-  you choose which one to keep.
+- **The files are the document.** Edits are minimal changes of the text of `config.json`, the plan, the chain files
+  and the test files: unknown properties, key order and formatting stay as they were, and Prettier formats on save
+  when the file was already formatted with it. A change made outside (editor, git) shows up at once; if it meets
+  unsaved changes you choose which one to keep.
 - **Live diagnostics.** Every change is checked with the project's `runnerty validate` (on a shadow copy of the
   draft). Saving something that validate rejects asks first. Several files are saved as one transaction: all of
   them or none, also if the Studio dies midway.
@@ -72,7 +74,14 @@ ones work with a notice. It needs Node `^24.15.0 || >=26.0.0`.
   only ever one the engine reported: when the Studio cannot know, it says `unknown`.
 - **Tests.** `runnerty test` on the draft, each case painted on the chain's graph with the failures as the CLI
   words them; cases written with forms (simulations, expectations), new tests scaffolded from the chain,
-  expectations recorded from a run, and what each case covers.
+  expectations recorded from the last run of a case, and what each case covers.
+
+![A run followed on the graph of its chain](docs/site/img/studio-run.png)
+
+![A test case on the graph of its chain](docs/site/img/studio-test-case.png)
+
+The whole tour, task by task, is in [docs/site/studio.md](docs/site/studio.md) (a page proposed for the Runnerty
+docs site).
 
 ## Safety
 
@@ -99,11 +108,15 @@ Triggers do not fire in a forced run and the durable registry is not used.
 ## Development
 
 ```bash
+npm ci
 npm run dev -- ../my-runnerty-project   # server with restart on change + Vite; prints the URL to open
 npm test                                # unit and server tests (vitest), against the real runnerty CLI
 npm run e2e                             # end-to-end tests in the system Chrome (builds first)
 npm run lint && npm run typecheck
-npm run build                           # dist/: the server (tsc) and the web app (Vite)
+npm run build                           # dist/ (the server with tsc, the web app with Vite) and THIRD-PARTY-NOTICES
+node dist/cli.js ../my-runnerty-project # the built Studio
+npm run screenshots                     # the images of docs/site/img (after a build)
+npm run rehearse-release                # pack, install and check the package, without publishing
 ```
 
 `VITE_MOCK=1 npx vite` serves the web app alone with a mock of the server (the demo fixture), for work on the UI.
@@ -114,7 +127,10 @@ npm run build                           # dist/: the server (tsc) and the web ap
   ↔ graph model (`model/`, see its README).
 - `src/web/` — the React app: design system (`ui/`, `styles/`), document store (`store/`), canvas, inspector, run
   view and screens (`features/`).
+- `scripts/` — build (with the third-party notices), development server, screenshots and the release rehearsal.
 - `test/fixtures/demo` — a sample project used by the tests (its chains need a MySQL only for real runs).
+
+Releases: [CHANGELOG.md](CHANGELOG.md), and the checklist to publish in [docs/release.md](docs/release.md).
 
 ## Roadmap
 
@@ -126,6 +142,14 @@ npm run build                           # dist/: the server (tsc) and the web ap
 3. **Schedules and runs (done)** — day/week/month views computed by the engine, the durable registry (firings,
    missed, interrupted, recover, backfill), run history and options, watching a running instance.
 4. **Tests (done)** — run `runnerty test`, each case on the graph, test files written with forms, coverage.
-5. **Polish** — light theme, accessibility, docs, publishing.
+5. **Polish**
+   - Light theme and accessibility: in progress.
+   - Docs and release preparation: done.
+   - Published to npm: no.
 
 What the engine does not expose today, and what the Studio does meanwhile: [docs/engine-proposals.md](docs/engine-proposals.md).
+
+## License
+
+[MIT](LICENSE). The web app bundles third-party software under its own licences: see
+[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).

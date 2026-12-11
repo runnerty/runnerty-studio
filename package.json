@@ -1,15 +1,40 @@
 {
   "name": "@runnerty/studio",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.0",
   "description": "Runnerty Studio: a local, visual development tool for Runnerty 4 projects",
+  "keywords": [
+    "runnerty",
+    "studio",
+    "low-code",
+    "workflow",
+    "orchestration",
+    "scheduler",
+    "visual-editor",
+    "etl"
+  ],
   "license": "MIT",
+  "author": "Runnerty Tech",
+  "homepage": "https://github.com/runnerty/runnerty-studio#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/runnerty/runnerty-studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/runnerty/runnerty-studio/issues"
+  },
   "type": "module",
   "bin": {
     "runnerty-studio": "dist/cli.js"
   },
   "files": [
-    "dist/"
+    "dist/",
+    "THIRD-PARTY-NOTICES",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  },
   "engines": {
     "node": "^24.15.0 || >=26.0.0"
   },
@@ -21,7 +46,11 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screenshots": "node scripts/screenshots.ts",
+    "rehearse-release": "node scripts/rehearse-release.ts",
+    "prepack": "node scripts/build.ts",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {
     "chokidar": "^6.0.1",

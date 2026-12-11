@@ -1,0 +1,72 @@
+# Runnerty Studio ChangeLog
+
+# [0.1.0-alpha.0](unreleased)
+
+First version of Runnerty Studio: a local, visual development tool for Runnerty 4 projects. It is started from
+the terminal inside a project, serves a web app on `127.0.0.1` and drives the project's own `runnerty` CLI. The
+files of the project stay the source of truth: the Studio keeps nothing of its own in them.
+
+### Requirements
+
+- **Node.js `^24.15.0 || >=26.0.0`**, the same as Runnerty 4.
+- **Runnerty `>=4.0.0-alpha.0`**, installed in the project (`npm i runnerty@next`). The Studio uses the project's
+  own `runnerty`, never one of its own. The first version it was tested with is `4.0.0-alpha.0`; a newer one works
+  with a notice, and an older one (3.x) is refused at start with how to install Runnerty 4.
+- A browser on the same machine. The Studio reaches no other host except, to list the official modules, GitHub
+  (`--offline` turns that off).
+
+### Features
+
+- **Start.** `npx runnerty-studio [dir]` in a Runnerty project (or pointing at it): `-c` for another config file,
+  `--port` (4400 by default, the next free one when it is busy), `--env-file`, `--no-open`, `--offline` and
+  `--catalog <url|path>` for another list of modules. It prints the URL to open, with a token for that start.
+- **Chains as a graph.** One block per process and an edge per `depends_process` with its status (`$end`, `$fail`,
+  `$finalized`…); `sequence` as a lane of numbered steps; `for_each` as a container with its row processes; `when`,
+  `expect`, retries, timeouts, queues, outputs, files and notifications as badges. The layout is automatic and is not
+  stored. A map shows every chain of the project and what starts it.
+- **Editing.** Link processes by dragging, add and delete them, and edit everything else in an inspector with forms
+  generated from the engine's schemas and from each module's `schema.json`; a condition builder; an expression field
+  with the function catalog and a preview evaluated by `runnerty expr`. What has no form is edited as the JSON of the
+  same element. Create, duplicate, rename and delete chains; rename a process or a chain everywhere it is named,
+  with a preview of every change; wrap processes in a `for_each` or take them out; move steps along a `sequence`.
+  A data-flow layer shows what each process reads with `@OUT` and `@FILE`. Quick fixes for the diagnostics that have
+  a safe rewrite, such as moving a value from a command into `env`.
+- **Files and saving.** Edits are minimal changes of the text of `config.json`, the plan, the chain files and the
+  test files: unknown properties, key order and formatting are kept, and Prettier formats on save only a file that
+  was already formatted with it. Several files are saved as one transaction, all of them or none, also when the
+  Studio dies midway (it is undone at the next start). A change made outside (an editor, git) shows at once; when it
+  meets unsaved changes, you choose which one to keep. A change that touches several files (a rename, a quick fix)
+  is previewed line by line before it is applied, and the unsaved files can be reverted one by one.
+- **Live diagnostics.** Every change is checked with the project's `runnerty validate` on a shadow copy of the
+  draft, and the diagnostics point at the process and the field. Saving something that `validate` rejects asks
+  first.
+- **Config and modules.** `config.json` with forms: executors, notifiers and triggers from their module's schema
+  (renamed everywhere, kept while in use), global values, defaults, queues, the durable scheduler, servers, the API
+  and calendars. Modules are added from the official list of Runnerty modules with the project's `runnerty add`,
+  then declared from the module's sample, with secrets as `@ENV(...)`. The environment page shows the names of the
+  env file and whether each one is set, never their values.
+- **Schedules.** Day, week and month views of every occurrence in a period, computed by the project's own engine,
+  with calendars and deadlines; the next occurrences from `runnerty explain`; a schedule builder (presets or cron
+  fields, time zone, the next occurrences of the draft).
+- **Durable scheduler.** With `general.scheduler.durable`, its registry: firings and their state, interrupted and
+  missed occurrences, deadlines, recover and backfill previewed before they are done, and the steps of a firing on
+  the graph of its chain.
+- **Runs.** Preview what a forced run would execute; run a whole chain, until a process, only one process or with
+  the chains that depend on it, with custom values or input values; follow it on the same graph with the state of
+  each process and of each row of a `for_each`, its log, outputs and files; stop it. Runs are kept between sessions.
+  A state is only ever one the engine reported: when the Studio cannot know it, it says `unknown`.
+- **Watching an instance.** An instance of the project that is already running on this machine can be watched
+  read-only through its API.
+- **Tests.** `runnerty test` on the draft, each case painted on the chain's graph with its failures as the CLI words
+  them; cases written with forms (simulations and expectations); new test files scaffolded from a chain;
+  expectations recorded from the last run of a case; and what the tests cover.
+
+### Security
+
+- It listens on `127.0.0.1` only. Each start prints a random token, which the browser exchanges for an `HttpOnly`,
+  `SameSite=Strict` cookie; every request checks the `Host` header, and every request that changes something also its
+  origin and a header of the Studio. The app is served with a strict Content-Security-Policy.
+- It reads and writes inside the project only, and writes only the config, the plan, the chain files and the test
+  files (and its own state in `.runnerty/studio/`).
+- It runs nothing but the project's `runnerty`, without a shell and with fixed argument forms.
+- The values of the env file never leave the server.
