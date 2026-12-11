@@ -345,7 +345,13 @@ export function describePackage(
     installScripts.push({ name: 'install', command: '?' });
   const time = isObject(packument.time) ? packument.time : {};
   const published = typeof time[version] === 'string' && !Number.isNaN(Date.parse(time[version] as string));
-  const maintainers = (Array.isArray(manifest.maintainers) ? manifest.maintainers : [])
+  // Each version lists its maintainers; the package document has them too (older registries only there).
+  const people = Array.isArray(manifest.maintainers)
+    ? manifest.maintainers
+    : Array.isArray(packument.maintainers)
+      ? packument.maintainers
+      : [];
+  const maintainers = people
     .map(person)
     .filter((item): item is string => Boolean(item))
     .slice(0, 10);

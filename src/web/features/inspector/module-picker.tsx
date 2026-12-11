@@ -88,7 +88,15 @@ export function useModulePicker(
         { label: <GroupLabel icon={<Download />}>{t('exec.group.official')}</GroupLabel>, options: official },
         {
           label: <GroupLabel icon={<PackageSearch />}>{t('picker.group.other')}</GroupLabel>,
-          options: [{ value: OTHER, label: t('picker.other'), hint: t('picker.otherHint') }]
+          options: [
+            {
+              value: OTHER,
+              label: t('picker.other'),
+              // With a second line, the option's name is its whole visible text.
+              description: t('picker.otherDescription'),
+              hint: t('picker.otherHint')
+            }
+          ]
         }
       ];
     },

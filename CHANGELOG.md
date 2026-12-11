@@ -12,8 +12,8 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
 - **Runnerty `>=4.0.0-alpha.0`**, installed in the project (`npm i runnerty@next`). The Studio uses the project's
   own `runnerty`, never one of its own. The first version it was tested with is `4.0.0-alpha.0`; a newer one works
   with a notice, and an older one (3.x) is refused at start with how to install Runnerty 4.
-- A browser on the same machine. The Studio reaches no other host except, to list the official modules, GitHub
-  (`--offline` turns that off).
+- A browser on the same machine. The Studio reaches no other host except, to list the official modules, GitHub, and
+  the npm registry when you look up a package outside the official list (`--offline` turns both off).
 
 ### Features
 
@@ -43,11 +43,14 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
 - **Config and modules.** `config.json` with forms: executors, notifiers and triggers from their module's schema
   (renamed everywhere, kept while in use), global values, defaults, queues, the durable scheduler, servers, the API
   and calendars. Modules are added from the official list of Runnerty modules with the project's `runnerty add`,
-  then declared from the module's sample, with secrets as `@ENV(...)`. The executor picker of a process (its Exec tab
-  and the add-process menu) also lists installed executor modules not declared yet and the official executors not
-  installed: picking one declares it (installing it first, after a confirmation that it becomes a dependency of the
-  project) and uses it, as an unsaved change. The environment page shows the names of the env file and whether each
-  one is set, never their values.
+  then declared from the module's sample, with secrets as `@ENV(...)`. The module pickers (the executor of a
+  process and the add-process menu, the notifier of a notification, the triggers of a chain) also list the installed
+  modules of that kind not declared yet and the official ones not installed: picking one declares it (installing it
+  first, after a confirmation that it becomes a dependency of the project) and uses it, as an unsaved change; the
+  server trigger also adds an HTTP server to `general.servers` when there is none. A package outside the official
+  list can be installed too ("Other npm package…"), after the Studio shows what the npm registry says of it and the
+  name is typed to confirm; it is not official, and `npm install` can run its code. The environment page shows the
+  names of the env file and whether each one is set, never their values.
 - **Schedules.** Day, week and month views of every occurrence in a period, computed by the project's own engine,
   with calendars and deadlines; the next occurrences from `runnerty explain`; a schedule builder (presets or cron
   fields, time zone, the next occurrences of the draft).

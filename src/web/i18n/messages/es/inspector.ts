@@ -294,6 +294,7 @@ export default {
   'exec.installHint': 'instalar…',
   'picker.group.other': 'Fuera de la lista oficial',
   'picker.other': 'Otro paquete de npm…',
+  'picker.otherDescription': 'Fuera de la lista oficial: primero se muestra lo que dice npm de él.',
   'picker.otherHint': 'consultar…',
 
   'outputs.title': 'Salidas',
