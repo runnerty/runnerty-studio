@@ -89,10 +89,12 @@ The Studio can write files and run the project's commands, so:
 
 - it listens on `127.0.0.1` only, with a random token per start (exchanged for an `HttpOnly`, `SameSite=Strict`
   cookie); every request checks the `Host` header, and changing requests also the origin;
-- it reads and writes inside the project only, and writes only the config, the plan, chain files and test files;
+- it reads and writes inside the project only, and writes only the config, the plan, chain files and test files
+  (and, from the Environment page, values of the env file, names of `.env.example` and a line of `.gitignore`);
 - it reaches no other host: the official list of modules is read from GitHub with a plain GET (nothing about the
   project is sent; `--offline` turns it off), and a watched engine must be on this machine;
-- values of the env file never leave the server: the browser sees the names and whether each is set;
+- values of the env file never leave the server: the browser sees the names and whether each is set, and a value
+  typed in the Studio is written to the env file and never sent back;
 - it runs nothing but the project's `runnerty`, without a shell and with fixed argument forms.
 
 It keeps its own files in `<project>/.runnerty/studio/` (shadow copies of drafts, the journal of a save, the

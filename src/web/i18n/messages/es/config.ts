@@ -124,7 +124,7 @@ export default {
   'moveEnv.variable': 'Nombre de la variable',
   'moveEnv.known': '{name} ya está en .env.',
   'moveEnv.step2':
-    'Añade tú mismo a .env una línea <code>{name}=…</code> con el valor: el Studio nunca escribe .env ni muestra sus valores. Deja .env fuera del control de versiones.',
+    'Su valor va al fichero de entorno, no a config.json: escríbelo aquí (solo escritura, se escribe al momento) o añade tú una línea <code>{name}=…</code> al fichero de entorno. Déjalo fuera del control de versiones.',
   'moveEnv.step3':
     'Aquí el campo pasa a ser <code>@ENV({name})</code>; el valor desaparece de config.json al guardar. Si alguna vez se hizo commit de config.json con él, cambia también el secreto.',
 

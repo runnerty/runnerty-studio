@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, Cog, PackagePlus, Zap } from 'lucide-react';
+import { Bell, Cog, KeyRound, PackagePlus, Zap } from 'lucide-react';
 import { isObject, parseDocument, valueAt, type JsonPath } from '../../../shared/jsonedit.ts';
 import { addConfigDeclaration, type ConfigKind } from '../../../shared/model/index.ts';
 import { Button, Dialog, EmptyState, Input, Select, toast } from '../../ui/index.ts';
@@ -12,6 +12,7 @@ import { configHintsFor } from '../forms/hints/config/index.ts';
 import { DECLARATION_ID, SECTION_OF_KIND, envNamesIn, setInValue, shortModuleName } from '../config/model.tsx';
 import { sampleParams, suggestId } from './executor-use.ts';
 import { useT } from '../../i18n/index.ts';
+import { EnvFill, unsetEnvNames, useEnvStatus } from '../project/env.tsx';
 
 export const KIND_ICON: Record<ConfigKind, typeof Cog> = { executor: Cog, notifier: Bell, trigger: Zap };
 
@@ -38,7 +39,8 @@ export interface DeclareDialogProps {
 /**
  * Declares an installed module in config.json: pick the module, give the id the plan will use, fill its settings
  * (prefilled from the module's sample; secrets come as `@ENV(NAME)` suggestions). One undoable change of the
- * config (`addConfigDeclaration`), saved with the rest.
+ * config (`addConfigDeclaration`), saved with the rest. When the declaration reads `@ENV` names that the env file
+ * does not set, a last step asks for their values (written to the env file at once, see `EnvFill`).
  */
 export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link }: DeclareDialogProps) {
   const t = useT('modules');
@@ -52,8 +54,10 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
       ),
     [project.data, kind]
   );
-  const envNames = useMemo(() => (project.data?.env.names ?? []).map(entry => entry.name), [project.data]);
+  const env = useEnvStatus();
   const [moduleType, setModuleType] = useState<string | undefined>(type);
+  /** The last step: the id declared and the names it reads that had no value then. */
+  const [filling, setFilling] = useState<{ id: string; names: string[] } | null>(null);
   const [id, setId] = useState('');
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const module = modules.find(item => item.type === moduleType);
@@ -69,6 +73,7 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
   // A new module (or the dialog opened again): start from its sample and a free id.
   useEffect(() => {
     if (!open) return;
+    setFilling(null);
     setModuleType(current => type ?? current ?? (modules.length === 1 ? modules[0].type : undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, type]);
@@ -86,7 +91,7 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
       : taken.includes(id) && moduleKind
         ? t('declare.id.taken', { kind: moduleKind, id })
         : null;
-  const missingEnv = envNamesIn(draft).filter(name => !envNames.includes(name));
+  const missingEnv = unsetEnvNames(env.data, envNamesIn(draft));
   const writable = Boolean(editor?.writable);
 
   const declare = () => {
@@ -100,9 +105,30 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
       description: t('declare.done.description'),
       ...(link ? { action: { label: t('declare.openInConfig'), onClick: () => navigate(target) } } : {})
     });
-    onOpenChange(false);
     onDeclared?.(moduleKind, id);
+    // The names it reads that have no value: their fields, in this dialog, before closing it.
+    if (env.data?.writable && missingEnv.length) setFilling({ id, names: missingEnv });
+    else onOpenChange(false);
   };
+
+  if (filling)
+    return (
+      <Dialog
+        open={open}
+        onOpenChange={onOpenChange}
+        size="lg"
+        icon={<KeyRound />}
+        title={t('declare.env.title', { id: filling.id })}
+        description={t('declare.env.description', { id: filling.id })}
+        footer={
+          <Button variant="primary" onClick={() => onOpenChange(false)}>
+            {t('declare.env.done')}
+          </Button>
+        }
+      >
+        <EnvFill names={filling.names} autoFocus />
+      </Dialog>
+    );
 
   const Icon = moduleKind ? KIND_ICON[moduleKind] : PackagePlus;
   const kindWord = kind ?? 'module';

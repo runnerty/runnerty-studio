@@ -144,9 +144,14 @@ export default {
     'Prefilled from the sample of the module. Secrets come as @ENV(NAME): their values stay in .env.',
   'declare.noSample': 'The module has no sample: fill in what it needs.',
   'declare.missingEnv': {
-    one: 'Not in .env yet: {names}. Add it to .env yourself (NAME=value); the Studio never writes .env.',
-    other: 'Not in .env yet: {names}. Add them to .env yourself (NAME=value); the Studio never writes .env.'
+    one: 'No value in the env file yet: {names}. After declaring, you fill it in here: it goes to the env file, never into config.json.',
+    other:
+      'No value in the env file yet: {names}. After declaring, you fill them in here: they go to the env file, never into config.json.'
   },
+  'declare.env.title': 'Connect {id}: its values',
+  'declare.env.description':
+    'The declaration of {id} reads these names with @ENV. Fill them in now, or later in Environment.',
+  'declare.env.done': 'Done',
   'declare.done': 'Declared {id}',
   'declare.done.description': 'In config.json, unsaved: save to write it.',
   'declare.openInConfig': 'Open in Config',
@@ -160,9 +165,9 @@ export default {
     'The official list shown is the bundled copy (offline). The install itself still needs the network.',
   'useExecutor.then': 'Then',
   'useExecutor.then.switch':
-    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in .env), and switches <mono>{process}</mono> to it.",
+    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in their values next), and switches <mono>{process}</mono> to it.",
   'useExecutor.then.add':
-    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in .env), and adds a process with it.",
+    "The Studio declares it in config.json from the module's sample, secrets as <code>@ENV(NAME)</code> (you fill in their values next), and adds a process with it.",
   'useExecutor.then.draft':
     'Both are unsaved changes that you review and save as usual. Discarding them later does not uninstall the module: the dependency stays in package.json.',
   'useExecutor.install': 'Install and use',
@@ -171,8 +176,8 @@ export default {
   'useExecutor.done.switch': 'Declared <code>{id}</code> in config.json and switched <mono>{process}</mono> to it.',
   'useExecutor.done.add': 'Declared <code>{id}</code> in config.json and added <mono>{process}</mono> with it.',
   'useExecutor.envNames': {
-    one: 'Its declaration reads {names} from .env: add it there (NAME=value) before running.',
-    other: 'Its declaration reads {names} from .env: add them there (NAME=value) before running.'
+    one: 'Its declaration reads {names} from the env file.',
+    other: 'Its declaration reads {names} from the env file.'
   },
   'useExecutor.unsaved':
     'These are unsaved changes: save to write them. If you discard them, the module stays installed (package.json keeps the dependency).',
@@ -188,5 +193,8 @@ export default {
   'useExecutor.toast.declared': 'Executor {id} declared and in use',
   'useExecutor.toast.unsaved': 'Unsaved changes in config.json and the chain: save to write them.',
   'useExecutor.toast.failed': 'Adding {name} failed',
-  'useExecutor.toast.show': 'Show'
+  'useExecutor.toast.show': 'Show',
+  'useExecutor.toast.fillIn': 'Fill in values',
+  'useExecutor.fill.title': 'Values of {id}',
+  'useExecutor.fill.description': 'The declaration of {id} reads these names with @ENV.'
 } as const satisfies SourceCatalog;

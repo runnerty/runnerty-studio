@@ -1,15 +1,32 @@
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
-import { FileText, KeyRound, ShieldCheck, TriangleAlert } from 'lucide-react';
-import type { FileKind } from '../../../shared/api.ts';
+import { useMemo, useState } from 'react';
+import { FilePlus2, FileText, Info, KeyRound, Plus, ShieldCheck, TriangleAlert, Zap } from 'lucide-react';
+import type { EnvStatus, FileKind } from '../../../shared/api.ts';
 import { isObject, lineColumn, nodeAt, pathStartsWith, pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
 import { indexChain, type ProjectModel } from '../../../shared/model/index.ts';
-import { Badge, Card, CardHeader, EmptyState, Skeleton, TBody, THead, Table, Td, Th, Tr, cn } from '../../ui/index.ts';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Input,
+  Skeleton,
+  TBody,
+  THead,
+  Table,
+  Td,
+  Th,
+  Tr,
+  cn
+} from '../../ui/index.ts';
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { paths } from '../../app/router.ts';
 import { useProject } from '../../client/queries.ts';
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
 import { getT, useLanguage, useT } from '../../i18n/index.ts';
+import { EnvStateBadge, EnvValueCell, EnvValueField, envStateOf, useEnvStatus, type EnvState } from './env.tsx';
+import { EnvChangeDialog, type EnvChangeKind } from './EnvChangeDialog.tsx';
 
 /** One place of the project that reads an environment variable. */
 export interface EnvUse {
@@ -158,116 +175,275 @@ function UseList({ uses }: { uses: EnvUse[] }) {
   );
 }
 
+interface EnvRow {
+  name: string;
+  state: EnvState;
+  uses: EnvUse[];
+  inExample: boolean;
+}
+
+/** Every name of the project: read with @ENV (as edited), in the env file, in .env.example. By name. */
+function envRows(status: EnvStatus | undefined, uses: Map<string, EnvUse[]>): EnvRow[] {
+  const names = new Set([...uses.keys(), ...(status?.names ?? []).map(n => n.name), ...(status?.example.names ?? [])]);
+  return [...names]
+    .sort((a, b) => a.localeCompare(b))
+    .map(name => ({
+      name,
+      state: envStateOf(status, name),
+      uses: uses.get(name) ?? [],
+      inExample: Boolean(status?.example.names.includes(name))
+    }));
+}
+
+/** A notice above the table: a full border and a soft tint, an icon, a text and an action. */
+function Notice({
+  tone,
+  icon,
+  children,
+  action
+}: {
+  tone: 'info' | 'warning';
+  icon: ReactNode;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border px-4 py-3 text-xs leading-[18px]',
+        tone === 'warning'
+          ? 'border-[color-mix(in_srgb,var(--rs-warning)_30%,transparent)] bg-warning-soft text-fg'
+          : 'border-line bg-card text-fg-2'
+      )}
+    >
+      <span className={cn('flex shrink-0 [&_svg]:size-4', tone === 'warning' ? 'text-warning' : 'text-fg-3')}>
+        {icon}
+      </span>
+      <p className="min-w-0 flex-1">{children}</p>
+      {action}
+    </div>
+  );
+}
+
 export function EnvironmentPage() {
   const t = useT('project');
   const app = useT('app');
-  const project = useProject();
+  const query = useEnvStatus();
   const uses = useEnvUses();
-  const env = project.data?.env;
-  const names = env?.names ?? [];
-  const missing = [...uses.keys()].filter(name => !names.some(n => n.name === name)).sort();
-  const file = env?.file ?? '.env';
+  const [dialog, setDialog] = useState<EnvChangeKind | null>(null);
+  const status = query.data;
+  const file = status?.file ?? '.env';
+  const rows = envRows(status, uses);
+  const unset = rows.filter(row => row.state !== 'set' && row.uses.length > 0).length;
+  const writable = Boolean(status?.writable);
   const code = (text: ReactNode) => <code className="font-mono text-fg">{text}</code>;
+  const missingFromExample = status
+    ? [...uses.keys(), ...status.names.map(n => n.name)].some(name => !status.example.names.includes(name))
+    : false;
+  const exampleMissingInEnv = status
+    ? status.example.names.some(name => envStateOf(status, name) === 'missing')
+    : false;
+
+  const actions = status && writable && (
+    <>
+      {status.example.exists && (
+        <Button
+          size="sm"
+          icon={<FilePlus2 />}
+          disabled={status.exists && !exampleMissingInEnv}
+          onClick={() => setDialog('from-example')}
+        >
+          {status.exists ? t('env.action.copyFromExample') : t('env.action.createFromExample')}
+        </Button>
+      )}
+      <Button size="sm" icon={<FileText />} disabled={!missingFromExample} onClick={() => setDialog('example')}>
+        {t('env.action.updateExample')}
+      </Button>
+    </>
+  );
+
   return (
     <Page>
       <PageHeader title={app('page.environment')} description={t('env.description', { file })} />
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className="flex items-start gap-2.5 rounded-card border border-line bg-card px-4 py-3 text-xs leading-[18px] text-fg-2">
-          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-end" aria-hidden="true" />
-          <p>{t.rich('env.namesOnly', { file, code })}</p>
-        </div>
-        <div className="flex items-start gap-2.5 rounded-card border border-line bg-card px-4 py-3 text-xs leading-[18px] text-fg-2">
-          <FileText className="mt-0.5 size-4 shrink-0 text-fg-3" aria-hidden="true" />
-          <p>{t.rich('env.howToAdd', { file, code })}</p>
-        </div>
+        <Notice tone="info" icon={<ShieldCheck className="text-end" />}>
+          {t.rich('env.namesOnly', { file, code })}
+        </Notice>
+        <Notice tone="info" icon={<Zap />}>
+          {writable ? t.rich('env.writtenAtOnce', { file, code }) : t.rich('env.howToAdd', { file, code })}
+        </Notice>
       </div>
-      {missing.length > 0 && (
-        <Card className="border-[color-mix(in_srgb,var(--rs-warning)_30%,transparent)]">
-          <CardHeader
-            icon={<TriangleAlert className="text-warning" />}
-            title={t('env.missing.title', { count: missing.length })}
-            description={t('env.missing.description', { file })}
-          />
-          <Table>
-            <THead>
-              <tr>
-                <Th className="w-64">{t('env.column.name')}</Th>
-                <Th>{t('env.column.readIn')}</Th>
-              </tr>
-            </THead>
-            <TBody>
-              {missing.map(name => (
-                <Tr key={name}>
-                  <Td mono className="pt-2.5 align-top text-warning">
-                    {name}
-                  </Td>
-                  <Td className="py-2">
-                    <UseList uses={uses.get(name) ?? []} />
-                  </Td>
-                </Tr>
-              ))}
-            </TBody>
-          </Table>
-        </Card>
+      {status && !writable && (
+        <Notice tone="warning" icon={<TriangleAlert />}>
+          {t('env.readOnly', { file })}
+        </Notice>
+      )}
+      {status?.fromFlag && writable && (
+        <Notice tone="info" icon={<Info />}>
+          {t.rich('env.fromFlag', { file, code })}
+        </Notice>
+      )}
+      {status?.gitignore && !status.gitignore.covers && (
+        <Notice
+          tone="warning"
+          icon={<TriangleAlert />}
+          action={
+            <Button size="sm" icon={<ShieldCheck />} onClick={() => setDialog('gitignore')}>
+              {t('env.gitignore.action', { line: status.gitignore.line })}
+            </Button>
+          }
+        >
+          {status.gitignore.exists ? t('env.gitignore.notCovered', { file }) : t('env.gitignore.noFile', { file })}
+        </Notice>
       )}
       <Card>
         <CardHeader
           title={t('env.variables')}
-          description={env?.file ?? t('env.noFile')}
-          actions={<Badge>{names.length}</Badge>}
+          description={status ? (status.exists ? status.file : t('env.notCreated', { file: status.file })) : undefined}
+          actions={
+            <>
+              {actions}
+              <Badge>{rows.length}</Badge>
+            </>
+          }
         />
-        {project.isLoading ? (
+        {query.isLoading ? (
           <div className="px-4 pb-4">
             <Skeleton className="h-40" />
           </div>
-        ) : project.isError ? (
+        ) : query.isError ? (
           <EmptyState
             compact
             tone="error"
             icon={<TriangleAlert />}
             title={t('env.loadError')}
-            description={project.error.message}
+            description={query.error.message}
           />
-        ) : names.length === 0 ? (
+        ) : rows.length === 0 ? (
           <EmptyState
             compact
             icon={<KeyRound />}
-            title={env?.file ? t('env.noVariables') : t('env.noFile')}
-            description={env?.file ? t('env.fileEmpty', { file: env.file }) : t('env.createFile')}
+            title={status?.exists ? t('env.noVariables') : t('env.noFile')}
+            description={status?.exists ? t('env.fileEmpty', { file }) : t('env.createFile', { file })}
           />
         ) : (
-          <Table>
-            <THead>
-              <tr>
-                <Th className="w-64">{t('env.column.name')}</Th>
-                <Th className="w-36">{t('env.column.value')}</Th>
-                <Th>{t('env.column.readIn')}</Th>
-              </tr>
-            </THead>
-            <TBody>
-              {names.map(n => {
-                const list = uses.get(n.name) ?? [];
-                return (
-                  <Tr key={n.name}>
-                    <Td mono className="pt-2.5 align-top text-fg">
-                      {n.name}
+          <>
+            {unset > 0 && (
+              <p className="flex items-center gap-2 px-4 pb-2.5 text-xs text-warning">
+                <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                {writable ? t('env.unset', { count: unset }) : t('env.unset.readOnly', { count: unset, file })}
+              </p>
+            )}
+            <Table>
+              <THead>
+                <tr>
+                  <Th className="w-56">{t('env.column.name')}</Th>
+                  <Th className="w-28">{t('env.column.state')}</Th>
+                  <Th>{t('env.column.readIn')}</Th>
+                  {writable && <Th className="w-80">{t('env.column.value')}</Th>}
+                </tr>
+              </THead>
+              <TBody>
+                {rows.map(row => (
+                  <Tr key={row.name}>
+                    <Td mono className="pt-2.5 align-top">
+                      <span className={row.state !== 'set' && row.uses.length ? 'text-warning' : 'text-fg'}>
+                        {row.name}
+                      </span>
+                      {status?.example.exists && !row.inExample && (
+                        <span className="block text-2xs text-fg-3">{t('env.notInExample')}</span>
+                      )}
                     </Td>
                     <Td className="pt-2 align-top">
-                      <SetBadge set={n.set} />
-                      {!n.set && list.length > 0 && (
+                      <EnvStateBadge state={row.state} />
+                      {row.state !== 'set' && row.uses.length > 0 && (
                         <p className="mt-1 text-2xs whitespace-nowrap text-warning">{t('env.readAsEmpty')}</p>
                       )}
                     </Td>
-                    <Td className="py-2">
-                      {list.length ? <UseList uses={list} /> : <span className="text-fg-3">{t('env.notRead')}</span>}
+                    <Td className="py-2 align-top">
+                      {row.uses.length ? (
+                        <UseList uses={row.uses} />
+                      ) : (
+                        <span className="text-fg-3">{t('env.notRead')}</span>
+                      )}
                     </Td>
+                    {writable && (
+                      <Td className="py-1.5 align-top">
+                        <EnvValueCell name={row.name} state={row.state} file={file} />
+                      </Td>
+                    )}
                   </Tr>
-                );
-              })}
-            </TBody>
-          </Table>
+                ))}
+              </TBody>
+            </Table>
+          </>
         )}
+        {writable && <NewVariable file={file} taken={rows.map(row => row.name)} />}
       </Card>
+      {dialog && (
+        <EnvChangeDialog
+          kind={dialog}
+          open
+          onOpenChange={open => !open && setDialog(null)}
+          names={dialog === 'example' ? [...uses.keys()] : undefined}
+        />
+      )}
     </Page>
+  );
+}
+
+/** A name the project does not read yet (for a module of its own, a script): name, value, Save. */
+function NewVariable({ file, taken }: { file: string; taken: string[] }) {
+  const t = useT('project');
+  const [name, setName] = useState('');
+  const [adding, setAdding] = useState(false);
+  const valid = /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+  const problem = !name ? null : !valid ? t('env.new.invalid') : taken.includes(name) ? t('env.new.taken') : null;
+  if (!adding)
+    return (
+      <div className="border-t border-line px-4 py-2.5">
+        <Button size="sm" variant="subtle" icon={<Plus />} onClick={() => setAdding(true)}>
+          {t('env.new')}
+        </Button>
+      </div>
+    );
+  return (
+    <div className="grid grid-cols-1 items-start gap-2 border-t border-line px-4 py-3 md:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="flex flex-col gap-1">
+        <Input
+          size="sm"
+          mono
+          autoFocus
+          aria-label={t('env.new.name')}
+          aria-invalid={Boolean(problem)}
+          placeholder="API_KEY"
+          value={name}
+          onChange={event => setName(event.target.value.trim())}
+          onKeyDown={event => {
+            if (event.key === 'Escape') {
+              setName('');
+              setAdding(false);
+            }
+          }}
+        />
+        {problem && <span className="text-2xs text-warning">{problem}</span>}
+      </div>
+      {valid && !problem ? (
+        <EnvValueField
+          name={name}
+          file={file}
+          onSaved={() => {
+            setName('');
+            setAdding(false);
+          }}
+          onCancel={() => {
+            setName('');
+            setAdding(false);
+          }}
+        />
+      ) : (
+        <p className="pt-1.5 text-2xs text-fg-3">{t('env.new.hint')}</p>
+      )}
+    </div>
   );
 }

@@ -639,6 +639,17 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   if (expired) return json({ error: 'Session expired', code: 'session' }, 401);
   await wait(path === '/api/validate' ? 260 : 90 + Math.random() * 120);
   if (path === '/api/project') return json(project);
+  if (path === '/api/env' && method === 'GET')
+    return json({
+      file: '.env',
+      exists: true,
+      fromFlag: false,
+      writable: true,
+      names: project.env.names,
+      example: { file: '.env.example', exists: true, names: project.env.names.map(entry => entry.name) },
+      gitignore: { exists: true, covers: true, line: '.env' }
+    });
+  if (path.startsWith('/api/env/')) return json({ error: 'The env file is not written in the mock.' }, 501);
   if (path === '/api/documents') return json({ files: docs() });
   if (path === '/api/validate') {
     const request = body as ValidateRequest;
