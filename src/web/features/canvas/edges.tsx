@@ -10,6 +10,9 @@ import type { JsonPath } from '../../../shared/jsonedit.ts';
 import { DEPENDENCY_STATUSES, type DependencyStatus, type GraphEdge } from '../../../shared/model/index.ts';
 import { getT, useT } from '../../i18n/index.ts';
 import { IconButton, SegmentedControl, Tooltip, cn } from '../../ui/index.ts';
+import { useState } from 'react';
+import type { CSSProperties } from 'react';
+import { useEntering } from './motion.tsx';
 import { useCanvas } from './state.ts';
 import type { ChainEdgeData, DataEdgeData } from './state.ts';
 
@@ -170,6 +173,9 @@ export function ChainEdgeView({
 }: EdgeProps<ChainFlowEdge>) {
   const ctx = useCanvas();
   const tr = useT('canvas');
+  const entering = useEntering();
+  // (the light of a new link plays once: not again when a cascade drawn over it ends)
+  const [entered, setEntered] = useState(false);
   const [path] = getBezierPath({
     sourceX,
     sourceY,
@@ -199,6 +205,7 @@ export function ChainEdgeView({
   }
   const showLabel = look.labels.length > 0;
   const toolbar = selected && edge.kind !== 'start';
+  const cascade = data.cascade;
   return (
     <>
       <BaseEdge
@@ -206,6 +213,7 @@ export function ChainEdgeView({
         path={path}
         markerEnd={markerEnd}
         interactionWidth={18}
+        className={entering ? 'rs-edge-enter' : undefined}
         style={{
           ...style,
           stroke,
@@ -214,6 +222,29 @@ export function ChainEdgeView({
           strokeLinecap: look.dash?.startsWith('1.5') || look.dash?.startsWith('2 ') ? 'round' : undefined
         }}
       />
+      {/* The motion of the link (CSS: off with reduced motion). Drawn over it, never taking a pointer. */}
+      {data.flowing && <path d={path} className="rs-edge-flow" aria-hidden="true" />}
+      {cascade?.direction === 'down' && (
+        <path
+          // (a new selection mounts it again: its light plays again)
+          key={cascade.run}
+          d={path}
+          pathLength={1}
+          className="rs-cascade-spark"
+          data-tone={cascade.tone}
+          style={{ '--rs-cascade-delay': `${cascade.delay}ms`, strokeWidth: width + 1.25 } as CSSProperties}
+          aria-hidden="true"
+        />
+      )}
+      {entering && !entered && (
+        <path
+          d={path}
+          pathLength={1}
+          className="rs-cascade-spark"
+          aria-hidden="true"
+          onAnimationEnd={() => setEntered(true)}
+        />
+      )}
       {showLabel && (
         <EdgeLabelRenderer>
           <div

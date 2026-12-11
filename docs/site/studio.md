@@ -74,6 +74,8 @@ The sidebar has the pages of the project: Overview, Chains, Map, Schedules, Sche
 
 On the canvas, **Start** is where the chain begins: its triggers, queue and notifications. Each process is a block with its executor, a summary of its command and badges for what it has: retries, timeout, notifications, `when`, `expect`, outputs, files. The **+** at the output of a block adds a process after it; dragging from that point onto another block makes that block depend on it. The right-click menu of a block, of a link and of the canvas has the rest: add, link, delete, wrap.
 
+Selecting a block also shows its **cascade**: a light runs once along the links it sets in motion, in the order they would run (into a `for_each` by its rows, and on after them), the blocks that run only if it fails are ringed in red, what it waits for is ringed quietly, and the other links recede. Its description says the same in words. With reduced motion (a setting of the system) the cascade is shown still.
+
 Selecting a block opens the **inspector**. Its tabs are General (name, where the process is, its `for_each`, and the properties that have no form), Exec (the executor and its parameters, with a form generated from the module's `schema.json`), Flow (dependencies, `when`, `expect`, retries and timeout), Data (outputs, rows, files, log files), Notify (the notifications of each event) and JSON.
 
 ![A chain with a for_each, and the inspector of a MySQL process](./img/studio-inspector.png)

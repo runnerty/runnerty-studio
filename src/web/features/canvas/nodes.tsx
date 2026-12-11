@@ -36,6 +36,7 @@ import { AddProcessMenu } from './AddProcessMenu.tsx';
 import { BadgeRow, badgeSpecs } from './badges.tsx';
 import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, executorLabel } from './executors.ts';
 import { SIZES, cardHeight, startCounters } from './layout.ts';
+import { useEntering, useSettle } from './motion.tsx';
 import { RUN_ORDER, runLabel, runText, runTitle } from './run.ts';
 import { useCanvas } from './state.ts';
 import type { ContainerNodeData, LaneNodeData, NodeIssues, ProcessNodeData, StartNodeData } from './state.ts';
@@ -405,10 +406,13 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
   const graphLevel = node.problems.some(p => p.level === 'error') ? 'error' : node.problems.length ? 'warning' : null;
   const style = { '--rs-exec': EXECUTOR_COLOR[kind] } as CSSProperties;
   const summary = node.executor?.summary;
+  const entering = useEntering();
+  const { settle, onAnimationEnd } = useSettle(run?.status);
   return (
     <div
       className={cn(
         'rs-node rs-process',
+        entering && 'is-entering',
         selected && 'is-selected',
         node.perRow && 'is-stacked',
         run && `run-${run.status}`,
@@ -427,6 +431,9 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         </>
       )}
       <div className="rs-card" style={{ width: W, height: H }}>
+        {settle && (
+          <span className="rs-settle" data-status={settle} aria-hidden="true" onAnimationEnd={onAnimationEnd} />
+        )}
         <div className="rs-row1">
           <Tooltip
             content={
@@ -512,10 +519,13 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
   const link = useLinkState(node.key);
   const graphLevel = node.problems.some(p => p.level === 'error') ? 'error' : node.problems.length ? 'warning' : null;
   const done = rows?.total !== undefined ? rows.total - (rows.pending ?? 0) : undefined;
+  const entering = useEntering();
+  const { settle, onAnimationEnd } = useSettle(rows?.status ?? run?.status);
   return (
     <div
       className={cn(
         'rs-node rs-container',
+        entering && 'is-entering',
         selected && 'is-selected',
         rows && `run-${rows.status}`,
         graphLevel && `has-${graphLevel}`,
@@ -524,7 +534,16 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
       )}
       title={link.reason ?? undefined}
     >
+      {settle && <span className="rs-settle" data-status={settle} aria-hidden="true" onAnimationEnd={onAnimationEnd} />}
       <div className="rs-container-head">
+        {/* The rows done, as a line under the head while they run (the chip says it in words). */}
+        {rows?.status === 'running' && done !== undefined && rows.total ? (
+          <span
+            className="rs-rows-progress"
+            style={{ '--rs-progress': Math.min(1, done / rows.total) } as CSSProperties}
+            aria-hidden="true"
+          />
+        ) : null}
         <div className="flex h-5 items-center gap-2">
           <span className="rs-container-icon" aria-hidden="true">
             <Repeat />

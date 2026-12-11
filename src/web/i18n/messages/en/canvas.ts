@@ -400,5 +400,10 @@ export default {
   'preview.description': 'What a run would do, as runnerty -f {chain} --preview prints it.',
   'preview.descriptionSaved': 'What a run would do, as runnerty -f {chain} --preview prints it (of the saved files).',
   'preview.failed': 'The preview failed.',
-  'preview.skipped': '{label} · skipped'
+  'preview.skipped': '{label} · skipped',
+
+  // The cascade of a block, in its description (what the animation of the selected block shows).
+  'cascade.down': { one: 'Sets {count} process in motion', other: 'Sets {count} processes in motion' },
+  'cascade.onlyOnFail': { one: '{count} only if it fails', other: '{count} only if it fails' },
+  'cascade.up': { one: '{count} process runs before it', other: '{count} processes run before it' }
 } as const satisfies SourceCatalog;

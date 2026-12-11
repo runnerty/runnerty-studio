@@ -86,7 +86,12 @@ says, and Escape in a code editor does not close the dialog it is in.
   `aria-invalid`, required fields are marked `aria-required` and say "Required". The expression field says what it
   resolves to while its preview is open.
 - `prefers-reduced-motion` stops the pulse of running blocks, the animations of edges, the transitions and the
-  animated moves of the canvas's view.
+  animated moves of the canvas's view. The cascade of a selected block (what it sets in motion lights up along its
+  links, what it waits for in a quieter ring) is then shown at once, still; the flow into a running block is a
+  still dotted line. `e2e/flow-animation.e2e.ts` checks that nothing on the canvas animates then.
+- The cascade is never told by motion or colour alone: each block's description ends with it in words ("Sets 7
+  processes in motion, 2 only if it fails. 3 processes run before it"), and the links outside it recede (edges
+  only: the text of every block and label keeps its contrast).
 
 ## Known limits and exclusions
 

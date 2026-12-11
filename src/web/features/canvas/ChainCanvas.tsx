@@ -60,13 +60,16 @@ import { useInspected, useNextOccurrences, useNodeIssues } from './decorations.t
 import { edgeLock, edgeTypes } from './edges.tsx';
 import { ForEachDialog } from './ForEachDialog.tsx';
 import type { ForEachRequest } from './ForEachDialog.tsx';
+import { CASCADE_TRAVEL_MS, cascadeDelay, cascadeIndex, computeCascade } from './cascade.ts';
+import type { Cascade } from './cascade.ts';
 import { buildDataEdges, buildEdges, buildNodes } from './flow.ts';
 import { LANE_KEY, layoutGraph, layoutSignature } from './layout.ts';
 import type { Layout, Rect } from './layout.ts';
+import { MotionContext } from './motion.tsx';
 import { nodeTypes } from './nodes.tsx';
 import { runTime } from './run.ts';
 import { CanvasContext, useCanvasCommands, useDataFlow } from './state.ts';
-import type { CanvasContextValue, DropState, MenuTarget } from './state.ts';
+import type { CanvasContextValue, DropState, EdgeCascade, MenuTarget } from './state.ts';
 
 const FIT = { padding: 0.1, maxZoom: 1, minZoom: 0.15 } as const;
 /** Below this zoom the blocks cannot be read: the first view starts at the left at this zoom instead. */
@@ -340,6 +343,19 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
   );
   const pickedSet = useMemo(() => new Set(picked), [picked]);
 
+  // ── The cascade of the selected block (one block): what it sets in motion and what it waits for ──
+  const cascades = useMemo(() => (graph ? cascadeIndex(graph) : null), [graph]);
+  const origin = picked.length === 1 ? picked[0] : null;
+  const cascade = useMemo<Cascade | null>(
+    () => (graph && cascades && origin ? computeCascade(graph, origin, cascades) : null),
+    [graph, cascades, origin]
+  );
+  // A new number for every new origin: its light plays again (and only then, not on every render).
+  const [cascadeRun, setCascadeRun] = useState<{ origin: string | null; n: number }>({ origin: null, n: 0 });
+  if (origin !== cascadeRun.origin) setCascadeRun({ origin, n: cascadeRun.n + 1 });
+  /** What mounts after the chain was first drawn is new (motion.tsx): blocks and links that come in. */
+  const [motionReady, setMotionReady] = useState(false);
+
   const select = useCallback(
     (key: string | null) => {
       const store = useEditorSelection.getState();
@@ -501,6 +517,12 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
     initialized.current = true;
     requestAnimationFrame(initialView);
   }, [layout, initialView]);
+  useEffect(() => {
+    if (!layout || motionReady) return;
+    const timer = window.setTimeout(() => setMotionReady(true), ANIMATION_MS + 400);
+    return () => window.clearTimeout(timer);
+  }, [layout, motionReady]);
+  const motion = useMemo(() => ({ ready: motionReady }), [motionReady]);
   const remove = useCallback(
     (key: string) => {
       if (editable && key !== START_KEY && graph?.nodes.some(n => n.key === key)) setDeleting(key);
@@ -739,25 +761,36 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
         : lastFocused && graph?.nodes.some(n => n.key === lastFocused)
           ? lastFocused
           : START_KEY;
+  // What the cascade of each block is, in words (the animation of the cascade never says it alone).
+  const cascadeWords = useMemo(() => {
+    const out = new Map<string, string>();
+    if (!graph || !cascades) return out;
+    for (const node of graph.nodes) out.set(node.key, cascadeText(computeCascade(graph, node.key, cascades)));
+    return out;
+    // (`tr` is new when the language changes: the texts are made again in the new one)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graph, cascades, tr]);
   const descriptions = useMemo(() => {
     const out = new Map<string, { id: string; text: string }>();
     if (!graph) return out;
     graph.nodes.forEach((node, i) => {
       const kind = node.kind === 'process' ? executorKind(node.executor?.type, node.executor?.id) : null;
+      const words = cascadeWords.get(node.key);
       out.set(node.key, {
         id: `${descBase}-d${i}`,
-        text: describeNode(node, {
-          graph,
-          issues: issues.get(node.key),
-          run: overlay?.nodes[node.key],
-          executorLabel: kind ? executorLabel(kind) : undefined
-        })
+        text:
+          describeNode(node, {
+            graph,
+            issues: issues.get(node.key),
+            run: overlay?.nodes[node.key],
+            executorLabel: kind ? executorLabel(kind) : undefined
+          }) + (words ? ` ${words}.` : '')
       });
     });
     return out;
     // (`tr` is new when the language changes: the texts are made again in the new one)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, issues, overlay, descBase, tr]);
+  }, [graph, issues, overlay, descBase, cascadeWords, tr]);
   const keyboardHelp = `${descBase}-help`;
   useEffect(() => {
     const wanted = pendingLink.current;
@@ -772,17 +805,20 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       nodes.map(n => {
         if (n.type === 'lane') return n;
         const active = n.id === activeNode;
+        const lit = cascadeOfNode(cascade, n.id, cascadeRun.n);
         return {
           ...n,
           data: { ...n.data, active },
+          ...(lit.style ? { style: { ...n.style, ...lit.style } } : {}),
           domAttributes: {
             tabIndex: active ? 0 : -1,
             'aria-describedby': descriptions.get(n.id)?.id,
-            ...(pickedSet.has(n.id) ? { 'aria-current': 'true' as const } : {})
+            ...(pickedSet.has(n.id) ? { 'aria-current': 'true' as const } : {}),
+            ...lit.attributes
           }
         };
       }),
-    [nodes, activeNode, descriptions, pickedSet]
+    [nodes, activeNode, descriptions, pickedSet, cascade, cascadeRun.n]
   );
 
   const edges = useMemo<Edge[]>(() => {
@@ -792,10 +828,14 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       { graph, rects, parents: layout.parents, selection, issues, inspected, overlay: overlay ?? null, next, tz },
       present
     );
-    const reachable = chainEdges.map(e => ({
-      ...e,
-      domAttributes: { tabIndex: e.id === activeEdge ? 0 : -1, 'aria-describedby': keyboardHelp }
-    }));
+    const reachable = chainEdges.map(e => {
+      const lit = cascadeOfEdge(cascade, e.id, cascadeRun.n);
+      return {
+        ...e,
+        ...(lit.data ? { data: { ...e.data, cascade: lit.data }, style: { ...e.style, ...lit.style } } : {}),
+        domAttributes: { tabIndex: e.id === activeEdge ? 0 : -1, 'aria-describedby': keyboardHelp, ...lit.attributes }
+      };
+    });
     return flow ? [...reachable, ...buildDataEdges(graph, flow, present, rects, layout.parents)] : reachable;
     // (`tr`: the accessible names of the links follow the language)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -813,6 +853,8 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
     flow,
     activeEdge,
     keyboardHelp,
+    cascade,
+    cascadeRun.n,
     tr
   ]);
 
@@ -1178,195 +1220,201 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
         data-overlay={overlay ? true : undefined}
         data-dataflow={dataFlow || undefined}
         data-dragging={drag ? true : undefined}
+        data-cascade={cascade && cascade.nodes.size > 0 ? true : undefined}
       >
         {layout ? (
-          <ReactFlow
-            nodes={reachableNodes}
-            edges={edges}
-            disableKeyboardA11y
-            ariaLabelConfig={ariaLabels()}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            minZoom={0.2}
-            maxZoom={1.75}
-            nodesDraggable={editable}
-            nodesConnectable={editable}
-            elementsSelectable
-            nodesFocusable
-            edgesFocusable
-            selectNodesOnDrag={false}
-            elevateNodesOnSelect={false}
-            nodeDragThreshold={5}
-            deleteKeyCode={null}
-            selectionKeyCode={editable ? 'Shift' : null}
-            multiSelectionKeyCode={null}
-            zoomOnDoubleClick={false}
-            connectionRadius={28}
-            isValidConnection={c => c.source !== c.target && c.target !== START_KEY}
-            onConnect={onConnect}
-            onNodesChange={onNodesChange}
-            onNodeDragStart={onNodeDragStart}
-            onNodeDrag={onNodeDrag}
-            onNodeDragStop={onNodeDragStop}
-            onSelectionStart={onSelectionStart}
-            onSelectionEnd={onSelectionEnd}
-            onNodeClick={(event, node) => {
-              if (node.type === 'lane') return;
-              if (event.shiftKey && editable) toggle(node.id);
-              else select(node.id);
-            }}
-            onEdgeClick={(_, edge) => {
-              if (edge.type !== 'data') selectEdge(edge.id);
-            }}
-            onPaneClick={() => {
-              select(null);
-              wrapper.current?.focus({ preventScroll: true });
-            }}
-            onNodeContextMenu={(event, node) => {
-              event.preventDefault();
-              const at = { x: event.clientX, y: event.clientY };
-              if (node.type === 'lane') return openMenu({ kind: 'pane' }, at);
-              if (picked.length > 1 && picked.includes(node.id)) return openMenu({ kind: 'selection' }, at);
-              select(node.id);
-              openMenu({ kind: 'node', key: node.id }, at);
-            }}
-            onEdgeContextMenu={(event, edge) => {
-              event.preventDefault();
-              const at = { x: event.clientX, y: event.clientY };
-              if (edge.type === 'data') {
-                select(edge.target);
-                return openMenu({ kind: 'node', key: edge.target }, at);
-              }
-              selectEdge(edge.id);
-              openMenu({ kind: 'edge', id: edge.id }, at);
-            }}
-            onPaneContextMenu={event => {
-              event.preventDefault();
-              openMenu({ kind: 'pane' }, { x: event.clientX, y: event.clientY });
-            }}
-            attributionPosition="top-right"
-          >
-            {overlay && overlayNote !== null && (
-              <Panel position="top-left" className="rs-overlay-note">
-                <StatusDot status={overlay.run.status === 'running' ? 'running' : 'neutral'} size="xs" label={null} />
-                {overlayNote ?? tr('canvas.overlayNote', { time: runTime(overlay.run.startedAt) })}
-              </Panel>
-            )}
-            {showToolbar && (
-              <Panel
-                position="top-center"
-                className="rs-selection-bar"
-                role="toolbar"
-                aria-label={tr('selection.label')}
-              >
-                <span className="px-1.5 text-[11.5px] text-fg-2">
-                  {picked.length > 1 ? (
-                    tr('selection.count', { count: picked.length })
-                  ) : (
-                    <span className="font-mono text-fg">{single ? nodeTitle(single) : picked[0]}</span>
-                  )}
-                </span>
-                {editable && (
-                  <>
-                    {singleContainer ? (
-                      <>
-                        <AddProcessMenu
-                          adder={adder}
-                          anchor={{ kind: 'container', key: singleContainer.key }}
-                          title={tr('container.addRow', { id: singleContainer.id })}
-                        >
-                          <Button size="sm" variant="subtle" icon={<Plus />}>
-                            {tr('selection.addRow')}
+          <MotionContext.Provider value={motion}>
+            <ReactFlow
+              nodes={reachableNodes}
+              edges={edges}
+              disableKeyboardA11y
+              ariaLabelConfig={ariaLabels()}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              minZoom={0.2}
+              maxZoom={1.75}
+              nodesDraggable={editable}
+              nodesConnectable={editable}
+              elementsSelectable
+              nodesFocusable
+              edgesFocusable
+              selectNodesOnDrag={false}
+              elevateNodesOnSelect={false}
+              nodeDragThreshold={5}
+              deleteKeyCode={null}
+              selectionKeyCode={editable ? 'Shift' : null}
+              multiSelectionKeyCode={null}
+              zoomOnDoubleClick={false}
+              connectionRadius={28}
+              isValidConnection={c => c.source !== c.target && c.target !== START_KEY}
+              onConnect={onConnect}
+              onNodesChange={onNodesChange}
+              onNodeDragStart={onNodeDragStart}
+              onNodeDrag={onNodeDrag}
+              onNodeDragStop={onNodeDragStop}
+              onSelectionStart={onSelectionStart}
+              onSelectionEnd={onSelectionEnd}
+              onNodeClick={(event, node) => {
+                if (node.type === 'lane') return;
+                if (event.shiftKey && editable) toggle(node.id);
+                else select(node.id);
+              }}
+              onEdgeClick={(_, edge) => {
+                if (edge.type !== 'data') selectEdge(edge.id);
+              }}
+              onPaneClick={() => {
+                select(null);
+                wrapper.current?.focus({ preventScroll: true });
+              }}
+              onNodeContextMenu={(event, node) => {
+                event.preventDefault();
+                const at = { x: event.clientX, y: event.clientY };
+                if (node.type === 'lane') return openMenu({ kind: 'pane' }, at);
+                if (picked.length > 1 && picked.includes(node.id)) return openMenu({ kind: 'selection' }, at);
+                select(node.id);
+                openMenu({ kind: 'node', key: node.id }, at);
+              }}
+              onEdgeContextMenu={(event, edge) => {
+                event.preventDefault();
+                const at = { x: event.clientX, y: event.clientY };
+                if (edge.type === 'data') {
+                  select(edge.target);
+                  return openMenu({ kind: 'node', key: edge.target }, at);
+                }
+                selectEdge(edge.id);
+                openMenu({ kind: 'edge', id: edge.id }, at);
+              }}
+              onPaneContextMenu={event => {
+                event.preventDefault();
+                openMenu({ kind: 'pane' }, { x: event.clientX, y: event.clientY });
+              }}
+              attributionPosition="top-right"
+            >
+              {overlay && overlayNote !== null && (
+                <Panel position="top-left" className="rs-overlay-note">
+                  <StatusDot status={overlay.run.status === 'running' ? 'running' : 'neutral'} size="xs" label={null} />
+                  {overlayNote ?? tr('canvas.overlayNote', { time: runTime(overlay.run.startedAt) })}
+                </Panel>
+              )}
+              {showToolbar && (
+                <Panel
+                  position="top-center"
+                  className="rs-selection-bar"
+                  role="toolbar"
+                  aria-label={tr('selection.label')}
+                >
+                  <span className="px-1.5 text-[11.5px] text-fg-2">
+                    {picked.length > 1 ? (
+                      tr('selection.count', { count: picked.length })
+                    ) : (
+                      <span className="font-mono text-fg">{single ? nodeTitle(single) : picked[0]}</span>
+                    )}
+                  </span>
+                  {editable && (
+                    <>
+                      {singleContainer ? (
+                        <>
+                          <AddProcessMenu
+                            adder={adder}
+                            anchor={{ kind: 'container', key: singleContainer.key }}
+                            title={tr('container.addRow', { id: singleContainer.id })}
+                          >
+                            <Button size="sm" variant="subtle" icon={<Plus />}>
+                              {tr('selection.addRow')}
+                            </Button>
+                          </AddProcessMenu>
+                          <Button
+                            size="sm"
+                            variant="subtle"
+                            icon={<PackageOpen />}
+                            title={tr('selection.unwrapHint')}
+                            onClick={() => run(structure.unwrap(editor, singleContainer.key), { announce: true })}
+                          >
+                            {tr('selection.unwrap')}
                           </Button>
-                        </AddProcessMenu>
+                        </>
+                      ) : picked.length > 1 || singlePlain ? (
                         <Button
                           size="sm"
                           variant="subtle"
-                          icon={<PackageOpen />}
-                          title={tr('selection.unwrapHint')}
-                          onClick={() => run(structure.unwrap(editor, singleContainer.key), { announce: true })}
+                          icon={<Repeat />}
+                          onClick={() =>
+                            setForEach({
+                              mode: 'wrap',
+                              keys: picked.filter(k => pickable(graph, k) && !k.includes('/'))
+                            })
+                          }
                         >
-                          {tr('selection.unwrap')}
+                          {tr('selection.runPerRow')}
                         </Button>
-                      </>
-                    ) : picked.length > 1 || singlePlain ? (
-                      <Button
-                        size="sm"
-                        variant="subtle"
-                        icon={<Repeat />}
-                        onClick={() =>
-                          setForEach({ mode: 'wrap', keys: picked.filter(k => pickable(graph, k) && !k.includes('/')) })
-                        }
-                      >
-                        {tr('selection.runPerRow')}
-                      </Button>
-                    ) : null}
-                    {singlePlain && (
-                      <Button size="sm" variant="subtle" onClick={() => setForEach({ mode: 'make', keys: picked })}>
-                        {tr('selection.makePerRow')}
-                      </Button>
-                    )}
-                  </>
-                )}
-                <IconButton
-                  size="sm"
-                  label={single ? tr('selection.actionsOf', { name: nodeTitle(single) }) : tr('selection.actions')}
-                  icon={<Ellipsis />}
-                  onClick={event => {
-                    const box = event.currentTarget.getBoundingClientRect();
-                    openMenu(menuTargetOfSelection(), { x: box.left, y: box.bottom + 4 });
-                  }}
-                />
-                {picked.length > 1 && (
-                  <IconButton size="sm" label={tr('selection.clear')} icon={<X />} onClick={() => select(null)} />
-                )}
-              </Panel>
-            )}
-            {drop && (
-              <Panel position="top-center" className="rs-drop-hint" data-ok={drop.ok || undefined}>
-                <span role="status">{drop.message}</span>
-              </Panel>
-            )}
-            {dataFlow && !overlay && (
-              <Panel position="top-left" className="rs-dataflow-legend">
-                <span className="rs-legend-line" aria-hidden="true" /> {tr('legend.read')}
-                <span className="rs-legend-line is-warning" aria-hidden="true" /> {tr('legend.notWaiting')}
-                <span className="rs-item">item</span> {tr('legend.item')}
-                <Kbd keys="d" className="ml-1" />
-              </Panel>
-            )}
-            <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--rs-dots)" />
-            <Controls
-              showInteractive={false}
-              position="bottom-left"
-              fitViewOptions={{ ...FIT, duration: viewDuration(280) }}
-            />
-            <MiniMap
-              style={{ width: 168, height: 104 }}
-              position="bottom-right"
-              pannable
-              zoomable
-              ariaLabel={tr('canvas.minimap')}
-              nodeColor={node =>
-                node.type === 'lane'
-                  ? 'transparent'
-                  : node.type === 'container'
-                    ? 'color-mix(in srgb, var(--rs-cyan) 10%, transparent)'
-                    : 'var(--rs-minimap-node)'
-              }
-              nodeStrokeColor={node =>
-                node.selected
-                  ? 'var(--rs-edge-selected)'
-                  : node.type === 'container'
-                    ? 'color-mix(in srgb, var(--rs-cyan) 50%, transparent)'
-                    : 'var(--rs-line-strong)'
-              }
-              nodeStrokeWidth={2}
-              nodeBorderRadius={6}
-              maskColor="var(--rs-minimap-mask)"
-              bgColor="var(--rs-card)"
-            />
-          </ReactFlow>
+                      ) : null}
+                      {singlePlain && (
+                        <Button size="sm" variant="subtle" onClick={() => setForEach({ mode: 'make', keys: picked })}>
+                          {tr('selection.makePerRow')}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  <IconButton
+                    size="sm"
+                    label={single ? tr('selection.actionsOf', { name: nodeTitle(single) }) : tr('selection.actions')}
+                    icon={<Ellipsis />}
+                    onClick={event => {
+                      const box = event.currentTarget.getBoundingClientRect();
+                      openMenu(menuTargetOfSelection(), { x: box.left, y: box.bottom + 4 });
+                    }}
+                  />
+                  {picked.length > 1 && (
+                    <IconButton size="sm" label={tr('selection.clear')} icon={<X />} onClick={() => select(null)} />
+                  )}
+                </Panel>
+              )}
+              {drop && (
+                <Panel position="top-center" className="rs-drop-hint" data-ok={drop.ok || undefined}>
+                  <span role="status">{drop.message}</span>
+                </Panel>
+              )}
+              {dataFlow && !overlay && (
+                <Panel position="top-left" className="rs-dataflow-legend">
+                  <span className="rs-legend-line" aria-hidden="true" /> {tr('legend.read')}
+                  <span className="rs-legend-line is-warning" aria-hidden="true" /> {tr('legend.notWaiting')}
+                  <span className="rs-item">item</span> {tr('legend.item')}
+                  <Kbd keys="d" className="ml-1" />
+                </Panel>
+              )}
+              <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--rs-dots)" />
+              <Controls
+                showInteractive={false}
+                position="bottom-left"
+                fitViewOptions={{ ...FIT, duration: viewDuration(280) }}
+              />
+              <MiniMap
+                style={{ width: 168, height: 104 }}
+                position="bottom-right"
+                pannable
+                zoomable
+                ariaLabel={tr('canvas.minimap')}
+                nodeColor={node =>
+                  node.type === 'lane'
+                    ? 'transparent'
+                    : node.type === 'container'
+                      ? 'color-mix(in srgb, var(--rs-cyan) 10%, transparent)'
+                      : 'var(--rs-minimap-node)'
+                }
+                nodeStrokeColor={node =>
+                  node.selected
+                    ? 'var(--rs-edge-selected)'
+                    : node.type === 'container'
+                      ? 'color-mix(in srgb, var(--rs-cyan) 50%, transparent)'
+                      : 'var(--rs-line-strong)'
+                }
+                nodeStrokeWidth={2}
+                nodeBorderRadius={6}
+                maskColor="var(--rs-minimap-mask)"
+                bgColor="var(--rs-card)"
+              />
+            </ReactFlow>
+          </MotionContext.Provider>
         ) : (
           <div className="h-full p-4">
             <Skeleton className="h-full" />
@@ -1400,4 +1448,66 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       <CanvasMenu menu={menu} entries={entries} adder={adder} onClose={closeMenu} />
     </CanvasContext.Provider>
   );
+}
+
+// ───────────────────────────── The cascade on the blocks and links ─────────────────────────────
+
+/** `Sets 7 processes in motion, 3 only if it fails. 2 processes run before it`, or '' for a block alone. */
+function cascadeText(cascade: Cascade): string {
+  const parts: string[] = [];
+  if (cascade.counts.down) {
+    const down = t('cascade.down', { count: cascade.counts.down });
+    parts.push(
+      cascade.counts.onlyOnFail ? `${down}, ${t('cascade.onlyOnFail', { count: cascade.counts.onlyOnFail })}` : down
+    );
+  }
+  if (cascade.counts.up) parts.push(t('cascade.up', { count: cascade.counts.up }));
+  return parts.join('. ');
+}
+
+/** `data-*` attributes (not in React Flow's types: spread, they are passed as they are). */
+type DataAttributes = Record<`data-${string}`, string>;
+
+/**
+ * How a block takes part in the cascade: `origin` (the selected block), `down`, `up` or `none` (the rest, while a
+ * cascade is shown), the run it belongs to (`a` / `b`: its CSS animation plays again on a new selection), its
+ * outcome (`fail`: it runs only if the origin fails), and when its ring lights (ms).
+ */
+function cascadeOfNode(
+  cascade: Cascade | null,
+  key: string,
+  run: number
+): { attributes: DataAttributes; style?: Record<string, string> } {
+  if (!cascade) return { attributes: {} };
+  const node = cascade.nodes.get(key);
+  const role = key === cascade.origin ? 'origin' : (node?.direction ?? 'none');
+  const attributes: DataAttributes = { 'data-cascade': role, 'data-cascade-run': run % 2 ? 'a' : 'b' };
+  if (node?.outcome === 'fail') attributes['data-cascade-outcome'] = 'fail';
+  if (!node) return { attributes };
+  // Downstream, it lights when the light of the link before it arrives; upstream, all at once.
+  const delay =
+    node.direction === 'down'
+      ? cascadeDelay(node.depth - 1, cascade.depth.down) + Math.round(CASCADE_TRAVEL_MS * 0.7)
+      : 0;
+  return { attributes, style: { '--rs-cascade-delay': `${delay}ms` } };
+}
+
+/** How a link takes part in the cascade: its data for the edge (its light), its attributes and its delay. */
+function cascadeOfEdge(
+  cascade: Cascade | null,
+  id: string,
+  run: number
+): { attributes: DataAttributes; data?: EdgeCascade; style?: Record<string, string> } {
+  if (!cascade) return { attributes: {} };
+  const edge = cascade.edges.get(id);
+  if (!edge) return { attributes: { 'data-cascade': 'none' } };
+  const delay = edge.direction === 'down' ? cascadeDelay(edge.depth, cascade.depth.down) : 0;
+  return {
+    attributes: { 'data-cascade': edge.direction, 'data-cascade-tone': edge.tone },
+    data: { direction: edge.direction, tone: edge.tone, delay, run },
+    // (the link takes its colour when its light has nearly arrived)
+    style: {
+      '--rs-cascade-lit': `${edge.direction === 'down' ? delay + Math.round(CASCADE_TRAVEL_MS * 0.8) : 0}ms`
+    }
+  };
 }

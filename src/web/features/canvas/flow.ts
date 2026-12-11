@@ -156,14 +156,18 @@ export function buildEdges(input: FlowInput, present: Set<string>): Edge[] {
     if (!present.has(edge.source) || !present.has(edge.target)) continue;
     const look = edgeLook(edge);
     let emphasis: ChainEdgeData['emphasis'] = null;
+    let flowing = false;
     if (overlay) {
       const source = overlay.nodes[edge.source]?.status ?? overlay.containers[edge.source]?.status;
       if (source === 'end') emphasis = 'end';
       else if (source === 'error') emphasis = 'error';
+      const target = overlay.containers[edge.target]?.status ?? overlay.nodes[edge.target]?.status;
+      // (only a state the engine reported: a block that is not reported running has nothing flowing into it)
+      flowing = target === 'running' && !edge.ignored;
     }
     const selected = selectedId === edge.key;
     const color = selected ? ACCENT : emphasis === 'error' ? ERROR : emphasis === 'end' ? MARKER.emphasis : look.marker;
-    const data: ChainEdgeData = { edge, emphasis };
+    const data: ChainEdgeData = { edge, emphasis, ...(flowing ? { flowing } : {}) };
     edges.push({
       id: edge.key,
       source: edge.source,

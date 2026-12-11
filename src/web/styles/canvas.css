@@ -1058,3 +1058,246 @@ button.rs-issue[data-fixable]::after {
 .rs-legend-line.is-warning {
   border-top-color: var(--rs-error);
 }
+
+/* ───────────── Motion ─────────────
+ * Subtle, once, and only where it says something: the cascade of the selected block (features/canvas/cascade.ts),
+ * the flow into a block the engine reports running, a block that settles when its run ends, what comes in after
+ * an edit. Only opacity, transform and stroke-dashoffset are animated (plus one box-shadow for the origin), every
+ * animation ends by itself but the flow of a running block, and `prefers-reduced-motion: reduce` turns all of it
+ * off at the end of this section: the same states are shown, still.
+ */
+.rs-canvas {
+  --rs-cascade-travel: 300ms;
+  --rs-cascade-down: var(--rs-edge-selected);
+  --rs-cascade-up: var(--rs-edge-emph);
+}
+
+/* While a cascade is shown, the links outside it recede (links only: blocks and labels keep their contrast) */
+.rs-canvas .react-flow__edge-chain {
+  transition: opacity var(--rs-medium) var(--rs-ease);
+}
+.rs-canvas[data-cascade] .react-flow__edge-chain[data-cascade='none'] {
+  opacity: 0.42;
+}
+
+/* The links of the cascade take its colour: downstream when their light arrives, upstream at once. A link that
+ * has a colour of its own (fail, rows) keeps it, and a run keeps its colours. */
+.rs-canvas:not([data-overlay])
+  .react-flow__edge-chain[data-cascade='down'][data-cascade-tone='accent']
+  .react-flow__edge-path {
+  stroke: var(--rs-cascade-down) !important;
+  transition: stroke 220ms var(--rs-ease) var(--rs-cascade-lit, 0ms);
+}
+.rs-canvas:not([data-overlay])
+  .react-flow__edge-chain[data-cascade='up'][data-cascade-tone='accent']
+  .react-flow__edge-path {
+  stroke: var(--rs-cascade-up) !important;
+}
+
+/* The light that travels a link of the cascade from its source to its target, once */
+.rs-cascade-spark {
+  fill: none;
+  stroke: var(--rs-cascade-down);
+  stroke-linecap: round;
+  stroke-dasharray: 0.08 2;
+  stroke-dashoffset: 0.08;
+  pointer-events: none;
+  opacity: 0;
+  animation: rs-cascade-spark var(--rs-cascade-travel) cubic-bezier(0.45, 0, 0.3, 1) var(--rs-cascade-delay, 0ms)
+    backwards;
+}
+.rs-cascade-spark[data-tone='fail'] {
+  stroke: var(--rs-error);
+}
+.rs-cascade-spark[data-tone='rows'] {
+  stroke: var(--rs-cyan);
+}
+@keyframes rs-cascade-spark {
+  0% {
+    stroke-dashoffset: 0.08;
+    opacity: 0;
+  }
+  10%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+
+/* The ring of a block of the cascade: it lights when the light reaches it. Two names for one animation: a new
+ * selection switches between them (`data-cascade-run`), so the ring plays again. */
+.react-flow__node[data-cascade] :is(.rs-card, .rs-container, .rs-start)::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.react-flow__node[data-cascade='down'] {
+  --rs-cascade-ring: color-mix(in srgb, var(--rs-cascade-down) 72%, transparent);
+}
+.react-flow__node[data-cascade='down'][data-cascade-outcome='fail'] {
+  --rs-cascade-ring: color-mix(in srgb, var(--rs-error) 72%, transparent);
+}
+.react-flow__node[data-cascade='up'] {
+  --rs-cascade-ring: color-mix(in srgb, var(--rs-ink) 30%, transparent);
+}
+.react-flow__node:is([data-cascade='down'], [data-cascade='up']) :is(.rs-card, .rs-container, .rs-start)::after {
+  box-shadow:
+    0 0 0 1px var(--rs-cascade-ring),
+    0 0 0 4px color-mix(in srgb, var(--rs-cascade-ring) 16%, transparent);
+  animation: rs-cascade-ring-b 380ms var(--rs-ease) var(--rs-cascade-delay, 0ms) backwards;
+}
+.react-flow__node[data-cascade='up'] :is(.rs-card, .rs-container, .rs-start)::after {
+  box-shadow: 0 0 0 1px var(--rs-cascade-ring);
+}
+.react-flow__node[data-cascade-run='a']:is([data-cascade='down'], [data-cascade='up'])
+  :is(.rs-card, .rs-container, .rs-start)::after {
+  animation-name: rs-cascade-ring-a;
+}
+@keyframes rs-cascade-ring-a {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes rs-cascade-ring-b {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The selected block sends the cascade: one soft ripple from its border */
+.react-flow__node[data-cascade='origin'] :is(.rs-card, .rs-container, .rs-start)::after {
+  opacity: 0;
+  animation: rs-cascade-emit-b 560ms cubic-bezier(0.2, 0.6, 0.3, 1);
+}
+.react-flow__node[data-cascade='origin'][data-cascade-run='a'] :is(.rs-card, .rs-container, .rs-start)::after {
+  animation-name: rs-cascade-emit-a;
+}
+@keyframes rs-cascade-emit-a {
+  from {
+    opacity: 0.8;
+    box-shadow: 0 0 0 1px var(--rs-cascade-down);
+  }
+  to {
+    opacity: 0;
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--rs-cascade-down) 0%, transparent);
+  }
+}
+@keyframes rs-cascade-emit-b {
+  from {
+    opacity: 0.8;
+    box-shadow: 0 0 0 1px var(--rs-cascade-down);
+  }
+  to {
+    opacity: 0;
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--rs-cascade-down) 0%, transparent);
+  }
+}
+
+/* A run: the flow into a block that the engine reports running, a slow march along its links */
+.rs-edge-flow {
+  fill: none;
+  stroke: var(--rs-running);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-dasharray: 1.5 10.5;
+  pointer-events: none;
+  animation: rs-edge-flow 1.4s linear infinite;
+}
+@keyframes rs-edge-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* A block that has just ended (or failed, or was stopped) after running: one ring that widens and fades */
+.rs-settle {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  --rs-settle: var(--rs-end);
+  animation: rs-settle 720ms var(--rs-ease);
+}
+.rs-settle[data-status='error'] {
+  --rs-settle: var(--rs-error);
+}
+.rs-settle[data-status='stopped'] {
+  --rs-settle: color-mix(in srgb, var(--rs-ink) 45%, transparent);
+}
+@keyframes rs-settle {
+  from {
+    opacity: 1;
+    box-shadow: 0 0 0 1px var(--rs-settle);
+  }
+  to {
+    opacity: 0;
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--rs-settle) 0%, transparent);
+  }
+}
+
+/* The rows of a for_each done, under its head while they run */
+.rs-container-head {
+  position: relative;
+}
+.rs-rows-progress {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--rs-running);
+  transform-origin: left center;
+  transform: scaleX(var(--rs-progress, 0));
+  transition: transform 420ms var(--rs-ease);
+}
+
+/* What comes in after an edit: a block fades in at its place, a link fades in and its light runs along it */
+.rs-node.is-entering {
+  animation: rs-node-enter 280ms var(--rs-ease) 60ms backwards;
+}
+@keyframes rs-node-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rs-edge-enter {
+  animation: rs-fade 320ms var(--rs-ease) both;
+}
+
+/* Less motion: every state above, still. The cascade's rings and colours are there at once, the lights and
+ * ripples are not drawn, the flow into a running block is a still dotted line. */
+@media (prefers-reduced-motion: reduce) {
+  .rs-cascade-spark,
+  .rs-settle {
+    display: none;
+  }
+  .react-flow__node[data-cascade] :is(.rs-card, .rs-container, .rs-start)::after,
+  .rs-edge-flow,
+  .rs-node.is-entering,
+  .rs-edge-enter {
+    animation: none !important;
+  }
+  .rs-canvas .react-flow__edge-chain,
+  .rs-canvas .react-flow__edge-chain .react-flow__edge-path,
+  .rs-rows-progress {
+    transition: none !important;
+  }
+}
