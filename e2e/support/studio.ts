@@ -50,12 +50,12 @@ function portIsFree(port: number): Promise<boolean> {
 
 /**
  * A free port in 4600–5599 (the ones below are for other Studios of the machine), or in the range of
- * `STUDIO_E2E_PORTS` (`4710-4719`) when suites run side by side and each keeps to its own.
+ * `STUDIO_E2E_PORTS` / `E2E_PORT_RANGE` (`4710-4719`) when suites run side by side and each keeps to its own.
  */
 export async function freePort(): Promise<number> {
-  // STUDIO_E2E_PORTS (`low-high`) or E2E_PORT_BASE (`base`, a range of 1000) keep a suite to its own ports when
+  // STUDIO_E2E_PORTS or E2E_PORT_RANGE (`low-high`) or E2E_PORT_BASE (`base`, a range of 1000) keep a suite to its own ports when
   // several run at the same time on one machine.
-  const range = /^(\d+)-(\d+)$/.exec(process.env.STUDIO_E2E_PORTS ?? '');
+  const range = /^(\d+)-(\d+)$/.exec(process.env.STUDIO_E2E_PORTS ?? process.env.E2E_PORT_RANGE ?? '');
   const base = Number(process.env.E2E_PORT_BASE) || 0;
   const [low, high] = range ? [Number(range[1]), Number(range[2])] : base ? [base, base + 999] : [4600, 5599];
   for (let i = 0; i < 200; i++) {

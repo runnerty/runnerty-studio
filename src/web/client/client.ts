@@ -1,5 +1,7 @@
 import { STUDIO_HEADER } from '../../shared/api.ts';
 import type {
+  ChainReads,
+  ConnectionTestResult,
   DocumentSet,
   DraftSet,
   ExplainRequest,
@@ -21,7 +23,9 @@ import type {
   TestRunRequest,
   TestRunResult,
   ValidateRequest,
-  ValidateResult
+  ValidateResult,
+  ValueSetList,
+  ValueSetSaveRequest
 } from '../../shared/api.ts';
 import { useConnection } from './connection.ts';
 import { getLanguage, getT, translate } from '../i18n/index.ts';
@@ -63,7 +67,7 @@ export class ApiError extends Error {
   }
 }
 
-type Method = 'GET' | 'POST';
+type Method = 'GET' | 'POST' | 'DELETE';
 
 /**
  * One request to /api. Same-origin cookies; mutating requests carry the Studio header. A 401 flips the app to
@@ -154,7 +158,17 @@ export const api = {
   run: (id: string, signal?: AbortSignal) =>
     request<RunSnapshot>('GET', `/api/runs/${encodeURIComponent(id)}`, undefined, signal),
   runStop: (id: string, force?: boolean) =>
-    request<RunSnapshot>('POST', `/api/runs/${encodeURIComponent(id)}/stop`, force ? { force: true } : {})
+    request<RunSnapshot>('POST', `/api/runs/${encodeURIComponent(id)}/stop`, force ? { force: true } : {}),
+  /** The values a chain reads that nothing defines (`runnerty expr` of its processes, on disk). */
+  chainReads: (chain: string, signal?: AbortSignal) =>
+    request<ChainReads>('GET', `/api/chains/${encodeURIComponent(chain)}/reads`, undefined, signal),
+  valueSets: (chain: string, signal?: AbortSignal) =>
+    request<ValueSetList>('GET', `/api/value-sets?${new URLSearchParams({ chain })}`, undefined, signal),
+  saveValueSet: (body: ValueSetSaveRequest) => request<ValueSetList>('POST', '/api/value-sets', body),
+  deleteValueSet: (chain: string, name: string) =>
+    request<ValueSetList>('DELETE', `/api/value-sets?${new URLSearchParams({ chain, name })}`),
+  /** Tests the connection of a declared executor (it contacts the real server). */
+  testConnection: (executor: string) => request<ConnectionTestResult>('POST', '/api/connections/test', { executor })
 };
 
 /** A draft set without its empty parts: `{}` means "what is on disk". */

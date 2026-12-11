@@ -16,6 +16,7 @@ import { AtField, CommitInput, JsonField, KvEditor, LevelToggle, Row, TextValue 
 import { targetsOf } from './model.ts';
 import { SimulateEditor } from './SimulateEditor.tsx';
 import { useT } from '../../i18n/index.ts';
+import { useChainReads } from '../run/ValuesForm.tsx';
 
 export type EditorTab = 'case' | 'simulate' | 'expect';
 
@@ -28,6 +29,38 @@ function SharedBadge({ shared }: { shared: boolean }) {
         <Badge tone="outline">{t('word.shared')}</Badge>
       </span>
     </Tooltip>
+  );
+}
+
+/** The values the chain reads that nothing defines and the case does not give (as the Run dialog lists them). */
+function CaseReads({
+  chainId,
+  values,
+  disabled,
+  onAdd
+}: {
+  chainId: string;
+  values: Record<string, unknown>;
+  disabled: boolean;
+  onAdd: (names: string[]) => void;
+}) {
+  const t = useT('tests');
+  const reads = useChainReads(chainId);
+  const missing = (reads.data?.reads ?? []).filter(read => !Object.hasOwn(values, read.name));
+  if (!missing.length) return null;
+  const names = missing.map(read => (read.required ? t('reads.required', { name: read.name }) : read.name)).join(', ');
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-3">
+      <span>{t('reads.missing', { count: missing.length, names })}</span>
+      <button
+        type="button"
+        disabled={disabled}
+        className="font-medium text-fg-2 underline underline-offset-2 hover:text-fg disabled:opacity-40"
+        onClick={() => onAdd(missing.map(read => read.name))}
+      >
+        {t('reads.add', { count: missing.length })}
+      </button>
+    </p>
   );
 }
 
@@ -125,15 +158,30 @@ function CaseFields({ context }: { context: CaseContext }) {
         {field(
           'custom_values',
           'custom_values',
-          <KvEditor
-            value={isObject(effective.custom_values) ? effective.custom_values : undefined}
-            disabled={disabled}
-            newKey="NAME"
-            addLabel={t('editor.values.add')}
-            empty={t('editor.values.empty')}
-            onChange={value => set('custom_values', ['custom_values'], value)}
-            onSet={(key, value) => set('custom_values', ['custom_values', key], value)}
-          />,
+          <div className="flex flex-col gap-1.5">
+            <KvEditor
+              value={isObject(effective.custom_values) ? effective.custom_values : undefined}
+              disabled={disabled}
+              newKey="NAME"
+              addLabel={t('editor.values.add')}
+              empty={t('editor.values.empty')}
+              onChange={value => set('custom_values', ['custom_values'], value)}
+              onSet={(key, value) => set('custom_values', ['custom_values', key], value)}
+            />
+            {info.chain && (
+              <CaseReads
+                chainId={info.chain}
+                values={isObject(effective.custom_values) ? effective.custom_values : {}}
+                disabled={disabled}
+                onAdd={names =>
+                  set('custom_values', ['custom_values'], {
+                    ...(isObject(effective.custom_values) ? effective.custom_values : {}),
+                    ...Object.fromEntries(names.map(name => [name, '']))
+                  })
+                }
+              />
+            )}
+          </div>,
           undefined,
           true
         )}

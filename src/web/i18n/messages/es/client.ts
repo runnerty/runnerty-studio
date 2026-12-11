@@ -51,6 +51,16 @@ export default {
   'code.not-in-catalog':
     'El módulo no está en la lista de módulos oficiales: el Studio solo añade esos. Instala los demás con npm.',
   'code.unsupported-module': 'El módulo aún no tiene versión para el Runnerty de este proyecto.',
+  'code.unknown-executor':
+    'No hay ningún executor con ese id en el config.json del disco (uno nuevo se prueba cuando está guardado).',
+  'code.unsupported-executor': 'La conexión de este executor no se puede probar: solo MySQL y SQL Server.',
+  'code.run-unsupported': 'Este proyecto no se puede ejecutar desde el Studio: {detail}',
+  'code.test-busy': 'Ya hay una prueba de este executor en curso.',
+  'code.config-unreadable': 'No se puede leer config.json: {detail}',
+  'code.invalid-set-name': 'El nombre de unos valores guardados tiene de 1 a 80 caracteres, sin saltos de línea.',
+  'code.empty-set': 'No hay valores que guardar.',
+  'code.too-many-sets': 'Una cadena guarda como máximo 50 juegos de valores.',
+  'code.unknown-set': 'No hay valores guardados con ese nombre.',
   'code.closing': 'El Studio se está cerrando.',
   'code.cli-failed': 'Falló un comando de runnerty: {detail}',
   'code.internal': 'Error interno del servidor del Studio: {detail}',

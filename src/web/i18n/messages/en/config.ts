@@ -489,5 +489,23 @@ export default {
   'json.description': 'The file as text. Every form writes here; what you type here shows in the forms.',
   'json.editor': 'JSON of {file}',
   'json.problems': 'Problems in this file',
-  'json.clean': 'runnerty validate has nothing to say about it.'
+  'json.clean': 'runnerty validate has nothing to say about it.',
+  'connection.test': 'Test connection',
+  'connection.testing': 'Testing…',
+  'connection.saveAndTest': 'Save and test connection',
+  'connection.note':
+    'Contacts the real server: runs SELECT 1 with {id}, the saved config.json and the env file of the project (at most 15 s).',
+  'connection.unsaved':
+    'The test uses the saved config.json: saving writes every unsaved change, then {id} contacts the real server.',
+  'connection.refused': 'Cannot be tested here: {reason}',
+  'connection.unsupported': 'the engine does not allow a forced run in this project.',
+  'connection.ok': 'Connected ({ms} ms)',
+  'connection.failed': '{id} could not connect',
+  'error.connection-module': '{executor} could not connect: the module answered an error.',
+  'error.connection-timeout': 'No answer in {seconds} s: the test was stopped.',
+  'error.connection-exited': 'The engine ended before it ran the test ({code}).',
+  'error.connection-not-started': 'The engine could not be started: {message}',
+  'error.connection-stopped': 'The test was stopped: the Studio is closing.',
+  'reason.postgres-store':
+    'The project uses the PostgreSQL scheduler store (general.scheduler.store.type: "postgres"), and runnerty refuses a forced run (-f) with it.'
 } as const satisfies SourceCatalog;

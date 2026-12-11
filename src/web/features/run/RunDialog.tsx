@@ -34,6 +34,8 @@ import { formatList, getT, serverReason, useT } from '../../i18n/index.ts';
 import { modeParts } from './model.ts';
 import type { RunOptions } from './model.ts';
 import { useRunStore } from './store.ts';
+import { CustomValuesEditor, InputValuesEditor, ValueSets, useChainReads, type ValuesView } from './ValuesForm.tsx';
+import { textOfElements, textOfValues } from './values.ts';
 
 interface DialogState {
   chainId: string | null;
@@ -345,6 +347,9 @@ function RunDialog({ chainId }: { chainId: string }) {
   const parsed = useMemo(() => parseValues(valuesText), [valuesText]);
   const inputs = useMemo(() => parseInputs(inputsText), [inputsText]);
   const supported = project.data?.run.supported ?? true;
+  const reads = useChainReads(chainId);
+  const [valuesView, setValuesView] = useState<ValuesView | null>(null);
+  const [inputsView, setInputsView] = useState<ValuesView | null>(null);
 
   // Main-chain processes that are not for_each: the only ones --until and --force_process take.
   const targets = useMemo(
@@ -358,6 +363,9 @@ function RunDialog({ chainId }: { chainId: string }) {
   const chainValue = editor?.chain.value ?? null;
   const iterable = chainValue?.iterable !== undefined ? String(chainValue?.iterable) : null;
   const fields = useMemo(() => inputFields(chainValue?.input), [chainValue]);
+  // The form when the chain reads something (the JSON as before when it reads nothing); the user's choice after.
+  const customView: ValuesView = valuesView ?? (reads.data?.reads.length ? 'form' : 'json');
+  const elementsView: ValuesView = inputsView ?? 'form';
 
   const options: RunOptions = useMemo(() => {
     const out: RunOptions = {};
@@ -461,23 +469,34 @@ function RunDialog({ chainId }: { chainId: string }) {
     </>
   );
 
-  const inputEditor = (
+  const inputHint = iterable
+    ? [
+        t(iterable === 'parallel' ? 'dialog.inputs.parallel' : 'dialog.inputs.sequential', {
+          chain: chainId,
+          mode: iterable
+        }),
+        fields.length ? t('dialog.inputs.fields', { fields: fields.join(', ') }) : ''
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : t('dialog.inputs.notIterable', { chain: chainId });
+
+  const inputEditor = iterable ? (
+    <InputValuesEditor
+      label={t('dialog.inputs')}
+      fields={fields}
+      text={inputsText}
+      onText={setInputsText}
+      error={inputs.ok ? undefined : inputs.error}
+      hint={inputHint}
+      view={elementsView}
+      onView={setInputsView}
+    />
+  ) : (
     <Field
       label={iterable ? t('dialog.inputs') : t('dialog.inputs.flag')}
       error={inputs.ok ? undefined : inputs.error}
-      hint={
-        iterable
-          ? [
-              t(iterable === 'parallel' ? 'dialog.inputs.parallel' : 'dialog.inputs.sequential', {
-                chain: chainId,
-                mode: iterable
-              }),
-              fields.length ? t('dialog.inputs.fields', { fields: fields.join(', ') }) : ''
-            ]
-              .filter(Boolean)
-              .join(' ')
-          : t('dialog.inputs.notIterable', { chain: chainId })
-      }
+      hint={inputHint}
     >
       {({ describedBy }) => (
         <JsonBox
@@ -532,6 +551,21 @@ function RunDialog({ chainId }: { chainId: string }) {
                 </span>
               </p>
             )}
+            <ValueSets
+              chainId={chainId}
+              current={
+                parsed.ok && inputs.ok
+                  ? {
+                      ...(parsed.value ? { customValues: parsed.value } : {}),
+                      ...(inputs.value ? { inputValues: inputs.value } : {})
+                    }
+                  : null
+              }
+              onLoad={set => {
+                setValuesText(set.customValues ? textOfValues(set.customValues) : '{\n  \n}');
+                setInputsText(set.inputValues ? textOfElements(set.inputValues) : '');
+              }}
+            />
             <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
@@ -588,21 +622,15 @@ function RunDialog({ chainId }: { chainId: string }) {
                   </>
                 )}
               </div>
-              <Field
-                label={t('dialog.values')}
+              <CustomValuesEditor
+                chainId={chainId}
+                reads={reads}
+                text={valuesText}
+                onText={setValuesText}
                 error={parsed.ok ? undefined : parsed.error}
-                hint={t('dialog.values.hint')}
-              >
-                {({ describedBy }) => (
-                  <JsonBox
-                    label={t('dialog.values')}
-                    describedBy={describedBy}
-                    value={valuesText}
-                    onChange={setValuesText}
-                    invalid={!parsed.ok}
-                  />
-                )}
-              </Field>
+                view={customView}
+                onView={setValuesView}
+              />
             </div>
             <section
               aria-label={t('dependents.label')}
