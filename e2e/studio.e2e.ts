@@ -164,13 +164,13 @@ test('3. an edit on the canvas is saved to the file, adding lines only', async (
   await fit(page);
   // The project's tests simulate every process that runs: make it run only when CLOSE fails (the edge toolbar),
   // so that no test case of the fixture runs it.
-  await clickEdge(page, 'end of CLOSE to NEW_PROCESS');
+  await clickEdge(page, 'NEW_PROCESS after CLOSE, end');
   await page.getByRole('toolbar', { name: 'Edge CLOSE to NEW_PROCESS' }).getByRole('radio', { name: 'fail' }).click();
   await expect(page.getByRole('button', { name: /^Edge CLOSE to NEW_PROCESS: / })).toBeVisible();
   await page.keyboard.press('Escape');
   // Link FLAKY to it by dragging.
   await link(page, 'FLAKY', 'NEW_PROCESS');
-  await expect(page.getByRole('group', { name: /^end of FLAKY to NEW_PROCESS/ })).toBeAttached();
+  await expect(page.getByRole('group', { name: /^NEW_PROCESS after FLAKY, end/ })).toBeAttached();
   // Its command, in the inspector's Exec tab.
   await selectBlock(page, 'NEW_PROCESS');
   await inspectorTab(page, 'Exec');

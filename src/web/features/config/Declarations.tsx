@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { CircleAlert, CopyPlus, KeyRound, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { isObject } from '../../../shared/jsonedit.ts';
 import {
@@ -407,6 +407,7 @@ function RenameDialog({
   uses: number;
   onRenamed: (id: string) => void;
 }) {
+  const fieldId = useId();
   const { editor } = useConfig();
   const [value, setValue] = useState(id);
   const [error, setError] = useState<string | null>(null);
@@ -456,14 +457,19 @@ function RenameDialog({
         </>
       }
     >
-      <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-fg-2">New id</span>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={fieldId} className="text-xs font-medium text-fg-2">
+          New id
+        </label>
         <Input
+          id={fieldId}
           size="sm"
           mono
           autoFocus
           value={value}
           aria-invalid={Boolean(error)}
+          aria-required="true"
+          aria-describedby={error ? `${fieldId}-error` : undefined}
           onChange={event => {
             setValue(event.target.value);
             setError(null);
@@ -472,8 +478,12 @@ function RenameDialog({
             if (event.key === 'Enter') window.setTimeout(() => void submit(), 0);
           }}
         />
-        {error && <span className="text-2xs text-error">{error}</span>}
-      </label>
+        {error && (
+          <span id={`${fieldId}-error`} className="text-2xs text-error">
+            {error}
+          </span>
+        )}
+      </div>
     </Dialog>
   );
 }
@@ -549,6 +559,7 @@ export function MoveToEnvDialog({
   target: { owner: string; key: string; path: (string | number)[] } | null;
   onClose: () => void;
 }) {
+  const fieldId = useId();
   const { set } = useConfig();
   const envNames = useEnvNames();
   const [name, setName] = useState('');
@@ -589,16 +600,24 @@ export function MoveToEnvDialog({
     >
       <ol className="flex list-decimal flex-col gap-3 pl-4 text-xs text-fg-2">
         <li>
-          <p>Name of the variable</p>
+          <label htmlFor={fieldId} className="block">
+            Name of the variable
+          </label>
           <Input
+            id={fieldId}
             size="sm"
             mono
             className="mt-1.5"
             value={value}
             aria-invalid={!valid}
+            aria-describedby={known ? `${fieldId}-known` : undefined}
             onChange={event => setName(event.target.value.trim())}
           />
-          {known && <p className="mt-1 text-2xs text-fg-3">{value} is already in .env.</p>}
+          {known && (
+            <p id={`${fieldId}-known`} className="mt-1 text-2xs text-fg-3">
+              {value} is already in .env.
+            </p>
+          )}
         </li>
         <li>
           <p>

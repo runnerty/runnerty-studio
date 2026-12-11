@@ -49,6 +49,8 @@ export interface ControlIds {
   labelId: string;
   describedBy?: string;
   invalid: boolean;
+  /** The field is required (for `aria-required` on the control). */
+  required: boolean;
 }
 
 export interface FieldFrameProps {
@@ -92,8 +94,20 @@ export function FieldFrame({
   const id = useId();
   const diagnostics = useFieldDiagnostics(path, deep);
   const invalid = diagnostics.some(d => d.level === 'error');
-  const describedBy = help || note || diagnostics.length ? `${id}-help` : undefined;
-  const control = children({ id, labelId: `${id}-label`, describedBy, invalid });
+  const showRequired = Boolean(required && missing && !inline && !(labelHidden && !actions));
+  const describedBy =
+    [showRequired ? `${id}-required` : undefined, help || note || diagnostics.length ? `${id}-help` : undefined]
+      .filter(Boolean)
+      .join(' ') || undefined;
+  const own = children({ id, labelId: `${id}-label`, describedBy, invalid, required: Boolean(required) });
+  // A value made of several controls (a table, a list, JSON): a group named by the label and the help.
+  const control = deep ? (
+    <div role="group" aria-labelledby={`${id}-label`} aria-describedby={describedBy}>
+      {own}
+    </div>
+  ) : (
+    own
+  );
   const labelNode = (
     <label
       id={`${id}-label`}
@@ -102,7 +116,7 @@ export function FieldFrame({
     >
       {label}
       {required && (
-        <span className="ml-0.5 text-fg-3" aria-label="required">
+        <span className="ml-0.5 text-fg-3" aria-hidden="true">
           *
         </span>
       )}
@@ -127,14 +141,18 @@ export function FieldFrame({
         <>
           <div className="flex min-h-5 items-center gap-2">
             {labelNode}
-            {required && missing && <span className="text-2xs text-warning">Required</span>}
+            {showRequired && (
+              <span id={`${id}-required`} className="text-2xs text-warning">
+                Required
+              </span>
+            )}
             {actions && <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>}
           </div>
           {control}
         </>
       )}
       {(help || note || diagnostics.length > 0) && (
-        <div id={describedBy} className="flex flex-col gap-1">
+        <div id={`${id}-help`} className="flex flex-col gap-1">
           {help && <p className="text-2xs text-fg-3">{help}</p>}
           {note && <Note tone={noteTone}>{note}</Note>}
           {diagnostics.map(d => (
@@ -197,7 +215,7 @@ export function DiagnosticNote({ diagnostic, action }: { diagnostic: FieldDiagno
       )}
       role="note"
     >
-      <Icon className={cn('mt-px size-3 shrink-0', tone)} aria-label={diagnostic.level} />
+      <Icon className={cn('mt-px size-3 shrink-0', tone)} role="img" aria-label={diagnostic.level} />
       <div className="min-w-0 flex-1">
         <p className={tone}>{diagnostic.message}</p>
         {diagnostic.suggestion && <p className="mt-0.5 text-fg-2">→ {diagnostic.suggestion}</p>}

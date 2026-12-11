@@ -33,11 +33,11 @@ const Line = memo(function Line({ line, wrap, top }: { line: LogLine; wrap: bool
       )}
       style={top !== undefined ? { top } : undefined}
     >
-      <span className="w-14 shrink-0 select-none text-fg-4 tabular">{clock(line.at)}</span>
+      <span className="w-14 shrink-0 select-none text-fg-3 tabular">{clock(line.at)}</span>
       <span
         className={cn(
           'w-12 shrink-0 select-none',
-          studio ? 'text-accent-text' : line.stream === 'stderr' ? 'text-fg-3' : 'text-fg-4'
+          studio ? 'text-accent-text' : line.stream === 'stderr' ? 'text-fg-3' : 'text-fg-3'
         )}
       >
         {studio ? 'studio' : line.stream}

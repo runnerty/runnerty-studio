@@ -68,6 +68,7 @@ function Missing({ title, description }: { title: string; description: string })
     <div className="p-6">
       <EmptyState
         icon={<FlaskConical />}
+        heading={1}
         title={title}
         description={description}
         actions={<Button onClick={() => navigate(paths.tests())}>All tests</Button>}

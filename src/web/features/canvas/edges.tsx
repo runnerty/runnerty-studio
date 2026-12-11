@@ -220,6 +220,8 @@ export function ChainEdgeView({
               <button
                 type="button"
                 className={cn('rs-edge-label', selected && 'is-selected')}
+                // (the link itself is the keyboard's way to it: see the canvas's arrow keys)
+                tabIndex={-1}
                 onClick={() => ctx.selectEdge(id)}
                 aria-label={`Edge ${edge.source} to ${edge.target}: ${look.labels.map(l => l.text).join(', ')}`}
               >
@@ -366,7 +368,7 @@ export function DataEdgeView({ sourceX, sourceY, targetX, targetY, data, markerE
                     event.stopPropagation();
                     ctx.focusRead(read.read.reader, read.field);
                   }}
-                  aria-label={`${read.read.text} read by ${read.read.reader} in ${fieldText(read.field)}${read.read.waits ? '' : ' (it does not wait for it)'}: go to the field`}
+                  aria-label={readLabel(name, read.read, fieldText(read.field))}
                 >
                   {name}
                 </button>
@@ -377,6 +379,11 @@ export function DataEdgeView({ sourceX, sourceY, targetX, targetY, data, markerE
       </EdgeLabelRenderer>
     </>
   );
+}
+
+/** `rows: @OUT(A, rows) read by B in exec.command, go to the field`: the name starts with the visible text. */
+function readLabel(name: string, read: { text: string; reader: string; waits: boolean }, field: string): string {
+  return `${name}: ${read.text} read by ${read.reader} in ${field}${read.waits ? '' : ' (it does not wait for it)'}, go to the field`;
 }
 
 export const edgeTypes = { chain: ChainEdgeView, data: DataEdgeView };

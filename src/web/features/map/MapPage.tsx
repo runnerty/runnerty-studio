@@ -432,7 +432,7 @@ function Legend({ open, onToggle }: { open: boolean; onToggle: () => void }) {
             </span>
             not on disk yet
           </li>
-          <li className="flex items-center gap-1.5 text-fg-4">
+          <li className="flex items-center gap-1.5 text-fg-3">
             <MousePointerClick className="size-3" aria-hidden="true" /> double-click opens
           </li>
         </ul>

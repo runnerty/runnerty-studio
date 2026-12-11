@@ -23,6 +23,10 @@ export interface SelectProps {
   size?: 'sm' | 'md';
   className?: string;
   icon?: ReactNode;
+  /** Ids of the help or error text of the field (`aria-describedby`). */
+  describedBy?: string;
+  invalid?: boolean;
+  required?: boolean;
 }
 
 /** A select on Radix: the trigger is a dark tile, the list a raised menu with a check on the chosen option. */
@@ -36,13 +40,19 @@ export function Select({
   disabled,
   size = 'md',
   className,
-  icon
+  icon,
+  describedBy,
+  invalid,
+  required
 }: SelectProps) {
   return (
     <RSelect.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <RSelect.Trigger
         id={id}
         aria-label={label}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        aria-required={required || undefined}
         className={cn(
           'group inline-flex min-w-0 items-center gap-2 rounded-control border border-line bg-tile pl-2.5 pr-2 text-left font-medium text-fg',
           'transition-colors hover:border-line-strong data-[placeholder]:text-fg-3 disabled:opacity-45',

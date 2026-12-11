@@ -223,7 +223,7 @@
   --rs-running: #2e6aff;
   --rs-running-text: #1f53d6;
   --rs-running-glow: #8fb0ff;
-  --rs-end: #18794e;
+  --rs-end: #156b45;
   --rs-error: #c42b28;
   --rs-error-text: #b42522;
   --rs-warning: #9a5300;
@@ -234,7 +234,7 @@
   --rs-error-soft: rgba(208, 47, 44, 0.09);
   --rs-warning-soft: rgba(214, 130, 20, 0.12);
   --rs-info-soft: rgba(29, 100, 209, 0.09);
-  --rs-end-soft: rgba(24, 121, 78, 0.1);
+  --rs-end-soft: rgba(21, 107, 69, 0.1);
   --rs-stderr-text: #a23a1c;
   --rs-studio-log: #1f53d6;
 

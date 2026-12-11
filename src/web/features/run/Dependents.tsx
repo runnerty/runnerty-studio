@@ -55,7 +55,7 @@ export function DependentsList({
           ))}
         </ul>
       )}
-      <span className="text-2xs text-fg-4">
+      <span className="text-2xs text-fg-3">
         Their processes are not followed: only the chain status the engine reported, and the log.
       </span>
     </section>

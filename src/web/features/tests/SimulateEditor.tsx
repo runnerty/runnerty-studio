@@ -252,7 +252,7 @@ function ProcessAnswer({
             }
           >
             <span tabIndex={0} className="flex text-warning">
-              <TriangleAlert className="size-3.5" aria-label="Not simulated" />
+              <TriangleAlert className="size-3.5" role="img" aria-label="Not simulated" />
             </span>
           </Tooltip>
         )}
@@ -399,9 +399,9 @@ export function SimulateEditor({
         <ProcessAnswer context={context} id="*" scope={null} selected={false} />
         {groups.map(group => (
           <div key={group.forEach ?? '-'} className="flex flex-col gap-1.5">
-            <h3 className="px-0.5 text-2xs font-medium text-fg-3">
+            <h2 className="px-0.5 text-2xs font-medium text-fg-3">
               {group.forEach ? `Rows of ${group.forEach}` : 'Processes'}
-            </h3>
+            </h2>
             {group.entries.map(entry => (
               <ProcessAnswer
                 key={entry.key}
@@ -416,7 +416,7 @@ export function SimulateEditor({
         ))}
         {unknown.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <h3 className="px-0.5 text-2xs font-medium text-error">Not processes of {info.chain}</h3>
+            <h2 className="px-0.5 text-2xs font-medium text-error">Not processes of {info.chain}</h2>
             {unknown.map(id => {
               const suggestion = unknownSimulations?.find(u => u.id === id)?.suggestion ?? closestName(id, ids);
               return (

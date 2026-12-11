@@ -119,7 +119,7 @@ export function TimeZonePicker({
               input.current?.blur();
             }
           }}
-          className="min-w-0 flex-1 bg-transparent font-mono text-xs text-fg outline-none placeholder:text-fg-4"
+          className="min-w-0 flex-1 bg-transparent font-mono text-xs text-fg outline-none placeholder:text-fg-3"
         />
         {!open && offsetNow && <span className="shrink-0 tabular text-2xs text-fg-3">{offsetNow}</span>}
         {!open && value !== undefined && !disabled && (
@@ -139,7 +139,11 @@ export function TimeZonePicker({
           aria-label={`${label}: time zones`}
           className="absolute top-8 right-0 left-0 z-30 max-h-56 overflow-y-auto rounded-control border border-line-strong bg-raised p-1 shadow-float"
         >
-          {items.length === 0 && <li className="px-2 py-1.5 text-2xs text-fg-3">No time zone matches.</li>}
+          {items.length === 0 && (
+            <li role="option" aria-disabled="true" aria-selected={false} className="px-2 py-1.5 text-2xs text-fg-3">
+              No time zone matches.
+            </li>
+          )}
           {items.map((item, index) => (
             <li
               key={item.value}
@@ -164,7 +168,7 @@ export function TimeZonePicker({
             </li>
           ))}
           {matches.length > MAX_SHOWN && (
-            <li className="px-2 py-1 text-2xs text-fg-3">
+            <li role="option" aria-disabled="true" aria-selected={false} className="px-2 py-1 text-2xs text-fg-3">
               {matches.length - MAX_SHOWN} more: type to narrow the list.
             </li>
           )}

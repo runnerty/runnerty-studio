@@ -2,7 +2,20 @@
 import type { ReactNode } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import type { Node, NodeProps } from '@xyflow/react';
-import { Ban, CircleHelp, Clock, FlaskConical, Hand, Link2, Repeat, Webhook, Workflow, Zap } from 'lucide-react';
+import {
+  Ban,
+  CircleAlert,
+  CircleHelp,
+  Clock,
+  FlaskConical,
+  Hand,
+  Link2,
+  Repeat,
+  TriangleAlert,
+  Webhook,
+  Workflow,
+  Zap
+} from 'lucide-react';
 import { navigate, paths } from '../../app/router.ts';
 import { StatusDot, cn } from '../../ui/index.ts';
 import { MAX_STARTS } from './layout.ts';
@@ -49,15 +62,23 @@ export function StartIcon({ kind, className }: { kind: MapStartKind; className?:
   );
 }
 
-/** The dots of a chain: problems (red / amber) and unsaved (white), with what they mean. */
+/** The marks of a chain: problems (red circle / amber triangle) and unsaved (white dot), with what they mean. */
 export function ChainDots({ chain }: { chain: MapChain }) {
   const p = chain.problems;
   return (
     <span className="flex shrink-0 items-center gap-1">
       {p?.error ? (
-        <StatusDot status="error" label={`${p.error} error${p.error > 1 ? 's' : ''}`} />
+        <CircleAlert
+          role="img"
+          aria-label={`${p.error} error${p.error > 1 ? 's' : ''}`}
+          className="size-3 shrink-0 text-error"
+        />
       ) : p?.warning ? (
-        <StatusDot status="warning" label={`${p.warning} warning${p.warning > 1 ? 's' : ''}`} />
+        <TriangleAlert
+          role="img"
+          aria-label={`${p.warning} warning${p.warning > 1 ? 's' : ''}`}
+          className="size-3 shrink-0 text-warning"
+        />
       ) : null}
       {chain.fileState === 'new' ? (
         <span className="rounded-[4px] bg-accent-soft px-1 text-[10px] font-medium leading-4 text-accent-text">
@@ -83,10 +104,8 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
       className={cn(
         'rs-map-card relative flex h-full w-full flex-col rounded-[10px] border bg-card px-3 pt-2.5 pb-2 font-sans',
         'shadow-[var(--rs-block-inset),var(--rs-shadow-block)] transition-colors',
-        selected ? 'border-accent-line ring-1 ring-accent-line' : 'border-line-strong hover:border-line-focus',
-        chain.disabled && 'opacity-60'
+        selected ? 'border-accent-line ring-1 ring-accent-line' : 'border-line-strong hover:border-line-focus'
       )}
-      style={color ? { boxShadow: `inset 3px 0 0 ${color}` } : undefined}
     >
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <Handle type="source" position={Position.Right} isConnectable={false} />
@@ -130,6 +149,12 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
             {chain.queue}
           </span>
         )}
+        {chain.disabled && (
+          // (a word, not a dimmed card: the card stays readable)
+          <span className="inline-flex h-[18px] items-center rounded-[5px] bg-tile-hover px-1.5 text-[10px] font-medium text-fg-2">
+            disabled
+          </span>
+        )}
         {chain.iterable && (
           <span className="inline-flex h-[18px] items-center rounded-[5px] bg-[color-mix(in_srgb,var(--rs-cyan)_14%,transparent)] px-1.5 text-[10px] font-medium text-cyan">
             iterable · {chain.iterable.mode}
@@ -141,7 +166,7 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
           </span>
           <span className="flex items-center gap-1" title={chain.tests.join('\n') || 'No test runs it'}>
             <FlaskConical className="size-3" aria-hidden="true" />
-            <span className={cn('tabular', chain.tests.length ? 'text-fg-2' : 'text-fg-4')}>{chain.tests.length}</span>
+            <span className={cn('tabular', chain.tests.length ? 'text-fg-2' : 'text-fg-3')}>{chain.tests.length}</span>
           </span>
         </span>
       </div>

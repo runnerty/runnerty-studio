@@ -334,17 +334,17 @@ export function OverviewPage() {
         <Card className="flex flex-col">
           <CardHeader
             title="Processes per chain"
-            description="Each square is a process; chains with for_each in cyan."
+            description="Each square is a process; chains with for_each in cyan, marked ↻."
             actions={<Badge>Plan</Badge>}
           />
           <CardBody className="flex flex-1 flex-col justify-end">
             {ready && rows.length ? (
               <DotMatrix
-                label={`Processes per chain: ${rows.map(r => `${r.chain.id} ${r.processCount + r.rowProcessCount}`).join(', ')}`}
+                label={`Processes per chain: ${rows.map(r => `${r.chain.id} ${r.processCount + r.rowProcessCount}${r.rowProcessCount ? ' (with for_each)' : ''}`).join(', ')}`}
                 data={rows.map(r => ({
                   label: r.chain.id.replace(/_/g, ' ').toLowerCase(),
                   value: r.processCount + r.rowProcessCount,
-                  sublabel: `${r.processCount + r.rowProcessCount}`,
+                  sublabel: `${r.processCount + r.rowProcessCount}${r.rowProcessCount ? ' ↻' : ''}`,
                   tone: r.rowProcessCount ? 'cyan' : 'accent'
                 }))}
                 rows={22}

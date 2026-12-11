@@ -170,8 +170,9 @@ function PreviewList({ title, items, tone }: { title: string; items: string[]; t
         <span aria-hidden="true" className={cn('size-1.5 rounded-[1px]', tone === 'runs' ? 'bg-accent' : 'bg-fg-4')} />
         {title} ({items.length})
       </div>
-      <ul className="max-h-36 overflow-auto px-2.5 py-1.5">
-        {items.length === 0 && <li className="py-0.5 text-xs text-fg-4">None</li>}
+      {/* It scrolls: the keyboard can reach it to scroll it. */}
+      <ul className="max-h-36 overflow-auto px-2.5 py-1.5" aria-label={title} tabIndex={0}>
+        {items.length === 0 && <li className="py-0.5 text-xs text-fg-3">None</li>}
         {items.map(label => (
           <li
             key={label}
@@ -304,16 +305,22 @@ function JsonBox({
   value,
   onChange,
   invalid,
-  className
+  className,
+  describedBy
 }: {
   label: string;
   value: string;
   onChange: (text: string) => void;
   invalid: boolean;
   className?: string;
+  /** Help and error of the field: the editor sits in a group they describe. */
+  describedBy?: string;
 }) {
   return (
     <div
+      role="group"
+      aria-label={label}
+      aria-describedby={describedBy}
       className={cn(
         'overflow-hidden rounded-control border bg-tile',
         invalid ? 'border-error' : 'border-line',
@@ -483,9 +490,10 @@ function RunDialog({ chainId }: { chainId: string }) {
           : `A JSON list of objects. ${chainId} is not iterable: the engine takes only the first element, as the chain's input. It is meant for iterable chains, which run once per element.`
       }
     >
-      {() => (
+      {({ describedBy }) => (
         <JsonBox
           label="Input values"
+          describedBy={describedBy}
           value={inputsText}
           onChange={setInputsText}
           invalid={!inputs.ok}
@@ -604,8 +612,14 @@ function RunDialog({ chainId }: { chainId: string }) {
                 error={parsed.ok ? undefined : parsed.error}
                 hint="A JSON object. Values are data: they are not evaluated as expressions."
               >
-                {() => (
-                  <JsonBox label="Custom values" value={valuesText} onChange={setValuesText} invalid={!parsed.ok} />
+                {({ describedBy }) => (
+                  <JsonBox
+                    label="Custom values"
+                    describedBy={describedBy}
+                    value={valuesText}
+                    onChange={setValuesText}
+                    invalid={!parsed.ok}
+                  />
                 )}
               </Field>
             </div>
@@ -637,7 +651,7 @@ function RunDialog({ chainId }: { chainId: string }) {
                           after {item.after}
                           {item.process ? ` › ${item.process}` : ''}
                         </span>
-                        {item.iterable && <span className="text-fg-4">· once per element</span>}
+                        {item.iterable && <span className="text-fg-3">· once per element</span>}
                         {item.disabled && <span className="text-warning">· disabled: not loaded</span>}
                       </li>
                     ))}

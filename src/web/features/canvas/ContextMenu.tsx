@@ -48,6 +48,7 @@ import {
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import type { AddProcess } from './AddProcessMenu.tsx';
 import { indexInList, shiftResult, stepsOf, structure } from './actions.ts';
+import { linksOf } from './a11y.ts';
 import { edgeLock } from './edges.tsx';
 import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind } from './executors.ts';
 import type { AddAnchor, MenuTarget } from './state.ts';
@@ -67,6 +68,8 @@ export type MenuEntry =
     }
   | { kind: 'sub'; label: string; icon?: ReactNode; entries: MenuEntry[]; empty?: string }
   | { kind: 'executors'; label: string; icon?: ReactNode; anchor: AddAnchor }
+  /** The executors as items of this menu (not a submenu). */
+  | { kind: 'executor-items'; anchor: AddAnchor }
   | { kind: 'separator' }
   | { kind: 'label'; text: string }
   | { kind: 'note'; text: string };
@@ -87,6 +90,8 @@ export interface MenuHost {
   remove(key: string): void;
   select(key: string | null): void;
   setEdgeStatus(edge: GraphEdge, status: DependencyStatus): void;
+  /** Selects a link and gives it the focus (its toolbar and its menu then act on it). */
+  selectEdge(id: string): void;
   removeEdge(edge: GraphEdge): void;
   fit(): void;
   toggleDataFlow(): void;
@@ -118,6 +123,13 @@ function operation(
 
 const sep: MenuEntry = { kind: 'separator' };
 
+/** The blocks that can wait for `key` (the model's rules), as items that link them. */
+function linkTargets(host: MenuHost, key: string): MenuEntry[] {
+  return host.editor.graph.nodes
+    .filter(n => n.kind !== 'start' && n.key !== key && host.linkProblem(key, n.key) === null)
+    .map(n => ({ kind: 'item' as const, label: n.key, onSelect: () => host.connect(key, n.key) }));
+}
+
 /** The entries of the menu for a target. */
 export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
   const { editor, editable } = host;
@@ -147,6 +159,29 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
       out.push(sep);
     }
     return [...out, ...view];
+  }
+
+  if (target.kind === 'add') {
+    const node = graph.nodes.find(n => n.key === target.key);
+    if (!editable || !node) return [{ kind: 'note', text: 'Read only.' }];
+    const title = node.kind === 'start' ? 'the start' : node.kind === 'container' ? node.id : node.id || node.key;
+    out.push({ kind: 'label', text: `Add a process after ${title}, with` });
+    out.push({
+      kind: 'executor-items',
+      anchor: node.kind === 'start' ? { kind: 'chain' } : { kind: 'after', key: node.key }
+    });
+    return out;
+  }
+
+  if (target.kind === 'link') {
+    const node = graph.nodes.find(n => n.key === target.key);
+    if (!editable || !node || node.kind === 'start') return [{ kind: 'note', text: 'Read only.' }];
+    const id = node.kind === 'container' ? node.id : node.id || node.key;
+    const links = linkTargets(host, node.key);
+    out.push({ kind: 'label', text: `Make a block wait for ${id}` });
+    if (links.length) out.push(...links);
+    else out.push({ kind: 'note', text: 'No block can wait for it from here.' });
+    return out;
   }
 
   if (target.kind === 'selection') {
@@ -221,19 +256,21 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
     return [...out, sep, ...view];
   }
 
-  const links = graph.nodes
-    .filter(n => n.kind !== 'start' && n.key !== key && host.linkProblem(key, n.key) === null)
-    .map(n => ({
-      kind: 'item' as const,
-      label: n.key,
-      onSelect: () => host.connect(key, n.key)
-    }));
   const linkTo: MenuEntry = {
     kind: 'sub',
     label: 'Link to',
     icon: <Link2 />,
-    entries: links,
+    entries: linkTargets(host, key),
     empty: 'No block can wait for it from here'
+  };
+  // Its links, to select one (its condition and removal are then on the link's toolbar and menu).
+  const own = linksOf(graph, key);
+  const linkList: MenuEntry = {
+    kind: 'sub',
+    label: 'Its links',
+    icon: <Waypoints />,
+    entries: own.map(link => ({ kind: 'item' as const, label: link.name, onSelect: () => host.selectEdge(link.id) })),
+    empty: 'It has no links'
   };
   const at = indexInList(graph, key);
   const shift = (delta: -1 | 1) => () => shiftResult(editor, key, delta);
@@ -247,6 +284,7 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
       anchor: { kind: 'after', key }
     });
     out.push(linkTo);
+    out.push(linkList);
     out.push(sep);
     out.push({ kind: 'item', label: 'Edit the header', icon: <SlidersHorizontal />, onSelect: () => host.select(key) });
     out.push(
@@ -280,6 +318,7 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
       });
     }
     out.push(linkTo);
+    out.push(linkList);
     out.push(sep);
     if (placement.kind === 'processes' && !node.perRow) {
       const several = host.picked.length > 1 && host.picked.includes(key);
@@ -425,14 +464,16 @@ function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }
                   key={i}
                   onSelect={entry.onSelect}
                   title={`Not possible: ${entry.refused}`}
-                  aria-label={`${entry.label} (not possible: ${entry.refused})`}
                   data-refused
                   className="flex select-none items-start gap-2 rounded-[6px] px-2 py-1 text-xs text-fg-3 outline-none data-[highlighted]:bg-tile-hover [&_svg]:size-3.5"
                 >
                   <span className="mt-px flex text-fg-4">{entry.icon}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate leading-[18px]">{entry.label}</span>
-                    <span className="line-clamp-2 block text-[10.5px] leading-[14px] text-fg-4">{entry.refused}</span>
+                    <span className="line-clamp-2 block text-[10.5px] leading-[14px] text-fg-3">
+                      <span className="sr-only">Not possible: </span>
+                      {entry.refused}
+                    </span>
                   </span>
                 </RMenu.Item>
               );
@@ -450,6 +491,8 @@ function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }
                 {entry.label}
               </DropdownMenuItem>
             );
+          case 'executor-items':
+            return <ExecutorItems key={i} adder={adder} anchor={entry.anchor} />;
           case 'sub':
           case 'executors':
             return (
@@ -478,6 +521,23 @@ function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }
   );
 }
 
+function menuLabel(target: MenuTarget): string {
+  switch (target.kind) {
+    case 'add':
+      return 'Add a process after';
+    case 'link':
+      return 'Link to';
+    case 'edge':
+      return 'Actions of the link';
+    case 'pane':
+      return 'Actions of the canvas';
+    case 'selection':
+      return 'Actions of the selection';
+    default:
+      return 'Actions of the block';
+  }
+}
+
 export interface OpenMenu {
   target: MenuTarget;
   x: number;
@@ -497,7 +557,8 @@ export function CanvasMenu({
   onClose: (restoreFocus: boolean) => void;
 }) {
   return (
-    <DropdownMenu open={Boolean(menu)} onOpenChange={open => !open && onClose(true)} modal>
+    // Not modal: the rest of the page stays in the accessibility tree; the focus still moves into the menu and back.
+    <DropdownMenu open={Boolean(menu)} onOpenChange={open => !open && onClose(true)} modal={false}>
       <DropdownMenuTrigger asChild>
         <span
           aria-hidden="true"
@@ -509,7 +570,7 @@ export function CanvasMenu({
         className="max-h-[min(80vh,640px)] w-72 overflow-y-auto"
         align="start"
         collisionPadding={12}
-        aria-label="Actions"
+        aria-label={menu ? menuLabel(menu.target) : 'Actions'}
         onCloseAutoFocus={event => {
           event.preventDefault();
           onClose(true);

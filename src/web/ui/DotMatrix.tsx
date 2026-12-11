@@ -90,16 +90,25 @@ export function DotMatrix({
           ))}
         </div>
       </div>
-      <div className={cn('flex justify-around', ticks > 0 && 'mr-11')}>
+      <div className={cn('flex justify-around', ticks > 0 && 'mr-11')} aria-hidden="true">
         {data.map(d => (
-          <figcaption key={d.label} className="min-w-0 flex-1 px-1 text-center">
+          <div key={d.label} className="min-w-0 flex-1 px-1 text-center">
             <div className="truncate text-2xs text-fg-2" title={d.label}>
               {d.label}
             </div>
             {d.sublabel && <div className="tabular truncate text-[10px] text-fg-3">{d.sublabel}</div>}
-          </figcaption>
+          </div>
         ))}
       </div>
+      {/* The values as a list, for screen readers (the bars are a picture of it). */}
+      <ul className="sr-only">
+        {data.map(d => (
+          <li key={d.label}>
+            {d.label}: {d.value}
+            {d.sublabel ? ` (${d.sublabel})` : ''}
+          </li>
+        ))}
+      </ul>
     </figure>
   );
 }
@@ -190,7 +199,7 @@ export function DotGrid({
   const height = rows * step + 16;
   return (
     <figure role="group" aria-label={label} className={cn('overflow-x-auto', className)}>
-      <svg width={width} height={height} aria-labelledby={`${id}-t`}>
+      <svg width={width} height={height} aria-hidden="true">
         <title id={`${id}-t`}>{label}</title>
         {rowLabels?.map((text, r) =>
           text ? (
@@ -245,6 +254,21 @@ export function DotGrid({
           </g>
         ))}
       </svg>
+      {/* The values as a list, for screen readers (the squares are a picture of it). */}
+      <ul className="sr-only">
+        {columns.map((column, c) => (
+          <li key={c}>
+            {column.label || `Column ${c + 1}`}:{' '}
+            {column.cells
+              .map((v, r) =>
+                cellTitle
+                  ? cellTitle(c, r, v)
+                  : `${rowLabels?.[r] || `row ${r + 1}`} ${v === null ? 'no data' : String(v)}`
+              )
+              .join('; ')}
+          </li>
+        ))}
+      </ul>
     </figure>
   );
 }

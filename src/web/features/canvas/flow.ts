@@ -10,6 +10,7 @@ import type { RunOverlay } from '../chain-editor/contracts.ts';
 import type { EditorSelection } from '../chain-editor/selection.ts';
 import { ACCENT, ERROR, MARKER, edgeLook } from './edges.tsx';
 import { LANE_KEY } from './layout.ts';
+import { edgeName } from './a11y.ts';
 import type { Rect } from './layout.ts';
 import type { ChainEdgeData, DataEdgeData, DropState, NodeIssues } from './state.ts';
 
@@ -169,7 +170,7 @@ export function buildEdges(input: FlowInput, present: Set<string>): Edge[] {
       selected,
       deletable: false,
       focusable: edge.kind !== 'start',
-      ariaLabel: `${edge.kind === 'dependency' ? `${edge.status ?? 'end'} of` : edge.kind} ${edge.source} to ${edge.target}`,
+      ariaLabel: edgeName(edge),
       markerEnd: {
         type: MarkerType.ArrowClosed,
         color,

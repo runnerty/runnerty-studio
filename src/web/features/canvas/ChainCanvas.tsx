@@ -4,7 +4,7 @@
  */
 import '@xyflow/react/dist/base.css';
 import '../../styles/canvas.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   FocusEvent as ReactFocusEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -40,6 +40,11 @@ import {
   type QuickFix
 } from '../../../shared/model/index.ts';
 import { Button, EmptyState, IconButton, Kbd, Skeleton, StatusDot, toast } from '../../ui/index.ts';
+import { announce } from '../../ui/announce.tsx';
+import { inTextField, matches } from '../../app/keymap.ts';
+import { describeNode, edgeName, moveFrom, nodeTitle } from './a11y.ts';
+import type { Move } from './a11y.ts';
+import { EXECUTOR_LABEL, executorKind } from './executors.ts';
 import type { ChainCanvasProps } from '../chain-editor/contracts.ts';
 import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
@@ -65,6 +70,20 @@ const FIT = { padding: 0.1, maxZoom: 1, minZoom: 0.15 } as const;
 /** Below this zoom the blocks cannot be read: the first view starts at the left at this zoom instead. */
 const READABLE_ZOOM = 0.72;
 const ANIMATION_MS = 260;
+
+/** Moves of the view take this long, or no time when the user asks for less motion. */
+function viewDuration(ms: number): number {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : ms;
+}
+
+/** The labels of React Flow's own controls, in the words of the Studio. */
+const ARIA_LABELS = {
+  'controls.ariaLabel': 'Zoom',
+  'controls.zoomIn.ariaLabel': 'Zoom in',
+  'controls.zoomOut.ariaLabel': 'Zoom out',
+  'controls.fitView.ariaLabel': 'Fit the graph in view',
+  'minimap.ariaLabel': 'Minimap of the chain (drag it to move the view; the keyboard uses the blocks)'
+};
 
 /** The chain canvas. Works on its own (the run detail page) or inside the chain page. */
 export function ChainCanvas(props: ChainCanvasProps) {
@@ -274,6 +293,13 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
   const [drag, setDrag] = useState<{ key: string; position: { x: number; y: number } } | null>(null);
   const [drop, setDrop] = useState<DropState | null>(null);
   const dragKey = useRef<string | null>(null);
+  /** The block that had the focus last: the canvas's tab stop when nothing is selected. */
+  const [lastFocused, setLastFocused] = useState<string | null>(null);
+  /** For ←: the block each block was reached from with →. */
+  const cameFrom = useRef(new Map<string, string>());
+  const descBase = useId();
+  /** A link just made from the keyboard, to select once it is in the graph. */
+  const pendingLink = useRef<{ source: string; target: string } | null>(null);
   const dropCache = useRef(new Map<string, ReturnType<typeof dropAt>>());
   const dropping = useRef<{ result: OperationResult | null; state: DropState } | null>(null);
 
@@ -333,20 +359,54 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
     [graph, picked, select, chainId]
   );
 
+  /** Focus of a block or a link (the keys go to the canvas from there). */
+  const focusElement = useCallback((target: { node?: string; edge?: string }) => {
+    const selector = target.edge
+      ? `.react-flow__edge[data-id="${CSS.escape(target.edge)}"]`
+      : target.node
+        ? `.react-flow__node[data-id="${CSS.escape(target.node)}"]`
+        : null;
+    const element = selector ? wrapper.current?.querySelector<HTMLElement | SVGElement>(selector) : null;
+    if (element) {
+      // The new tab stop first (the roving tabindex follows the selection on the next render).
+      element.setAttribute('tabindex', '0');
+      element.focus({ preventScroll: true });
+      return true;
+    }
+    return false;
+  }, []);
+
+  /** Focus of a block or a link that may not be drawn yet (a new link waits for the layout): tries for a second. */
+  const focusSoon = useCallback(
+    (target: { node?: string; edge?: string }) => {
+      let tries = 0;
+      const attempt = () => {
+        if (focusElement(target)) return;
+        if (tries++ < 12) window.setTimeout(attempt, 100);
+        else wrapper.current?.focus({ preventScroll: true });
+      };
+      requestAnimationFrame(attempt);
+    },
+    [focusElement]
+  );
+
   const selectEdge = useCallback(
     (id: string) => {
       setMulti([]);
       useEditorSelection.getState().select(chainId, { kind: 'edge', id });
-      // Keys (Delete, Escape, arrows) go to the canvas.
-      wrapper.current?.focus({ preventScroll: true });
+      // Keys (Delete, Escape, arrows) go to the canvas: the link has the focus.
+      focusSoon({ edge: id });
     },
-    [chainId]
+    [chainId, focusSoon]
   );
 
   const applyEdgeStatus = useCallback(
     (edge: GraphEdge, status: DependencyStatus) => {
       if (!editor || !editable) return;
-      editor.apply(setEdgeStatus(editor.doc, { source: edge.source, target: edge.target, path: edge.path }, status));
+      const result = editor.apply(
+        setEdgeStatus(editor.doc, { source: edge.source, target: edge.target, path: edge.path }, status)
+      );
+      if (result.ok) announce(`${edge.target} after ${edge.source}, ${status}`);
     },
     [editor, editable]
   );
@@ -362,9 +422,13 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       const result = editor.apply(
         disconnect(editor.doc, { source: edge.source, target: edge.target, path: edge.path })
       );
-      if (result.ok) useEditorSelection.getState().clear(chainId);
+      if (result.ok) {
+        announce(`Link removed: ${edgeName(edge)}`);
+        useEditorSelection.getState().select(chainId, { kind: 'node', key: edge.target });
+        requestAnimationFrame(() => focusElement({ node: edge.target }));
+      }
     },
-    [editor, editable, chainId]
+    [editor, editable, chainId, focusElement]
   );
 
   // ── Commands for the rest of the page ──
@@ -387,12 +451,12 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
           top + height * viewport.zoom <= bounds.height - 16;
         if (inView) return;
       }
-      void flowApi.setCenter(x + width / 2, y + height / 2, { zoom: viewport.zoom, duration: 280 });
+      void flowApi.setCenter(x + width / 2, y + height / 2, { zoom: viewport.zoom, duration: viewDuration(280) });
     },
     [flowApi]
   );
   revealRef.current = reveal;
-  const fit = useCallback(() => void flowApi.fitView({ ...FIT, duration: 280 }), [flowApi]);
+  const fit = useCallback(() => void flowApi.fitView({ ...FIT, duration: viewDuration(280) }), [flowApi]);
 
   // The first view: the whole graph when it can be read at that zoom; else Start at the left, readable.
   const initialView = useCallback(() => {
@@ -438,9 +502,21 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
     },
     [editable, graph]
   );
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const focusCanvas = useCallback(
+    (target?: { node?: string; edge?: string }) => {
+      const current = selectionRef.current;
+      const goal =
+        target ??
+        (current.kind === 'node' ? { node: current.key } : current.kind === 'edge' ? { edge: current.id } : {});
+      if (!focusElement(goal) && !focusElement({ node: START_KEY })) wrapper.current?.focus({ preventScroll: true });
+    },
+    [focusElement]
+  );
   useEffect(
-    () => useCanvasCommands.getState().register(chainId, { fit, reveal, remove }),
-    [chainId, fit, reveal, remove]
+    () => useCanvasCommands.getState().register(chainId, { fit, reveal, remove, focus: focusCanvas }),
+    [chainId, fit, reveal, remove, focusCanvas]
   );
 
   // ── Structural operations, quick fixes, the data-flow layer ──
@@ -451,9 +527,13 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       if (applied.ok) {
         setMulti([]);
         wrapper.current?.focus({ preventScroll: true });
+        // Back on the block once the new layout is drawn (the keyboard keeps its place).
+        window.setTimeout(() => {
+          if (document.activeElement === wrapper.current) focusCanvas();
+        }, ANIMATION_MS + 200);
       }
     },
-    [editor, editable]
+    [editor, editable, focusCanvas]
   );
 
   const applyFix = useCallback(
@@ -540,8 +620,15 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
             linkProblem: (source, target) => (graph ? linkProblemIn(graph, source, target) : null),
             run,
             connect: (source, target) => {
-              if (editable) editor.apply(connect(editor.doc, { source, target }));
+              if (!editable) return;
+              const result = editor.apply(connect(editor.doc, { source, target }));
+              if (result.ok) {
+                announce(`Linked: ${target} after ${source}, end`);
+                // The link exists in the next graph: it is selected (and focused) then.
+                pendingLink.current = { source, target };
+              } else toast({ tone: 'warning', title: 'Not possible', description: result.message });
             },
+            selectEdge,
             forEach: (mode, keys) => setForEach({ mode, keys }),
             remove,
             select: key => {
@@ -569,7 +656,8 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       applyEdgeStatus,
       removeEdge,
       fit,
-      setDataFlow
+      setDataFlow,
+      selectEdge
     ]
   );
   const entries = useMemo(() => (menu && host ? menuEntries(host, menu.target) : []), [menu, host]);
@@ -580,14 +668,20 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       setMenu(null);
       if (!restore) return;
       requestAnimationFrame(() => {
-        const element =
-          target?.kind === 'node'
-            ? wrapper.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(target.key)}"]`)
-            : null;
-        (element ?? wrapper.current)?.focus({ preventScroll: true });
+        // (an action may have moved the focus on purpose: to the inspector, a dialog, a new link)
+        const active = document.activeElement;
+        if (active && active !== document.body && !wrapper.current?.contains(active)) return;
+        if (active && active !== document.body && active !== wrapper.current) return;
+        const current = selectionRef.current;
+        if (current.kind === 'edge') focusCanvas({ edge: current.id });
+        else if (current.kind === 'node') focusCanvas({ node: current.key });
+        else if (target?.kind === 'node' || target?.kind === 'add' || target?.kind === 'link')
+          focusCanvas({ node: target.key });
+        else if (target?.kind === 'edge') focusCanvas({ edge: target.id });
+        else focusCanvas();
       });
     },
-    [menu]
+    [menu, focusCanvas]
   );
 
   const context = useMemo<CanvasContextValue>(
@@ -628,6 +722,60 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
         : [],
     [graph, layout, rects, selection, issues, inspected, overlay, next, tz, pickedSet, editable, drag, drop, flow]
   );
+  // ── The keyboard: one tab stop (the selected block, else the last one focused, else Start), arrows inside ──
+  const activeEdge = selection.kind === 'edge' ? selection.id : null;
+  const activeNode =
+    selection.kind === 'node'
+      ? selection.key
+      : activeEdge
+        ? null
+        : lastFocused && graph?.nodes.some(n => n.key === lastFocused)
+          ? lastFocused
+          : START_KEY;
+  const descriptions = useMemo(() => {
+    const out = new Map<string, { id: string; text: string }>();
+    if (!graph) return out;
+    graph.nodes.forEach((node, i) => {
+      const kind = node.kind === 'process' ? executorKind(node.executor?.type, node.executor?.id) : null;
+      out.set(node.key, {
+        id: `${descBase}-d${i}`,
+        text: describeNode(node, {
+          graph,
+          issues: issues.get(node.key),
+          run: overlay?.nodes[node.key],
+          executorLabel: kind ? `${EXECUTOR_LABEL[kind]} executor` : undefined
+        })
+      });
+    });
+    return out;
+  }, [graph, issues, overlay, descBase]);
+  const keyboardHelp = `${descBase}-help`;
+  useEffect(() => {
+    const wanted = pendingLink.current;
+    if (!wanted || !graph) return;
+    const edge = graph.edges.find(e => e.source === wanted.source && e.target === wanted.target);
+    if (!edge) return;
+    pendingLink.current = null;
+    selectEdge(edge.key);
+  }, [graph, selectEdge]);
+  const reachableNodes = useMemo<Node[]>(
+    () =>
+      nodes.map(n => {
+        if (n.type === 'lane') return n;
+        const active = n.id === activeNode;
+        return {
+          ...n,
+          data: { ...n.data, active },
+          domAttributes: {
+            tabIndex: active ? 0 : -1,
+            'aria-describedby': descriptions.get(n.id)?.id,
+            ...(pickedSet.has(n.id) ? { 'aria-current': 'true' as const } : {})
+          }
+        };
+      }),
+    [nodes, activeNode, descriptions, pickedSet]
+  );
+
   const edges = useMemo<Edge[]>(() => {
     if (!graph || !layout) return [];
     const present = new Set(nodes.map(n => n.id));
@@ -635,8 +783,12 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       { graph, rects, parents: layout.parents, selection, issues, inspected, overlay: overlay ?? null, next, tz },
       present
     );
-    return flow ? [...chainEdges, ...buildDataEdges(graph, flow, present, rects, layout.parents)] : chainEdges;
-  }, [graph, layout, rects, nodes, selection, issues, inspected, overlay, next, tz, flow]);
+    const reachable = chainEdges.map(e => ({
+      ...e,
+      domAttributes: { tabIndex: e.id === activeEdge ? 0 : -1, 'aria-describedby': keyboardHelp }
+    }));
+    return flow ? [...reachable, ...buildDataEdges(graph, flow, present, rects, layout.parents)] : reachable;
+  }, [graph, layout, rects, nodes, selection, issues, inspected, overlay, next, tz, flow, activeEdge, keyboardHelp]);
 
   // ── Interaction ──
   const onConnect = useCallback(
@@ -757,74 +909,151 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
     element?.focus({ preventScroll: true });
   }, []);
 
+  /** Selects a block, brings it into view and gives it the focus. */
+  const goTo = useCallback(
+    (key: string) => {
+      select(key);
+      reveal(key);
+      requestAnimationFrame(() => focusNode(key));
+    },
+    [select, reveal, focusNode]
+  );
+
+  /** The inspector of the selection (Enter): its selected tab, or its first control. */
+  const toInspector = useCallback(() => {
+    requestAnimationFrame(() => {
+      const aside = document.querySelector<HTMLElement>('aside[aria-label="Inspector"]');
+      const target =
+        aside?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+        aside?.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex="0"]');
+      target?.focus();
+    });
+  }, []);
+
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       const target = event.target as HTMLElement;
-      if (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="toolbar"]')) return;
-      const key = event.key;
-      // The context menu: Shift+F10 or the menu key.
-      if (key === 'ContextMenu' || (key === 'F10' && event.shiftKey)) {
+      if (event.defaultPrevented || inTextField(target)) return;
+      if (target.closest('[role="menu"], [role="toolbar"], [role="dialog"], .react-flow__controls')) return;
+      const native = event.nativeEvent;
+      const onEdge = target.closest<SVGElement>('.react-flow__edge');
+      const blockElement = target.closest<HTMLElement>('.react-flow__node');
+      const onNode = target === blockElement;
+      const onCanvas = Boolean(blockElement) || Boolean(onEdge) || target === wrapper.current;
+      // The context menu: Shift+F10 or the menu key (also from a button of the block).
+      if (matches('canvas.menu', native)) {
         event.preventDefault();
         openMenu(menuTargetOfSelection());
         return;
       }
-      // Alt+↑ / Alt+↓: a step earlier / later; a process up / down in the file.
-      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      // The other keys belong to the blocks and links; a button inside a block keeps Enter and Space.
+      if (!onCanvas) return;
+      if (blockElement && !onNode && (native.key === 'Enter' || native.key === ' ')) return;
+      const edgeId = onEdge?.getAttribute('data-id') ?? (selection.kind === 'edge' ? selection.id : null);
+      const edge = edgeId ? graph?.edges.find(e => e.key === edgeId) : undefined;
+      const blockKey = blockElement?.dataset.id;
+      const nodeKey =
+        blockKey && blockKey !== LANE_KEY
+          ? blockKey
+          : selection.kind === 'node'
+            ? selection.key
+            : onEdge
+              ? null
+              : activeNode;
+      if (matches('canvas.move-up', native) || matches('canvas.move-down', native)) {
         event.preventDefault();
-        if (!editor || !editable || selection.kind !== 'node') return;
-        const result = shiftResult(editor, selection.key, key === 'ArrowUp' ? -1 : 1);
-        if (result) run(result);
+        if (!editor || !editable || !nodeKey) return;
+        const result = shiftResult(editor, nodeKey, matches('canvas.move-up', native) ? -1 : 1);
+        if (result) run(result, { announce: true });
         return;
       }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (key === 'Escape') {
+      if (matches('canvas.escape', native)) {
+        event.preventDefault();
         select(null);
-        wrapper.current?.focus();
-        event.preventDefault();
+        if (nodeKey) setLastFocused(nodeKey);
         return;
       }
-      if (key === 'f' || key === 'F') {
+      if (matches('canvas.fit', native)) {
+        event.preventDefault();
         fit();
-        event.preventDefault();
         return;
       }
-      if (key === 'd' || key === 'D') {
+      if (matches('canvas.dataflow', native)) {
+        event.preventDefault();
         setDataFlow(!dataFlow);
-        event.preventDefault();
+        announce(dataFlow ? 'Data flow hidden' : 'Data flow shown');
         return;
       }
-      if (key === 'Delete' || key === 'Backspace') {
+      if (matches('canvas.delete', native)) {
         event.preventDefault();
         if (!editable) return;
-        if (selection.kind === 'edge') {
-          const edge = graph?.edges.find(e => e.key === selection.id);
-          if (edge) removeEdge(edge);
-        } else if (selection.kind === 'node' && selection.key !== START_KEY) {
-          setDeleting(selection.key);
-        }
+        if (edge) removeEdge(edge);
+        else if (nodeKey && nodeKey !== START_KEY) setDeleting(nodeKey);
         return;
       }
-      if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(key) && order.length) {
+      if (matches('canvas.inspect', native)) {
         event.preventDefault();
-        const currentKey =
-          selection.kind === 'node'
-            ? selection.key
-            : selection.kind === 'edge'
-              ? graph?.edges.find(e => e.key === selection.id)?.target
-              : undefined;
-        const index = currentKey ? order.indexOf(currentKey) : -1;
-        const forward = key === 'ArrowRight' || key === 'ArrowDown';
-        const nextIndex = index < 0 ? 0 : forward ? Math.min(order.length - 1, index + 1) : Math.max(0, index - 1);
-        const nextKey = order[nextIndex];
-        // Shift+arrows: add the next block to the selection.
-        if (event.shiftKey && currentKey && pickable(graph, nextKey) && pickable(graph, currentKey)) {
-          const keys = [...new Set([...picked.filter(k => pickable(graph, k)), currentKey, nextKey])];
+        if (edge) useEditorSelection.getState().select(chainId, { kind: 'edge', id: edge.key });
+        else if (nodeKey) select(nodeKey);
+        toInspector();
+        return;
+      }
+      if (matches('canvas.add', native)) {
+        event.preventDefault();
+        if (editable && nodeKey) openMenu({ kind: 'add', key: nodeKey });
+        return;
+      }
+      if (matches('canvas.link', native)) {
+        event.preventDefault();
+        if (editable && nodeKey && nodeKey !== START_KEY) openMenu({ kind: 'link', key: nodeKey });
+        return;
+      }
+      if (matches('canvas.extend', native)) {
+        event.preventDefault();
+        if (!graph || !nodeKey) return;
+        const forward = native.key === 'ArrowRight' || native.key === 'ArrowDown';
+        const nextKey = order[Math.max(0, Math.min(order.length - 1, order.indexOf(nodeKey) + (forward ? 1 : -1)))];
+        if (pickable(graph, nextKey) && pickable(graph, nodeKey)) {
+          const keys = [...new Set([...picked.filter(k => pickable(graph, k)), nodeKey, nextKey])];
           setMulti(keys);
           useEditorSelection.getState().select(chainId, { kind: 'node', key: nextKey });
+          announce(`${keys.length} blocks selected`);
         } else select(nextKey);
         reveal(nextKey);
         requestAnimationFrame(() => focusNode(nextKey));
+        return;
       }
+      const moves: [Parameters<typeof matches>[0], Move][] = [
+        ['canvas.next', 'right'],
+        ['canvas.previous', 'left'],
+        ['canvas.sibling-down', 'down'],
+        ['canvas.sibling-up', 'up'],
+        ['canvas.start', 'home'],
+        ['canvas.last', 'end']
+      ];
+      const move = moves.find(([id]) => matches(id, native))?.[1];
+      if (!move || !graph) return;
+      event.preventDefault();
+      if (edge && (move === 'right' || move === 'left')) {
+        goTo(move === 'right' ? edge.target : edge.source);
+        return;
+      }
+      const from = edge ? edge.target : nodeKey;
+      const to = moveFrom(graph, from, move, from ? cameFrom.current.get(from) : null);
+      if (!to) {
+        announce(
+          move === 'right'
+            ? 'Nothing waits for it'
+            : move === 'left'
+              ? 'It waits for nothing'
+              : move === 'down'
+                ? 'Last block'
+                : 'First block'
+        );
+        return;
+      }
+      if (move === 'right' && from) cameFrom.current.set(to, from);
+      goTo(to);
     },
     [
       select,
@@ -843,7 +1072,10 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       dataFlow,
       setDataFlow,
       picked,
-      chainId
+      chainId,
+      activeNode,
+      goTo,
+      toInspector
     ]
   );
 
@@ -852,17 +1084,34 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
   const pointerDown = useRef(false);
   const onFocus = useCallback(
     (event: ReactFocusEvent<HTMLDivElement>) => {
-      if (pointerDown.current) return;
-      const element = (event.target as HTMLElement).closest<HTMLElement>('.react-flow__node');
+      const target = event.target as Element;
+      const edgeElement = target.closest?.('.react-flow__edge');
+      if (edgeElement && edgeElement === target) {
+        const id = edgeElement.getAttribute('data-id');
+        if (pointerDown.current || !id || (selection.kind === 'edge' && selection.id === id)) return;
+        setMulti([]);
+        useEditorSelection.getState().select(chainId, { kind: 'edge', id });
+        return;
+      }
+      const element = target.closest<HTMLElement>('.react-flow__node');
       const key = element?.dataset.id;
       if (!key || key === LANE_KEY) return;
+      if (element !== target) return; // a button inside a block
+      setLastFocused(key);
+      if (pointerDown.current) return;
       if (selection.kind === 'node' && selection.key === key) return;
       if (picked.includes(key)) return;
-      if (element !== event.target) return; // a button inside a block
       select(key);
     },
-    [selection, select, picked]
+    [selection, select, picked, chainId]
   );
+
+  /** After a dialog of the canvas: when its block is gone (deleted, wrapped), the focus comes back to the graph. */
+  const refocusAfterDialog = () =>
+    window.setTimeout(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || !active.isConnected) focusCanvas();
+    }, ANIMATION_MS + 300);
 
   if (!editor || !graph) {
     return (
@@ -875,15 +1124,20 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
   const single = picked.length === 1 ? graph.nodes.find(n => n.key === picked[0]) : undefined;
   const singlePlain = single?.kind === 'process' && single.placement.kind === 'processes' && !single.perRow;
   const singleContainer = picked.length === 1 && single?.kind === 'container' ? single : undefined;
-  const showToolbar = editable && !drag && (picked.length > 1 || singlePlain || Boolean(singleContainer));
+  // Every selected block has a visible way to its menu (the keyboard also has Shift+F10 and the menu key).
+  const showToolbar = !drag && picked.length > 0;
 
   return (
     <CanvasContext.Provider value={context}>
       <div
         ref={wrapper}
         className="rs-canvas h-full w-full"
-        tabIndex={0}
-        aria-label={`Graph of ${chainId}. Arrows move the selection (Shift adds to it), Delete removes it, F fits the view, D shows the data flow, Shift+F10 opens the actions.`}
+        // The blocks hold the tab stop (one at a time); the canvas itself only takes the focus from the code.
+        tabIndex={layout ? -1 : 0}
+        role="application"
+        aria-roledescription="graph editor"
+        aria-label={`Graph of ${chainId}`}
+        aria-describedby={keyboardHelp}
         onKeyDown={onKeyDown}
         onFocus={onFocus}
         onPointerDownCapture={() => {
@@ -901,8 +1155,10 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
       >
         {layout ? (
           <ReactFlow
-            nodes={nodes}
+            nodes={reachableNodes}
             edges={edges}
+            disableKeyboardA11y
+            ariaLabelConfig={ARIA_LABELS}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             minZoom={0.2}
@@ -977,52 +1233,54 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
                   {picked.length > 1 ? (
                     `${picked.length} blocks selected`
                   ) : (
-                    <span className="font-mono text-fg">
-                      {single && single.kind !== 'start' ? single.id : picked[0]}
-                    </span>
+                    <span className="font-mono text-fg">{single ? nodeTitle(single) : picked[0]}</span>
                   )}
                 </span>
-                {singleContainer ? (
+                {editable && (
                   <>
-                    <AddProcessMenu
-                      adder={adder}
-                      anchor={{ kind: 'container', key: singleContainer.key }}
-                      title={`Add a row process to ${singleContainer.id}`}
-                    >
-                      <Button size="sm" variant="subtle" icon={<Plus />}>
-                        Add row process
+                    {singleContainer ? (
+                      <>
+                        <AddProcessMenu
+                          adder={adder}
+                          anchor={{ kind: 'container', key: singleContainer.key }}
+                          title={`Add a row process to ${singleContainer.id}`}
+                        >
+                          <Button size="sm" variant="subtle" icon={<Plus />}>
+                            Add row process
+                          </Button>
+                        </AddProcessMenu>
+                        <Button
+                          size="sm"
+                          variant="subtle"
+                          icon={<PackageOpen />}
+                          title="The rows go back to the chain, after the process that gave them"
+                          onClick={() => run(structure.unwrap(editor, singleContainer.key), { announce: true })}
+                        >
+                          Unwrap
+                        </Button>
+                      </>
+                    ) : picked.length > 1 || singlePlain ? (
+                      <Button
+                        size="sm"
+                        variant="subtle"
+                        icon={<Repeat />}
+                        onClick={() =>
+                          setForEach({ mode: 'wrap', keys: picked.filter(k => pickable(graph, k) && !k.includes('/')) })
+                        }
+                      >
+                        Run per row
                       </Button>
-                    </AddProcessMenu>
-                    <Button
-                      size="sm"
-                      variant="subtle"
-                      icon={<PackageOpen />}
-                      title="The rows go back to the chain, after the process that gave them"
-                      onClick={() => run(structure.unwrap(editor, singleContainer.key), { announce: true })}
-                    >
-                      Unwrap
-                    </Button>
+                    ) : null}
+                    {singlePlain && (
+                      <Button size="sm" variant="subtle" onClick={() => setForEach({ mode: 'make', keys: picked })}>
+                        Make per row
+                      </Button>
+                    )}
                   </>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="subtle"
-                    icon={<Repeat />}
-                    onClick={() =>
-                      setForEach({ mode: 'wrap', keys: picked.filter(k => pickable(graph, k) && !k.includes('/')) })
-                    }
-                  >
-                    Run per row
-                  </Button>
-                )}
-                {singlePlain && (
-                  <Button size="sm" variant="subtle" onClick={() => setForEach({ mode: 'make', keys: picked })}>
-                    Make per row
-                  </Button>
                 )}
                 <IconButton
                   size="sm"
-                  label="More actions (Shift+F10)"
+                  label={`Actions of ${single ? nodeTitle(single) : 'the selection'} (Shift+F10)`}
                   icon={<Ellipsis />}
                   onClick={event => {
                     const box = event.currentTarget.getBoundingClientRect();
@@ -1048,7 +1306,11 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
               </Panel>
             )}
             <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--rs-dots)" />
-            <Controls showInteractive={false} position="bottom-left" fitViewOptions={{ ...FIT, duration: 280 }} />
+            <Controls
+              showInteractive={false}
+              position="bottom-left"
+              fitViewOptions={{ ...FIT, duration: viewDuration(280) }}
+            />
             <MiniMap
               style={{ width: 168, height: 104 }}
               position="bottom-right"
@@ -1080,9 +1342,35 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
             <Skeleton className="h-full" />
           </div>
         )}
+        <div hidden>
+          <span id={keyboardHelp}>
+            {editable
+              ? 'Arrow keys follow the links: right to what waits for the block, left to what it waits for, up and down between siblings; Home goes to Start. Enter edits it in the inspector, Escape there comes back. Shift+F10 or the menu key opens its actions; A adds a process after it, L links it to another block, Alt+Up and Alt+Down move it, Delete deletes it. Question mark lists every shortcut.'
+              : 'Arrow keys follow the links: right to what waits for the block, left to what it waits for, up and down between siblings; Home goes to Start. Enter shows it in the inspector. Shift+F10 opens its actions. Question mark lists every shortcut.'}
+          </span>
+          {[...descriptions.values()].map(d => (
+            <span key={d.id} id={d.id}>
+              {d.text}
+            </span>
+          ))}
+        </div>
       </div>
-      <DeleteProcessDialog editor={editor} nodeKey={deleting} onClose={() => setDeleting(null)} />
-      <ForEachDialog editor={editor} request={forEach} onClose={() => setForEach(null)} />
+      <DeleteProcessDialog
+        editor={editor}
+        nodeKey={deleting}
+        onClose={() => {
+          setDeleting(null);
+          refocusAfterDialog();
+        }}
+      />
+      <ForEachDialog
+        editor={editor}
+        request={forEach}
+        onClose={() => {
+          setForEach(null);
+          refocusAfterDialog();
+        }}
+      />
       <CanvasMenu menu={menu} entries={entries} adder={adder} onClose={closeMenu} />
     </CanvasContext.Provider>
   );

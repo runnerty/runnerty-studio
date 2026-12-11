@@ -229,7 +229,7 @@ function CaseRow({
         {state.stored ? (
           <>
             {relative(new Date(state.stored.at))}
-            {state.stored.draft && <span className="ml-1 text-fg-4">· draft</span>}
+            {state.stored.draft && <span className="ml-1 text-fg-3">· draft</span>}
           </>
         ) : (
           '—'

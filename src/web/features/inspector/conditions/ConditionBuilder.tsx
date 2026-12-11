@@ -83,7 +83,7 @@ export function ConditionBuilder({ value, context, onChange, processes, label, o
   }
   return (
     <div className="flex flex-col gap-1.5">
-      <RowView node={tree} env={env} onChange={write} onRemove={() => write(undefined)} />
+      <RowView node={tree} env={env} position={1} onChange={write} onRemove={() => write(undefined)} />
       {tree.kind !== 'opaque' && (
         <AddMenu
           env={env}
@@ -183,6 +183,7 @@ function GroupView({
   env,
   root,
   label,
+  position,
   onChange,
   onRemove
 }: {
@@ -190,6 +191,8 @@ function GroupView({
   env: BuilderEnv;
   root?: boolean;
   label: string;
+  /** Number of the group among the rows of its parent (names its Remove button). */
+  position?: number;
   onChange: (node: ConditionNode | undefined) => void;
   onRemove: () => void;
 }) {
@@ -239,7 +242,7 @@ function GroupView({
         {!root && (
           <IconButton
             size="sm"
-            label="Remove group"
+            label={position ? `Remove group ${position}` : 'Remove group'}
             icon={<X />}
             onClick={onRemove}
             disabled={disabled}
@@ -264,11 +267,19 @@ function GroupView({
               node={item}
               env={env}
               label={label}
+              position={index + 1}
               onChange={replace}
               onRemove={() => replace(undefined)}
             />
           ) : (
-            <RowView key={index} node={item} env={env} onChange={replace} onRemove={() => replace(undefined)} />
+            <RowView
+              key={index}
+              node={item}
+              env={env}
+              position={index + 1}
+              onChange={replace}
+              onRemove={() => replace(undefined)}
+            />
           );
         })}
       </div>
@@ -310,15 +321,29 @@ function AddMenu({ env, label, onAdd }: { env: BuilderEnv; label: string; onAdd:
 
 // ───────────────────────────── Rows ─────────────────────────────
 
-function RowFrame({ children, onRemove, warning }: { children: ReactNode; onRemove: () => void; warning?: ReactNode }) {
+function RowFrame({
+  children,
+  onRemove,
+  warning,
+  position
+}: {
+  children: ReactNode;
+  onRemove: () => void;
+  warning?: ReactNode;
+  position: number;
+}) {
   const { disabled } = useFormEnv();
   return (
-    <div className="flex flex-col gap-1 rounded-[7px] bg-tile/60 p-1.5 ring-1 ring-line">
+    <div
+      role="group"
+      aria-label={`Row ${position}`}
+      className="flex flex-col gap-1 rounded-[7px] bg-tile/60 p-1.5 ring-1 ring-line"
+    >
       <div className="flex items-start gap-1">
         <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
         <IconButton
           size="sm"
-          label="Remove row"
+          label={`Remove row ${position}`}
           icon={<X />}
           onClick={onRemove}
           disabled={disabled}
@@ -385,11 +410,13 @@ export function StatusSelect({
 function RowView({
   node,
   env,
+  position,
   onChange,
   onRemove
 }: {
   node: ConditionNode;
   env: BuilderEnv;
+  position: number;
   onChange: (node: ConditionNode | undefined) => void;
   onRemove: () => void;
 }) {
@@ -402,7 +429,7 @@ function RowView({
     case 'status': {
       const status = node.kind === 'ref' ? 'end' : node.status;
       return (
-        <RowFrame onRemove={onRemove} warning={warning}>
+        <RowFrame onRemove={onRemove} warning={warning} position={position}>
           <div className="flex items-center gap-1">
             <ProcessSelect
               label="Process"
@@ -433,7 +460,7 @@ function RowView({
     }
     case 'compare':
       return (
-        <RowFrame onRemove={onRemove} warning={warning}>
+        <RowFrame onRemove={onRemove} warning={warning} position={position}>
           <ExpressionField
             value={node.expression}
             label="Expression"
@@ -470,7 +497,7 @@ function RowView({
       );
     case 'truth':
       return (
-        <RowFrame onRemove={onRemove} warning={warning}>
+        <RowFrame onRemove={onRemove} warning={warning} position={position}>
           {typeof node.expression === 'string' ? (
             <ExpressionField
               value={node.expression}
@@ -497,7 +524,7 @@ function RowView({
       );
     case 'opaque':
       return (
-        <RowFrame onRemove={onRemove}>
+        <RowFrame onRemove={onRemove} position={position}>
           <code className="block rounded-small bg-canvas px-2 py-1 font-mono text-[11px] break-all text-fg-2">
             {JSON.stringify(node.value)}
           </code>

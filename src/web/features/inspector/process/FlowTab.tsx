@@ -257,7 +257,7 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                   />
                   <Muted>
                     {actionValue === undefined && (
-                      <span className="text-fg-4">{action.inherited ? 'Inherited · ' : 'Default · '}</span>
+                      <span className="text-fg-3">{action.inherited ? 'Inherited · ' : 'Default · '}</span>
                     )}
                     {ACTION_HELP[effectiveAction] ?? `"${effectiveAction}" is a legacy value (end = abort).`}
                   </Muted>

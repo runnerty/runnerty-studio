@@ -40,7 +40,11 @@ export type MenuTarget =
   | { kind: 'edge'; id: string }
   | { kind: 'pane' }
   /** The blocks of a multiple selection. */
-  | { kind: 'selection' };
+  | { kind: 'selection' }
+  /** The executors, to add a process after a block (the A key). */
+  | { kind: 'add'; key: string }
+  /** The blocks that can wait for a block, to link it to one (the L key). */
+  | { kind: 'link'; key: string };
 
 /** Where a dragged block would go if released now, and whether the model accepts it. */
 export interface DropState {
@@ -95,6 +99,8 @@ export function useCanvas(): CanvasContextValue {
 }
 
 export interface ProcessNodeData extends Record<string, unknown> {
+  /** The block that has the canvas's tab stop (roving tabindex): its own buttons are reachable with Tab. */
+  active?: boolean;
   node: ProcessNode;
   issues?: NodeIssues;
   inspected?: InspectedProcess;
@@ -110,6 +116,8 @@ export interface ProcessNodeData extends Record<string, unknown> {
 }
 
 export interface ContainerNodeData extends Record<string, unknown> {
+  /** The block that has the canvas's tab stop (roving tabindex): its own buttons are reachable with Tab. */
+  active?: boolean;
   node: ContainerNode;
   issues?: NodeIssues;
   run?: NodeRunState;
@@ -120,6 +128,8 @@ export interface ContainerNodeData extends Record<string, unknown> {
 }
 
 export interface StartNodeData extends Record<string, unknown> {
+  /** The block that has the canvas's tab stop (roving tabindex): its own buttons are reachable with Tab. */
+  active?: boolean;
   node: StartNode;
   issues?: NodeIssues;
   /** Next occurrence (ISO) by trigger id. */
@@ -161,6 +171,8 @@ export interface CanvasCommands {
   reveal(key: string): void;
   /** Ask to delete a process (the confirmation dialog). */
   remove(key: string): void;
+  /** Move the keyboard focus to the canvas: to a block (the selected one by default) or a link. */
+  focus(target?: { node?: string; edge?: string }): void;
 }
 
 interface CommandsState {
@@ -190,7 +202,8 @@ export function canvasCommands(chainId: string): CanvasCommands {
     useCanvasCommands.getState().byChain[chainId] ?? {
       fit: () => undefined,
       reveal: () => undefined,
-      remove: () => undefined
+      remove: () => undefined,
+      focus: () => undefined
     }
   );
 }

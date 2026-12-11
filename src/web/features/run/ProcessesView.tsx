@@ -83,7 +83,9 @@ export function ProcessesView({ run, chainId, graph, className }: ProcessesViewP
         role="row"
         className={cn(GRID, 'sticky top-0 z-10 h-7 border-b border-line bg-card text-2xs font-medium text-fg-3')}
       >
-        <span role="columnheader" aria-label="Expand" />
+        <span role="columnheader">
+          <span className="sr-only">Details</span>
+        </span>
         <span role="columnheader">Process</span>
         <span role="columnheader">Status</span>
         <span role="columnheader">Retries</span>
@@ -118,6 +120,21 @@ export function ProcessesView({ run, chainId, graph, className }: ProcessesViewP
   );
 }
 
+/** A row's whole line opens it on click; this button (its name) opens it from the keyboard. */
+const ROW = 'h-8 cursor-pointer hover:bg-tile/70 has-[button:focus-visible]:bg-tile';
+
+/**
+ * The expand control of a row: the row's name as a button with `aria-expanded` (a row of a table cannot carry it).
+ * The click reaches the row, which toggles; the button only gives the keyboard and screen readers a control.
+ */
+function Toggle({ open, className, children }: { open: boolean; className?: string; children: ReactNode }) {
+  return (
+    <button type="button" aria-expanded={open} className={cn('min-w-0 rounded-[3px] text-left', className)}>
+      {children}
+    </button>
+  );
+}
+
 function Chevron({ open, hidden }: { open: boolean; hidden?: boolean }) {
   return (
     <ChevronRight
@@ -129,7 +146,7 @@ function Chevron({ open, hidden }: { open: boolean; hidden?: boolean }) {
 
 function ReasonCell({ status, reason }: { status: string; reason?: string }) {
   const text = reasonText(reason);
-  if (!text) return <span className="text-fg-4">—</span>;
+  if (!text) return <span className="text-fg-3">—</span>;
   return (
     <span
       className={cn('truncate', status === 'unknown' || status === 'error' ? 'text-fg-2' : 'text-fg-3')}
@@ -161,26 +178,19 @@ function ProcessRow({
     <div role="rowgroup" className="border-b border-line last:border-b-0">
       <div
         role="row"
-        aria-expanded={open}
-        tabIndex={0}
         onClick={() => {
           setOpen(o => !o);
           onSelect();
         }}
-        onKeyDown={event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            setOpen(o => !o);
-            onSelect();
-          }
-        }}
-        className={cn(GRID, 'h-8 cursor-pointer hover:bg-tile/70 focus-visible:bg-tile')}
+        className={cn(GRID, ROW)}
       >
         <span role="cell">{depth === 0 && <Chevron open={open} />}</span>
         <span role="cell" className="flex min-w-0 items-center gap-2" style={{ paddingLeft: depth * 16 }}>
           {depth > 0 && <Chevron open={open} />}
           <StatusDot status={state.status} label={null} />
-          <span className="truncate font-mono text-[11.5px] text-fg">{label}</span>
+          <Toggle open={open} className="truncate font-mono text-[11.5px] text-fg">
+            {label}
+          </Toggle>
           {name && <span className="truncate text-2xs text-fg-3">{name}</span>}
         </span>
         <span role="cell" className="truncate text-fg-2">
@@ -329,25 +339,15 @@ function ForEachGroup({
   const endedAt = over ? [...ends].sort()[ends.length - 1] : undefined;
   return (
     <div role="rowgroup" className="border-b border-line last:border-b-0">
-      <div
-        role="row"
-        aria-expanded={open}
-        tabIndex={0}
-        onClick={toggle}
-        onKeyDown={event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            toggle();
-          }
-        }}
-        className={cn(GRID, 'h-8 cursor-pointer hover:bg-tile/70 focus-visible:bg-tile')}
-      >
+      <div role="row" onClick={toggle} className={cn(GRID, ROW)}>
         <span role="cell">
           <Chevron open={open} />
         </span>
         <span role="cell" className="flex min-w-0 items-center gap-2">
           <StatusDot status={item.status} label={null} />
-          <span className="truncate font-mono text-[11.5px] text-fg">{item.id}</span>
+          <Toggle open={open} className="truncate font-mono text-[11.5px] text-fg">
+            {item.id}
+          </Toggle>
           <Badge tone="info" icon={<Repeat />} className="h-4 px-1 text-[10px]">
             for_each
           </Badge>
@@ -358,7 +358,7 @@ function ForEachGroup({
         <span role="cell" className="truncate text-fg-2">
           {processStatusLabel[item.status]}
         </span>
-        <span role="cell" className="text-fg-4">
+        <span role="cell" className="text-fg-3">
           —
         </span>
         <span role="cell" className="tabular text-fg-3">
@@ -415,24 +415,14 @@ function RowLine({
   const keyOf = (processId: string) => (container ? `${item.id}/${processId}` : item.id);
   return (
     <div role="rowgroup" className="border-t border-line">
-      <div
-        role="row"
-        aria-expanded={open}
-        tabIndex={0}
-        onClick={() => setOpen(o => !o)}
-        onKeyDown={event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            setOpen(o => !o);
-          }
-        }}
-        className={cn(GRID, 'h-8 cursor-pointer hover:bg-tile/70 focus-visible:bg-tile')}
-      >
+      <div role="row" onClick={() => setOpen(o => !o)} className={cn(GRID, ROW)}>
         <span role="cell" />
         <span role="cell" className="flex min-w-0 items-center gap-2 pl-4">
           <Chevron open={open} />
           <StatusDot status={chainStatusDot(row.status)} label={null} />
-          <span className="tabular shrink-0 text-fg-3">#{row.index === null ? '?' : row.index + 1}</span>
+          <Toggle open={open} className="tabular shrink-0 text-fg-3">
+            #{row.index === null ? '?' : row.index + 1}
+          </Toggle>
           {row.key !== undefined && (
             <span className="truncate font-mono text-[11px] text-fg" title={`item_key ${row.key}`}>
               {row.key}
@@ -451,7 +441,7 @@ function RowLine({
         <span role="cell" className="truncate text-fg-2">
           {rowStatusLabel[row.status]}
         </span>
-        <span role="cell" className="text-fg-4">
+        <span role="cell" className="text-fg-3">
           —
         </span>
         <span role="cell" className="tabular text-fg-3">

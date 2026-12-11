@@ -274,9 +274,11 @@ function JobView({
         ref={logRef}
         role="log"
         aria-live="polite"
+        aria-label="Output of the command"
+        tabIndex={0}
         className="h-56 overflow-auto rounded-control border border-line bg-well px-3 py-2 font-mono text-[11.5px] leading-[18px]"
       >
-        {job.log.length === 0 && <span className="text-fg-4">Waiting for output…</span>}
+        {job.log.length === 0 && <span className="text-fg-3">Waiting for output…</span>}
         {job.log.map(line => (
           <div
             key={line.seq}

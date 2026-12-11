@@ -173,7 +173,7 @@ export function Disclosure({
       >
         <ChevronRight className={cn('size-3.5 transition-transform duration-(--rs-fast)', open && 'rotate-90')} />
         {label}
-        {count !== undefined && <span className="tabular text-2xs text-fg-4">{count}</span>}
+        {count !== undefined && <span className="tabular text-2xs text-fg-3">{count}</span>}
       </button>
       {open && <div className="mt-2 flex flex-col gap-3.5 border-l border-line pl-3">{children}</div>}
     </div>
@@ -279,6 +279,7 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
                 labelledBy={ids.labelId}
                 describedBy={ids.describedBy}
                 invalid={ids.invalid}
+                required={ids.required}
                 multiline={widget !== 'text'}
                 rows={hint?.rows ?? (widget === 'multiline' ? 2 : 3)}
                 language={widget === 'shell' ? 'shell' : widget === 'sql' ? 'sql' : 'text'}
@@ -303,6 +304,7 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
               labelledBy={ids.labelId}
               describedBy={ids.describedBy}
               invalid={ids.invalid}
+              required={ids.required}
               placeholder={hint?.placeholder ?? '@ENV(NAME)'}
               removeWhenEmpty={!required}
             />
@@ -336,6 +338,7 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
               id={ids.id}
               describedBy={ids.describedBy}
               invalid={ids.invalid}
+              required={ids.required}
               label={title}
               value={value}
               onChange={set}
@@ -362,12 +365,24 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
               />
             }
           >
-            {ids => <TextWidget value={value} onChange={set} label={title} labelledBy={ids.labelId} />}
+            {ids => (
+              <TextWidget
+                value={value}
+                onChange={set}
+                label={title}
+                labelledBy={ids.labelId}
+                describedBy={ids.describedBy}
+                invalid={ids.invalid}
+                required={ids.required}
+              />
+            )}
           </FieldFrame>
         );
       return (
         <FieldFrame {...common} inline>
-          {ids => <BooleanWidget id={ids.id} label={title} value={value} onChange={set} />}
+          {ids => (
+            <BooleanWidget id={ids.id} label={title} describedBy={ids.describedBy} value={value} onChange={set} />
+          )}
         </FieldFrame>
       );
     case 'enum': {
@@ -391,6 +406,7 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
               label={title}
               describedBy={ids.describedBy}
               invalid={ids.invalid}
+              required={ids.required}
               value={value}
               options={options}
               onChange={set}

@@ -340,13 +340,13 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
                     <StepState state={step.state} />
                   </Td>
                   <Td className="tabular whitespace-nowrap">
-                    {stamp(step.started_at) || <span className="text-fg-4">—</span>}
+                    {stamp(step.started_at) || <span className="text-fg-3">—</span>}
                   </Td>
                   <Td align="right" className="tabular">
-                    {seconds(step.started_at, step.finished_at) || <span className="text-fg-4">—</span>}
+                    {seconds(step.started_at, step.finished_at) || <span className="text-fg-3">—</span>}
                   </Td>
                   <Td mono className="whitespace-nowrap">
-                    {waited ?? <span className="font-sans text-fg-4">—</span>}
+                    {waited ?? <span className="font-sans text-fg-3">—</span>}
                   </Td>
                   <Td className="max-w-[420px] truncate text-error" title={step.error ?? undefined}>
                     {step.error}
@@ -397,7 +397,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
                   </Td>
                   <Td>
                     {f.exists === undefined ? (
-                      <span className="text-fg-4">—</span>
+                      <span className="text-fg-3">—</span>
                     ) : f.exists ? (
                       <Badge tone="success">there</Badge>
                     ) : (

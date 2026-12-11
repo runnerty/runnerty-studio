@@ -1,13 +1,6 @@
 import { useDocuments, hasUnsavedChanges } from './documents.ts';
 import { toast } from '../ui/Toast.tsx';
-
-/** True when the key event belongs to a text field that handles undo itself (inputs, CodeMirror). */
-function inTextField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-}
+import { inTextField, matches } from '../app/keymap.ts';
 
 /**
  * ⌘S saves (everywhere, also inside fields: the browser's "save page" is never wanted). ⌘Z / ⇧⌘Z / ⌘Y undo and
@@ -17,20 +10,17 @@ function inTextField(target: EventTarget | null): boolean {
  */
 export function installEditorShortcuts(): () => void {
   const onKey = (event: KeyboardEvent) => {
-    const mod = event.metaKey || event.ctrlKey;
-    if (!mod || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if (key === 's') {
+    if (matches('save', event)) {
       event.preventDefault();
       void useDocuments.getState().save();
       return;
     }
     if (inTextField(event.target)) return;
-    if (key === 'z' && !event.shiftKey) {
+    if (matches('undo', event)) {
       event.preventDefault();
       const entry = useDocuments.getState().undo();
       if (entry) toast({ title: `Undo: ${entry.label}`, duration: 1800 });
-    } else if ((key === 'z' && event.shiftKey) || key === 'y') {
+    } else if (matches('redo', event)) {
       event.preventDefault();
       const entry = useDocuments.getState().redo();
       if (entry) toast({ title: `Redo: ${entry.label}`, duration: 1800 });

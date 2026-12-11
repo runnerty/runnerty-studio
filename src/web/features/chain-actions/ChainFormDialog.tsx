@@ -175,6 +175,7 @@ export function ChainFormDialog({
               id={ids.id}
               aria-describedby={ids.describedBy}
               aria-invalid={ids.invalid}
+              aria-required="true"
               mono
               autoFocus
               autoComplete="off"
@@ -275,6 +276,7 @@ export function ChainFormDialog({
                 id={ids.id}
                 aria-describedby={ids.describedBy}
                 aria-invalid={ids.invalid}
+                aria-required="true"
                 mono
                 icon={<FileJson />}
                 autoComplete="off"
@@ -342,7 +344,9 @@ function TemplateCard({
           const radios = [
             ...(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role=radio]') ?? [])
           ];
-          const next = radios[(radios.indexOf(event.currentTarget) + 1) % radios.length];
+          // ← and ↑ go back, → and ↓ forward (wrapping), as in a radio group.
+          const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+          const next = radios[(radios.indexOf(event.currentTarget) + step + radios.length) % radios.length];
           next?.focus();
           next?.click();
         }
@@ -358,7 +362,7 @@ function TemplateCard({
       </span>
       <span>
         <span className="block text-xs font-medium text-fg">{title}</span>
-        <span className="block text-2xs text-fg-3">{description}</span>
+        <span className={cn('block text-2xs', selected ? 'text-fg-2' : 'text-fg-3')}>{description}</span>
       </span>
     </button>
   );

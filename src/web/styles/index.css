@@ -130,7 +130,7 @@
   }
   input::placeholder,
   textarea::placeholder {
-    color: var(--rs-fg-4);
+    color: var(--rs-fg-3);
   }
 
   /* Scrollbars: thin, on the surface they belong to */

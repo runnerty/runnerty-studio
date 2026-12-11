@@ -8,6 +8,7 @@ export function NotFoundPage({ path }: { path: string }) {
     <Page>
       <EmptyState
         icon={<Compass />}
+        heading={1}
         title="Nothing here"
         description={
           <>

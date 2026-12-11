@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { Bell, Cog, Package, Zap } from 'lucide-react';
+import { Bell, Circle, CircleCheck, Cog, Package, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ModuleInfo, ModuleKind } from '../../../shared/api.ts';
-import { Skeleton, StatusDot } from '../../ui/index.ts';
+import { Skeleton } from '../../ui/index.ts';
 import { useProject } from '../../client/queries.ts';
 import { useFileText } from '../../store/documents.ts';
 import { readConfig } from '../../lib/config.ts';
@@ -61,7 +61,7 @@ export function ModulesByKind({ compact, stacked }: { compact?: boolean; stacked
           <h3 className="mb-2 flex items-center gap-1.5 text-2xs font-medium text-fg-3 [&_svg]:size-3">
             {kindIcon[kind]}
             {kindLabel[kind]}
-            <span className="tabular text-fg-4">{modules.filter(m => m.kind === kind).length}</span>
+            <span className="tabular text-fg-3">{modules.filter(m => m.kind === kind).length}</span>
           </h3>
           <ul className={stacked ? 'grid grid-cols-2 gap-1.5' : 'flex flex-col gap-1.5'}>
             {modules
@@ -70,11 +70,19 @@ export function ModulesByKind({ compact, stacked }: { compact?: boolean; stacked
                 const used = byType.get(m.type) ?? [];
                 return (
                   <li key={m.name} className="flex min-w-0 items-center gap-2 rounded-control bg-tile px-2.5 py-1.5">
-                    <StatusDot
-                      status={used.length ? 'accent' : 'neutral'}
-                      size="xs"
-                      label={used.length ? 'Declared in config.json' : 'Not declared in config.json'}
-                    />
+                    {used.length ? (
+                      <CircleCheck
+                        role="img"
+                        aria-label="Declared in config.json"
+                        className="size-3 shrink-0 text-accent-text"
+                      />
+                    ) : (
+                      <Circle
+                        role="img"
+                        aria-label="Not declared in config.json"
+                        className="size-3 shrink-0 text-fg-3"
+                      />
+                    )}
                     <span
                       className="min-w-0 flex-1 truncate text-xs font-medium text-fg"
                       title={`${m.name} ${m.version}`}

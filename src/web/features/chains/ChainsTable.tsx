@@ -51,7 +51,7 @@ export function StartsCell({ starts, compact }: { starts: StartLine[]; compact?:
 export function NextCell({ row }: { row: ChainRow }) {
   if (row.nextLoading) return <Skeleton className="h-3 w-24" />;
   if (row.next === null || row.next === undefined) {
-    return <span className="text-fg-4">{row.primaryStart === 'schedule' ? 'none in range' : '—'}</span>;
+    return <span className="text-fg-3">{row.primaryStart === 'schedule' ? 'none in range' : '—'}</span>;
   }
   return (
     <span className="flex flex-col">
@@ -86,7 +86,7 @@ export function ChainState({ row }: { row: ChainRow }) {
       )}
       {row.chain.disabled && <Badge tone="outline">disabled</Badge>}
       {!p?.error && !p?.warning && !row.dirty && !row.chain.parseError && !row.chain.disabled && (
-        <span className="text-2xs text-fg-4">OK</span>
+        <span className="text-2xs text-fg-3">OK</span>
       )}
     </div>
   );
@@ -152,7 +152,7 @@ export function ChainsTable({
               <Td>
                 <NextCell row={row} />
               </Td>
-              <Td>{row.chain.queue ? <Badge mono>{row.chain.queue}</Badge> : <span className="text-fg-4">—</span>}</Td>
+              <Td>{row.chain.queue ? <Badge mono>{row.chain.queue}</Badge> : <span className="text-fg-3">—</span>}</Td>
               <Td align="right" className="tabular text-fg">
                 {row.processCount}
                 {row.rowProcessCount > 0 && (

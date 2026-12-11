@@ -25,7 +25,7 @@ export function FunctionCatalog({
       <Popover.Trigger
         aria-label="Function catalog"
         title="Function catalog"
-        className="flex size-6 items-center justify-center rounded-[5px] text-fg-3 hover:bg-tile-hover hover:text-fg data-[state=open]:bg-tile-hover data-[state=open]:text-fg [&_svg]:size-3.5"
+        className="flex size-[24px] items-center justify-center rounded-[5px] text-fg-3 hover:bg-tile-hover hover:text-fg data-[state=open]:bg-tile-hover data-[state=open]:text-fg [&_svg]:size-3.5"
       >
         {trigger}
       </Popover.Trigger>
@@ -35,6 +35,7 @@ export function FunctionCatalog({
           align="start"
           sideOffset={10}
           collisionPadding={12}
+          aria-label="Function catalog"
           className="rs-pop z-50 flex max-h-[min(520px,var(--radix-popover-content-available-height))] w-[360px] flex-col overflow-hidden rounded-card border border-line-strong bg-raised shadow-float"
         >
           <CatalogBody
@@ -96,6 +97,7 @@ function CatalogBody({ onInsert, disabled }: { onInsert: (text: string) => void;
                     <button
                       type="button"
                       disabled={disabled}
+                      aria-label={`Insert @${entry.name}`}
                       onClick={() => onInsert(`@${entry.name}(`)}
                       className="h-5 shrink-0 rounded-[5px] border border-line-strong px-1.5 text-2xs font-medium text-fg-2 opacity-70 group-hover:opacity-100 hover:bg-tile-hover hover:text-fg focus-visible:opacity-100 disabled:opacity-30"
                     >

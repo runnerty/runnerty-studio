@@ -209,3 +209,39 @@ export function installLinkInterception(): () => void {
   document.addEventListener('click', onClick);
   return () => document.removeEventListener('click', onClick);
 }
+
+/**
+ * What makes a different page for the focus and the title: the screen and the item it shows, not its filters
+ * or view (changing those keeps the focus where it is).
+ */
+export function pageKey(route: Route): string {
+  switch (route.name) {
+    case 'chain':
+      return `chain:${route.id}`;
+    case 'firing':
+    case 'run':
+      return `${route.name}:${route.id}`;
+    case 'tests':
+      return route.file ? `tests:${route.file}#${route.case ?? ''}` : 'tests';
+    case 'not-found':
+      return `not-found:${route.path}`;
+    default:
+      return route.name;
+  }
+}
+
+/** The area of a detail page, for the document title (`ORDERS_PIPELINE · Chain · Runnerty Studio`). */
+export function pageArea(route: Route): string | null {
+  switch (route.name) {
+    case 'chain':
+      return 'Chain';
+    case 'run':
+      return 'Run';
+    case 'firing':
+      return 'Scheduler';
+    case 'tests':
+      return route.file ? 'Test case' : null;
+    default:
+      return null;
+  }
+}

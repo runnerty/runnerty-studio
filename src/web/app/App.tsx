@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster, TooltipProvider } from '../ui/index.ts';
+import { Announcer } from '../ui/announce.tsx';
 import { queryClient, keys } from '../client/queries.ts';
 import { useConnection } from '../client/connection.ts';
 import { connectEvents, onReconnect, onStudioEvent } from '../client/events.ts';
@@ -9,6 +10,9 @@ import { installEditorShortcuts } from '../store/shortcuts.ts';
 import { installLinkInterception, useRoute } from './router.ts';
 import type { Route } from './router.ts';
 import { Shell } from './Shell.tsx';
+import { PageFocus } from './PageFocus.tsx';
+import { Announcements } from './Announcements.tsx';
+import { ShortcutsDialog, useShortcutsDialogKey } from './ShortcutsDialog.tsx';
 import { CommandPalette, useCommandPaletteShortcut } from './CommandPalette.tsx';
 import { SaveReviewDialog } from './SaveReviewDialog.tsx';
 import { SessionExpired, Splash, Unreachable } from './StatusScreens.tsx';
@@ -78,6 +82,7 @@ function Page({ route }: { route: Route }) {
 function Studio() {
   const route = useRoute();
   useCommandPaletteShortcut();
+  useShortcutsDialogKey();
   useEffect(() => {
     void useDocuments.getState().load();
     const off = [
@@ -102,6 +107,9 @@ function Studio() {
       </Shell>
       <SaveReviewDialog />
       <CommandPalette />
+      <ShortcutsDialog />
+      <PageFocus />
+      <Announcements />
     </>
   );
 }
@@ -120,6 +128,7 @@ export function App() {
       <TooltipProvider delayDuration={350}>
         <Gate />
         <Toaster />
+        <Announcer />
       </TooltipProvider>
     </QueryClientProvider>
   );

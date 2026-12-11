@@ -66,7 +66,7 @@ export function OccurrenceTable({
       </THead>
       <TBody>
         {occurrences.map((o, i) => (
-          <Tr key={o.at} className={o.runs ? undefined : 'opacity-70'}>
+          <Tr key={o.at}>
             <Td className="tabular text-fg-3">{i + 1}</Td>
             {showChain && (
               <Td className="tabular whitespace-nowrap text-fg">

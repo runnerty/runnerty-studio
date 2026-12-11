@@ -274,7 +274,7 @@ export const fieldTheme = EditorView.theme(
     '.cm-scroller': { fontFamily: 'var(--rs-font-mono)', lineHeight: '18px', overflow: 'auto' },
     '.cm-content': { padding: '6px 0', caretColor: 'var(--rs-fg)' },
     '.cm-line': { padding: '0 10px' },
-    '.cm-placeholder': { color: 'var(--rs-fg-4)' },
+    '.cm-placeholder': { color: 'var(--rs-fg-3)' },
     '.cm-cursor': { borderLeftColor: 'var(--rs-fg)', borderLeftWidth: '1.5px' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': {
       backgroundColor: 'var(--rs-editor-selection) !important'

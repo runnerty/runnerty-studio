@@ -192,7 +192,7 @@ export function RecordDialog({
           </p>
         )}
         <div>
-          <h4 className="mb-1.5 text-xs font-medium text-fg-2">The expect to write</h4>
+          <h3 className="mb-1.5 text-xs font-medium text-fg-2">The expect to write</h3>
           <JsonView value={expect} open={3} className="max-h-[260px] overflow-y-auto" />
         </div>
       </div>

@@ -144,6 +144,7 @@ Releases: [CHANGELOG.md](CHANGELOG.md), and the checklist to publish in [docs/re
 4. **Tests (done)** — run `runnerty test`, each case on the graph, test files written with forms, coverage.
 5. **Polish**
    - Light theme and accessibility: in progress.
+   - Keyboard and screen readers: what was checked is in [docs/accessibility.md](docs/accessibility.md).
    - Docs and release preparation: done.
    - Published to npm: no.
 

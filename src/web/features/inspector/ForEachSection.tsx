@@ -93,7 +93,7 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
               options={['abort', 'continue', 'ignore'].map(item => ({ value: item, label: item, disabled }))}
             />
             <Muted>
-              {onError === undefined && <span className="text-fg-4">Default · </span>}
+              {onError === undefined && <span className="text-fg-3">Default · </span>}
               {ON_ERROR[onError ?? 'abort'] ?? `"${String(onError)}" is not a value the engine reads.`}
             </Muted>
           </div>

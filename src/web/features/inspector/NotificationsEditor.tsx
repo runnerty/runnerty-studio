@@ -260,9 +260,10 @@ function EventBlock({
       )}
       {fromDefaults && inheritedSilent && <Muted>Silenced in {inherited.where}: nothing is sent.</Muted>}
       {fromDefaults && inheritedList && inheritedList.length > 0 && (
-        <div className="flex flex-col gap-1 opacity-60">
+        // Inherited: the dashed border says it (not a dimmed text, which would not be readable).
+        <ul className="flex flex-col gap-1" aria-label={`Inherited from ${inherited.where}`}>
           {inheritedList.map((item, index) => (
-            <div key={index} className="rounded-control border border-dashed border-line-strong px-2 py-1.5 text-2xs">
+            <li key={index} className="rounded-control border border-dashed border-line-strong px-2 py-1.5 text-2xs">
               <span className="font-mono text-fg-2">{isObject(item) ? String(item.id) : '?'}</span>
               {isObject(item) && typeof item.mode === 'string' && (
                 <span className="ml-1.5 text-fg-3">[{item.mode}]</span>
@@ -270,9 +271,9 @@ function EventBlock({
               {isObject(item) && item.message !== undefined && (
                 <span className="ml-1.5 text-fg-3">{shortValue(item.message)}</span>
               )}
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       {fromDefaults && inherited.list !== undefined && !inheritedList && (
         <Muted>Inherited as written in {inherited.where} (not a list).</Muted>

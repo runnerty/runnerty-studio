@@ -47,7 +47,7 @@ export function SettingsCard({
 }) {
   return (
     <Card className={className} data-field-path={path}>
-      <CardHeader title={title} description={description} icon={icon} actions={actions} />
+      <CardHeader as="h3" title={title} description={description} icon={icon} actions={actions} />
       {children !== undefined && <div className="flex flex-col gap-4 px-4 pb-4">{children}</div>}
     </Card>
   );
@@ -171,6 +171,7 @@ export function TextField(props: FieldProps & { multiline?: boolean; rows?: numb
           labelledBy={ids.labelId}
           describedBy={ids.describedBy}
           invalid={ids.invalid}
+          required={ids.required}
           placeholder={placeholder}
           multiline={multiline}
           rows={rows}
@@ -202,6 +203,8 @@ export function PlainField(props: FieldProps) {
         <PlainInput
           id={ids.id}
           describedBy={ids.describedBy}
+          invalid={ids.invalid}
+          required={ids.required}
           value={value}
           placeholder={placeholder}
           onChange={next => set(path, next)}
@@ -232,6 +235,8 @@ export function TimeField(props: FieldProps) {
         <PlainInput
           id={ids.id}
           describedBy={ids.describedBy}
+          invalid={ids.invalid}
+          required={ids.required}
           value={value === undefined ? undefined : String(value)}
           placeholder={placeholder}
           onChange={next =>
@@ -280,6 +285,7 @@ export function NumberField(props: FieldProps & { integer?: boolean; text?: bool
           id={ids.id}
           describedBy={ids.describedBy}
           invalid={ids.invalid}
+          required={ids.required}
           label={label}
           value={value}
           integer={integer}
@@ -318,7 +324,16 @@ export function SwitchField(props: FieldProps & { defaultOn?: boolean }) {
           />
         }
       >
-        {ids => <TextWidget value={value} onChange={next => set(path, next)} label={label} labelledBy={ids.labelId} />}
+        {ids => (
+          <TextWidget
+            value={value}
+            onChange={next => set(path, next)}
+            label={label}
+            labelledBy={ids.labelId}
+            describedBy={ids.describedBy}
+            invalid={ids.invalid}
+          />
+        )}
       </FieldFrame>
     );
   if (defaultOn && value === undefined)
@@ -327,10 +342,11 @@ export function SwitchField(props: FieldProps & { defaultOn?: boolean }) {
       <FieldFrame label={label} path={path} help={help} note={note} noteTone={noteTone} className={className} inline>
         {ids => (
           <span className="inline-flex items-center gap-1.5">
-            <span className="text-2xs text-fg-4">default</span>
+            <span className="text-2xs text-fg-3">default</span>
             <Switch
               id={ids.id}
               aria-label={label}
+              aria-describedby={ids.describedBy}
               checked
               disabled={disabled}
               onCheckedChange={checked => set(path, checked)}
@@ -341,7 +357,15 @@ export function SwitchField(props: FieldProps & { defaultOn?: boolean }) {
     );
   return (
     <FieldFrame label={label} path={path} help={help} note={note} noteTone={noteTone} className={className} inline>
-      {ids => <BooleanWidget id={ids.id} label={label} value={value} onChange={next => set(path, next)} />}
+      {ids => (
+        <BooleanWidget
+          id={ids.id}
+          label={label}
+          describedBy={ids.describedBy}
+          value={value}
+          onChange={next => set(path, next)}
+        />
+      )}
     </FieldFrame>
   );
 }
@@ -414,6 +438,7 @@ export function SecretField(props: FieldProps) {
           labelledBy={ids.labelId}
           describedBy={ids.describedBy}
           invalid={ids.invalid}
+          required={ids.required}
           placeholder={placeholder ?? '@ENV(NAME)'}
           removeWhenEmpty={!required}
         />
@@ -431,13 +456,15 @@ export function JsonField(props: FieldProps & { lines?: number; template?: unkno
   const [editing, setEditing] = useState(false);
   return (
     <FieldFrame label={label} path={path} help={help} note={note} noteTone={noteTone} deep className={className}>
-      {() =>
+      {ids =>
         value === undefined && !editing ? (
           <div className="flex h-8 items-center gap-2 rounded-control border border-dashed border-line px-2.5">
             <span className="flex-1 text-xs text-fg-3">Not set</span>
             <button
               type="button"
               disabled={disabled}
+              aria-label={`${template !== undefined ? 'Add' : 'Write JSON'}: ${label}`}
+              aria-describedby={ids.describedBy}
               className="text-2xs font-medium text-fg-2 hover:text-fg disabled:opacity-40"
               onClick={() => {
                 if (template !== undefined) set(path, template);

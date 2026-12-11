@@ -94,7 +94,7 @@ export function engineState(status: Record<string, unknown> | undefined): {
 }
 
 function FiringTime({ iso, tz }: { iso: string | null | undefined; tz?: string | null }) {
-  if (!iso) return <span className="text-fg-4">—</span>;
+  if (!iso) return <span className="text-fg-3">—</span>;
   return (
     <span className="tabular whitespace-nowrap" title={`${iso} · ${relative(iso)}`}>
       {stamp(iso, tz ?? undefined)} <span className="text-2xs text-fg-3">{zoneName(iso, tz ?? undefined)}</span>
@@ -283,7 +283,9 @@ function StatusTab({ onRecover }: { onRecover: (f: Firing) => void }) {
                   <Th>Chain</Th>
                   <Th>Scheduled at</Th>
                   <Th>State</Th>
-                  <Th />
+                  <Th>
+                    <span className="sr-only">Actions</span>
+                  </Th>
                 </tr>
               </THead>
               <TBody>
@@ -637,10 +639,10 @@ function FiringsTab({
                     <FiringTime iso={f.finished_at} />
                   </Td>
                   <Td align="right" className="tabular whitespace-nowrap">
-                    {seconds(f.started_at, f.finished_at) || <span className="text-fg-4">—</span>}
+                    {seconds(f.started_at, f.finished_at) || <span className="text-fg-3">—</span>}
                   </Td>
                   <Td>
-                    {f.deadline_missed ? <Badge tone="error">missed</Badge> : <span className="text-fg-4">—</span>}
+                    {f.deadline_missed ? <Badge tone="error">missed</Badge> : <span className="text-fg-3">—</span>}
                   </Td>
                 </Tr>
               ))}
@@ -699,7 +701,7 @@ function DeadlinesTab() {
             #{c.firing}
           </a>
         ) : (
-          <span className="text-fg-4">—</span>
+          <span className="text-fg-3">—</span>
         )}
       </Td>
       <Td className="max-w-[420px] text-fg-3">{c.missed ? c.detail : ''}</Td>

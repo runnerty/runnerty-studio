@@ -268,7 +268,7 @@ function InstalledCard({
                         ))}
                       </span>
                     ) : m.kind === 'unknown' ? (
-                      <span className="text-fg-4">unknown kind</span>
+                      <span className="text-fg-3">unknown kind</span>
                     ) : (
                       <Button size="sm" icon={<PackagePlus />} onClick={() => onDeclare(m.type)}>
                         Declare
@@ -278,7 +278,7 @@ function InstalledCard({
                   <Td className="text-2xs">
                     {[m.schema.config && 'config', m.schema.params && 'params', m.sample?.length && 'sample']
                       .filter(Boolean)
-                      .join(' · ') || <span className="text-fg-4">—</span>}
+                      .join(' · ') || <span className="text-fg-3">—</span>}
                   </Td>
                   <Td align="right" mono>
                     {m.version}
@@ -482,14 +482,15 @@ function CatalogItem({
   const ids = installed ? declared.filter(d => d.type === installed.type) : [];
   const supported = Boolean(module.support);
   return (
-    <li
-      className={cn(
-        'flex min-w-0 flex-col gap-2.5 rounded-control border border-line bg-tile/50 p-3.5',
-        !supported && 'opacity-70'
-      )}
-    >
+    // Without a version for this Runnerty only the icon is dimmed: dimmed text would fall below the contrast minimum.
+    <li className="flex min-w-0 flex-col gap-2.5 rounded-control border border-line bg-tile/50 p-3.5">
       <div className="flex items-start gap-2.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-control border border-line bg-tile text-fg-2 [&_svg]:size-4">
+        <span
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-control border border-line bg-tile text-fg-2 [&_svg]:size-4',
+            !supported && 'opacity-50'
+          )}
+        >
           <Icon />
         </span>
         <div className="min-w-0 flex-1">

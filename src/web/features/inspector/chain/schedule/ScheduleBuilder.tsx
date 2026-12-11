@@ -135,6 +135,7 @@ export function Reading({ rule, tz }: { rule: string; tz: string | undefined }) 
   const words = !rule.trim() ? 'No rule yet.' : valid ? describeSchedule(rule) : 'Not a valid rule yet: see above.';
   return (
     <p
+      role="note"
       className="flex items-start gap-1.5 rounded-small bg-tile px-2 py-1.5 text-xs text-fg"
       aria-label="Schedule in words"
     >
@@ -223,7 +224,7 @@ function NextOccurrences({ index, zone, invalid }: { index: number; zone: string
       {!invalid && trigger?.occurrences && trigger.occurrences.length > 0 && (
         <table className="w-full table-fixed text-left">
           <thead>
-            <tr className="text-[10px] text-fg-4">
+            <tr className="text-[10px] text-fg-3">
               <th className="pb-0.5 font-normal">{zone ?? 'Machine zone'}</th>
               {showLocal && <th className="pb-0.5 font-normal">Local ({local})</th>}
             </tr>
@@ -289,7 +290,15 @@ function DateTimeField({
   if (typeof value === 'string' && value !== '' && wall === null)
     return (
       <FieldFrame label={label} path={path} help="Not a date this browser reads: kept as written.">
-        {ids => <PlainInput id={ids.id} value={value} onChange={next => set(path, next)} />}
+        {ids => (
+          <PlainInput
+            id={ids.id}
+            describedBy={ids.describedBy}
+            invalid={ids.invalid}
+            value={value}
+            onChange={next => set(path, next)}
+          />
+        )}
       </FieldFrame>
     );
   return (

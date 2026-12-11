@@ -1,8 +1,9 @@
 /** The side panel of the map: the selected chain's summary, what it waits for and what waits for it, its actions. */
 import type { ReactNode } from 'react';
 import { ArrowLeftToLine, ArrowRightFromLine, CopyPlus, ExternalLink, PencilLine, Play, Trash2, X } from 'lucide-react';
+import { LevelIcon } from '../../app/diagnostics.tsx';
 import { navigate, paths } from '../../app/router.ts';
-import { Badge, Button, IconButton, StatusDot, cn } from '../../ui/index.ts';
+import { Badge, Button, IconButton, cn } from '../../ui/index.ts';
 import { openRunDialog } from '../run/index.ts';
 import { openDeleteChain, openDuplicateChain, openRenameChain } from '../chain-actions/index.ts';
 import { ChainDots, StartIcon } from './nodes.tsx';
@@ -187,7 +188,7 @@ export function MapSidePanel({
             ))}
           </ul>
         ) : (
-          <p className="flex items-center gap-1.5 text-xs text-fg-4">
+          <p className="flex items-center gap-1.5 text-xs text-fg-3">
             <ArrowLeftToLine className="size-3.5" aria-hidden="true" /> No depends_chains
           </p>
         )}
@@ -201,7 +202,7 @@ export function MapSidePanel({
             ))}
           </ul>
         ) : (
-          <p className="flex items-center gap-1.5 text-xs text-fg-4">
+          <p className="flex items-center gap-1.5 text-xs text-fg-3">
             <ArrowRightFromLine className="size-3.5" aria-hidden="true" /> No chain waits for it
           </p>
         )}
@@ -232,19 +233,19 @@ export function MapSidePanel({
             <a href={paths.problems()} className="inline-flex items-center gap-2 hover:text-fg">
               {p.error > 0 && (
                 <span className="flex items-center gap-1">
-                  <StatusDot status="error" size="xs" label={null} />
+                  <LevelIcon level="error" className="size-3" />
                   {p.error}
                 </span>
               )}
               {p.warning > 0 && (
                 <span className="flex items-center gap-1">
-                  <StatusDot status="warning" size="xs" label={null} />
+                  <LevelIcon level="warning" className="size-3" />
                   {p.warning}
                 </span>
               )}
               {p.info > 0 && (
                 <span className="flex items-center gap-1">
-                  <StatusDot status="info" size="xs" label={null} />
+                  <LevelIcon level="info" className="size-3" />
                   {p.info}
                 </span>
               )}
@@ -265,7 +266,7 @@ export function MapSidePanel({
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-fg-4">No test runs it</p>
+          <p className="text-xs text-fg-3">No test runs it</p>
         )}
       </Section>
     </aside>

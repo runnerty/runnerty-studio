@@ -17,7 +17,9 @@ export function CommitInput({
   mono,
   placeholder,
   disabled,
-  className
+  className,
+  describedBy,
+  invalid
 }: {
   value: string;
   onCommit: (value: string) => void;
@@ -26,6 +28,8 @@ export function CommitInput({
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  describedBy?: string;
+  invalid?: boolean;
 }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
@@ -37,6 +41,8 @@ export function CommitInput({
       size="sm"
       mono={mono}
       aria-label={label}
+      aria-describedby={describedBy}
+      aria-invalid={invalid || undefined}
       placeholder={placeholder}
       disabled={disabled}
       value={text}
@@ -88,6 +94,7 @@ export function ValueInput({
   disabled?: boolean;
   placeholder?: string;
 }) {
+  const typeId = useId();
   const shown = valueText(value);
   const parsed =
     typeof value === 'string' ? 'text' : value === undefined ? '' : Array.isArray(value) ? 'list' : typeof value;
@@ -99,11 +106,15 @@ export function ValueInput({
         mono
         disabled={disabled}
         placeholder={placeholder}
+        describedBy={parsed ? typeId : undefined}
         onCommit={text => onCommit(parseValue(text))}
         className="[&_input]:pr-12"
       />
       {parsed && (
-        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-fg-4">
+        <span
+          id={typeId}
+          className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-fg-3"
+        >
           {parsed === 'object' && value === null ? 'null' : parsed}
         </span>
       )}
@@ -225,14 +236,27 @@ export function Row({
   children?: ReactNode;
   className?: string;
 }) {
+  const id = useId();
+  // A group named by the label and described by the help: the controls inside have their own names.
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
+    <div
+      role="group"
+      aria-labelledby={`${id}-label`}
+      aria-describedby={help ? `${id}-help` : undefined}
+      className={cn('flex min-w-0 flex-col gap-1.5', className)}
+    >
       <div className="flex min-h-6 items-center gap-2">
-        <span className="min-w-0 truncate text-xs font-medium text-fg-2">{label}</span>
+        <span id={`${id}-label`} className="min-w-0 truncate text-xs font-medium text-fg-2">
+          {label}
+        </span>
         {actions && <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>}
       </div>
       {children}
-      {help && <p className="text-2xs text-fg-3">{help}</p>}
+      {help && (
+        <p id={`${id}-help`} className="text-2xs text-fg-3">
+          {help}
+        </p>
+      )}
     </div>
   );
 }
@@ -341,6 +365,8 @@ export function AtField({
             label="at"
             mono
             disabled={disabled}
+            describedBy={`${id}-note`}
+            invalid={invalid}
             onCommit={next => onChange(next.trim() || undefined)}
             className="flex-1"
           />
@@ -352,7 +378,7 @@ export function AtField({
             onClick={() => onChange(undefined)}
           />
         </div>
-        <p className={cn('text-2xs', invalid ? 'text-error' : 'text-fg-3')}>
+        <p id={`${id}-note`} className={cn('text-2xs', invalid ? 'text-error' : 'text-fg-3')}>
           {invalid ? 'Not a date in ISO 8601: the case fails.' : 'Without an offset the zone of the machine applies.'}
         </p>
       </div>

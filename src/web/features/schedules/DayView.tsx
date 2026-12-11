@@ -76,7 +76,7 @@ function Axis({ frame, now }: { frame: Frame; now: number }) {
             <span
               className={cn(
                 'tabular absolute bottom-1.5 -translate-x-1/2 text-[10px] leading-none',
-                changed ? 'font-semibold text-warning' : tick.hour % 3 === 0 ? 'text-fg-2' : 'text-fg-4'
+                changed ? 'font-semibold text-warning' : tick.hour % 3 === 0 ? 'text-fg-2' : 'text-fg-3'
               )}
               style={{ left: `${pct(frame, tick.at) + 50 / frame.ticks.length}%` }}
             >
@@ -295,7 +295,12 @@ function DeadlineTrack({ frame, now, deadlines }: { frame: Frame; now: number; d
                 title={`${n} deadline${n === 1 ? '' : 's'} due between ${time(new Date(tick.at), frame.tz)} and ${time(new Date(Math.min(tick.at + HOUR, frame.end)), frame.tz)} ${zoneName(new Date(tick.at), frame.tz)}`}
               >
                 <DeadlineMark size={6} />
-                <span className="tabular text-[9.5px] text-warning">{n}</span>
+                <span className="tabular text-[9.5px] text-warning">
+                  <span className="sr-only">
+                    Deadlines due between {time(new Date(tick.at), frame.tz)} and the next hour:{' '}
+                  </span>
+                  {n}
+                </span>
               </span>
             );
           })
@@ -307,7 +312,14 @@ function DeadlineTrack({ frame, now, deadlines }: { frame: Frame; now: number; d
               title={`Deadline ${d.id}: due ${time(o.iso, frame.tz)} ${zoneName(o.iso, frame.tz)}. An execution${d.within ? ` asked within ${d.within} before` : ''} must have ended well by then.${o.checked ? '' : ' Its calendars were not checked: it may not be expected that day.'}`}
             >
               <DeadlineMark size={8} />
-              {due.length <= 12 && <span className="whitespace-nowrap font-mono text-[10px] text-warning">{d.id}</span>}
+              <span className="sr-only">
+                Deadline {d.id} due at {time(o.iso, frame.tz)} {zoneName(o.iso, frame.tz)}
+              </span>
+              {due.length <= 12 && (
+                <span aria-hidden="true" className="whitespace-nowrap font-mono text-[10px] text-warning">
+                  {d.id}
+                </span>
+              )}
             </span>
           ))}
       {deadlines.some(d => knownUntil(d) < frame.end - 1) && (
@@ -348,7 +360,7 @@ function LaneRows({ lane, frame, now, highlighted }: { lane: Lane; frame: Frame;
         {lane.schedules.map(s => (
           <span key={s.key} className="flex min-w-0 items-center gap-1.5 pl-4 text-2xs text-fg-3">
             <span className="truncate font-mono">{s.error ? s.id : s.rule}</span>
-            {s.deadline && <span className="shrink-0 text-warning/80">· deadline {s.deadline}</span>}
+            {s.deadline && <span className="shrink-0 text-warning">· deadline {s.deadline}</span>}
           </span>
         ))}
         <span className="tabular pl-4 text-2xs text-fg-3">
@@ -377,6 +389,10 @@ export function DayView({ lanes, day, highlight }: { lanes: Lane[]; day: string;
   }, [lanes, day]);
   return (
     <div className="flex flex-col">
+      <p className="sr-only">
+        One row per chain, hours across. Each occurrence, or each hour when there are many, is a button that lists the
+        occurrences with their time, whether they run or are skipped and why, and the deadlines due.
+      </p>
       {groups.map(({ frame, lanes: list }) => {
         const hours = Math.round((frame.end - frame.start) / HOUR);
         const first = zoneName(new Date(frame.start), frame.tz);

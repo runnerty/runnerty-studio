@@ -156,6 +156,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
     return (
       <EmptyState
         icon={<Workflow />}
+        heading={1}
         title={`There is no chain ${id}`}
         description="It is not in the plan, or its file was removed."
         actions={<Button onClick={() => navigate(paths.chains())}>All chains</Button>}
@@ -391,11 +392,17 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
         banner={banner}
         outline={
           outlineOpen && editor?.chain.value && !parseError ? (
-            <ChainOutline editor={editor} adder={adder} editable={writable && !overlay && !showJson} />
+            <ChainOutline
+              editor={editor}
+              adder={adder}
+              editable={writable && !overlay && !showJson}
+              overlay={overlay}
+            />
           ) : undefined
         }
         canvas={canvas}
         inspector={inspectorOpen ? <Inspector chainId={id} /> : undefined}
+        onInspectorEscape={() => canvasCommands(id).focus()}
         bottomPanel={
           <ChainBottomPanel
             tab={tab}

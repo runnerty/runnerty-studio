@@ -157,7 +157,7 @@ function ModeCell({ run }: { run: RunSnapshot }) {
   const parts = useModeParts(run);
   if (!parts.length)
     return (
-      <span className="text-fg-4" title={WHOLE_CHAIN_TITLE}>
+      <span className="text-fg-3" title={WHOLE_CHAIN_TITLE}>
         whole chain
       </span>
     );
@@ -194,7 +194,7 @@ function RunRow({ item, now }: { item: HistoryRun; now: number }) {
       <Td className="tabular whitespace-nowrap">
         {clock(run.startedAt)}
         {!item.session && (
-          <span className="ml-2 text-2xs text-fg-4" title="Started by an earlier session of the Studio">
+          <span className="ml-2 text-2xs text-fg-3" title="Started by an earlier session of the Studio">
             earlier session
           </span>
         )}

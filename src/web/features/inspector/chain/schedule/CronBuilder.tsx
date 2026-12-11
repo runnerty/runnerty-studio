@@ -366,6 +366,8 @@ function CustomFields({
     .map(name => ({ name, problem: fields ? cronFieldProblem(name, fields[name]!) : null }))
     .filter(item => item.problem);
   const ruleProblems = checked.problems.filter(problem => problem.field === 'rule');
+  const showProblems = fieldProblems.length > 0 || ruleProblems.length > 0 || (!fields && checked.problems.length > 0);
+  const problemsId = `${id}-problems`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -385,6 +387,9 @@ function CustomFields({
                   <input
                     aria-label={`${label}: ${FIELD_LABELS[name].toLowerCase()}`}
                     aria-invalid={Boolean(problem)}
+                    aria-describedby={[`${id}-${name}-hint`, problem ? problemsId : undefined]
+                      .filter(Boolean)
+                      .join(' ')}
                     disabled={disabled}
                     spellCheck={false}
                     value={fields[name]}
@@ -395,7 +400,9 @@ function CustomFields({
                       problem && 'border-error'
                     )}
                   />
-                  <span className="truncate text-center text-[10px] text-fg-4">{FIELD_HINTS[name]}</span>
+                  <span id={`${id}-${name}-hint`} className="truncate text-center text-[10px] text-fg-3">
+                    {FIELD_HINTS[name]}
+                  </span>
                 </label>
               );
             })}
@@ -425,13 +432,14 @@ function CustomFields({
           spellCheck={false}
           disabled={disabled}
           aria-invalid={checked.problems.length > 0}
+          aria-describedby={showProblems ? problemsId : undefined}
           value={rule}
           placeholder="*/10 * * * *"
           onChange={event => onChange(event.target.value)}
         />
       </div>
-      {(fieldProblems.length > 0 || ruleProblems.length > 0 || (!fields && checked.problems.length > 0)) && (
-        <ul className="flex flex-col gap-0.5" aria-label={`${label}: problems`}>
+      {showProblems && (
+        <ul id={problemsId} className="flex flex-col gap-0.5" aria-label={`${label}: problems`}>
           {ruleProblems.map(problem => (
             <li key={problem.message} className="text-2xs text-error">
               {problem.message}

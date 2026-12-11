@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Dialog as RDialog } from 'radix-ui';
 import { X } from 'lucide-react';
+import { EditorView } from '@codemirror/view';
 import { cn } from './cn.ts';
 
 export interface DialogProps {
@@ -20,7 +22,10 @@ export interface DialogProps {
 
 const widths = { sm: 'w-[400px]', md: 'w-[520px]', lg: 'w-[720px]' };
 
-/** A modal dialog on Radix: focus is trapped, Escape closes, the title names it. */
+/**
+ * A modal dialog on Radix: focus is trapped, Escape closes, the title names it. Closed, the focus goes back to
+ * what had it when it opened (the dialogs are opened from code, so Radix has no trigger to return it to).
+ */
 export function Dialog({
   open,
   onOpenChange,
@@ -33,6 +38,7 @@ export function Dialog({
   icon,
   tone = 'neutral'
 }: DialogProps) {
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
@@ -44,6 +50,28 @@ export function Dialog({
             widths[size]
           )}
           {...(description ? {} : { 'aria-describedby': undefined })}
+          // Escape in a code editor is the first half of leaving it (Escape, then Tab): it does not close the dialog.
+          onEscapeKeyDown={event => {
+            const target = event.target instanceof Element ? event.target : null;
+            const editor = target?.closest<HTMLElement>('.cm-editor');
+            if (!editor) return;
+            // Keeping the dialog open marks the key as handled, so the editor would not see it: start its
+            // "Tab leaves" mode here (for 2 seconds, as Escape does by itself).
+            event.preventDefault();
+            EditorView.findFromDOM(editor)?.setTabFocusMode(2000);
+          }}
+          onOpenAutoFocus={() => {
+            const active = document.activeElement;
+            opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+          }}
+          onCloseAutoFocus={event => {
+            const back = opener.current;
+            opener.current = null;
+            if (back?.isConnected) {
+              event.preventDefault();
+              back.focus({ preventScroll: true });
+            }
+          }}
         >
           <div className="flex items-start gap-3 px-5 pt-4 pb-3">
             {icon && (

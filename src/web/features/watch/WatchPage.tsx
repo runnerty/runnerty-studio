@@ -127,6 +127,7 @@ function ConnectForm({ previous }: { previous?: string }) {
               placeholder="http://127.0.0.1:3456"
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
+              aria-required="true"
               autoComplete="off"
               spellCheck={false}
             />
@@ -147,6 +148,7 @@ function ConnectForm({ previous }: { previous?: string }) {
               placeholder="/path/to/runnerty-api.sock"
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
+              aria-required="true"
               autoComplete="off"
               spellCheck={false}
             />
@@ -162,6 +164,7 @@ function ConnectForm({ previous }: { previous?: string }) {
               onChange={event => setUser(event.target.value)}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
+              aria-required="true"
               autoComplete="off"
               spellCheck={false}
             />
@@ -177,6 +180,7 @@ function ConnectForm({ previous }: { previous?: string }) {
               onChange={event => setPassword(event.target.value)}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
+              aria-required="true"
               autoComplete="off"
             />
           )}
@@ -451,10 +455,10 @@ function ProcessTable({ chain, graphIds }: { chain: WatchedChain; graphIds: stri
             <Td mono className="text-fg">
               {row.id}
               {!row.inGraph && (
-                <span className="ml-2 font-sans text-2xs text-fg-4">not in the chain as it is here</span>
+                <span className="ml-2 font-sans text-2xs text-fg-3">not in the chain as it is here</span>
               )}
             </Td>
-            <Td mono>{row.engine ?? <span className="text-fg-4">—</span>}</Td>
+            <Td mono>{row.engine ?? <span className="text-fg-3">—</span>}</Td>
             <Td>
               {row.state ? (
                 <span className="flex items-center gap-1.5">

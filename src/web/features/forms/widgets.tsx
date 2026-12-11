@@ -2,7 +2,7 @@
  * The field widgets of the forms. Each one shows a value as written and reports changes; none writes text
  * itself (the caller turns a change into an operation of the model).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Plus, RotateCcw, X } from 'lucide-react';
 import { deepEqual, isObject } from '../../../shared/jsonedit.ts';
@@ -30,7 +30,7 @@ export function FxToggle({
     <button
       type="button"
       aria-pressed={on}
-      aria-label="Write an expression"
+      aria-label="fx: write an expression"
       title={title ?? (on ? 'Back to the plain value' : 'Write an expression instead')}
       disabled={disabled}
       onClick={() => onChange(!on)}
@@ -113,6 +113,7 @@ export interface TextWidgetProps {
   label: string;
   describedBy?: string;
   invalid?: boolean;
+  required?: boolean;
   multiline?: boolean;
   rows?: number;
   language?: FieldLanguage;
@@ -172,6 +173,7 @@ export function NumberWidget({
   id,
   describedBy,
   invalid,
+  required,
   label,
   allowExpression,
   integer,
@@ -184,6 +186,7 @@ export function NumberWidget({
   id?: string;
   describedBy?: string;
   invalid?: boolean;
+  required?: boolean;
   label: string;
   allowExpression?: boolean;
   integer?: boolean;
@@ -193,6 +196,7 @@ export function NumberWidget({
   onFxChange?: (fx: boolean) => void;
 }) {
   const { disabled } = useFormEnv();
+  const errorId = useId();
   const shown = typeof value === 'number' ? String(value) : '';
   const [text, setText] = useState(shown);
   const [error, setError] = useState<string | null>(null);
@@ -211,6 +215,7 @@ export function NumberWidget({
         label={label}
         describedBy={describedBy}
         invalid={invalid}
+        required={required}
         disabled={disabled}
         placeholder="@GV(NAME)"
         onChange={next => onChange(next)}
@@ -230,8 +235,9 @@ export function NumberWidget({
         size="sm"
         mono
         inputMode={integer ? 'numeric' : 'decimal'}
-        aria-describedby={describedBy}
+        aria-describedby={[describedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined}
         aria-invalid={invalid || Boolean(error)}
+        aria-required={required || undefined}
         placeholder={placeholder}
         disabled={disabled}
         value={text}
@@ -248,7 +254,11 @@ export function NumberWidget({
           } else setError(integer ? 'A whole number.' : 'A number.');
         }}
       />
-      {error && <p className="text-2xs text-error">{error}</p>}
+      {error && (
+        <p id={errorId} className="text-2xs text-error">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -259,23 +269,26 @@ export function BooleanWidget({
   value,
   onChange,
   id,
-  label
+  label,
+  describedBy
 }: {
   value: unknown;
   onChange: (value: boolean | undefined) => void;
   id?: string;
   label: string;
+  describedBy?: string;
 }) {
   const { disabled } = useFormEnv();
   return (
     <span className="inline-flex items-center gap-1.5">
-      {value === undefined && <span className="text-2xs text-fg-4">not set</span>}
+      {value === undefined && <span className="text-2xs text-fg-3">not set</span>}
       {value !== undefined && (
         <ResetButton label={`Remove ${label}`} onClick={() => onChange(undefined)} disabled={disabled} />
       )}
       <Switch
         id={id}
         aria-label={label}
+        aria-describedby={describedBy}
         checked={value === true}
         disabled={disabled}
         onCheckedChange={checked => onChange(checked)}
@@ -294,6 +307,7 @@ export function EnumWidget({
   label,
   describedBy,
   invalid,
+  required,
   fx,
   segmented
 }: {
@@ -304,6 +318,7 @@ export function EnumWidget({
   label: string;
   describedBy?: string;
   invalid?: boolean;
+  required?: boolean;
   /** Expression mode (the toggle is the caller's). */
   fx: boolean;
   /** Force a segmented control (few, short options). */
@@ -318,6 +333,7 @@ export function EnumWidget({
         label={label}
         describedBy={describedBy}
         invalid={invalid}
+        required={required}
         disabled={disabled}
         onChange={next => onChange(next)}
         onBlur={() => {
@@ -374,6 +390,7 @@ export function JsonWidget({
   className?: string;
 }) {
   const { disabled } = useFormEnv();
+  const errorId = useId();
   const canonical = value === undefined ? '' : JSON.stringify(value, null, 2);
   const [text, setText] = useState(canonical);
   const [error, setError] = useState<string | null>(null);
@@ -425,7 +442,11 @@ export function JsonWidget({
           }}
         />
       </div>
-      {error && <p className="text-2xs text-error">Not valid JSON, nothing written: {error}</p>}
+      {error && (
+        <p id={errorId} role="alert" className="text-2xs text-error">
+          Not valid JSON, nothing written: {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -491,6 +512,7 @@ function KeyCell({
   taken: string[];
 }) {
   const { disabled } = useFormEnv();
+  const problemId = useId();
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const problem =
@@ -513,6 +535,7 @@ function KeyCell({
         mono
         aria-label={label}
         aria-invalid={Boolean(problem)}
+        aria-describedby={problem && text !== value ? problemId : undefined}
         disabled={disabled}
         value={text}
         onChange={event => setText(event.target.value)}
@@ -522,7 +545,11 @@ function KeyCell({
           if (event.key === 'Escape') setText(value);
         }}
       />
-      {problem && text !== value && <p className="text-2xs text-error">{problem}</p>}
+      {problem && text !== value && (
+        <p id={problemId} className="text-2xs text-error">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }
@@ -562,8 +589,8 @@ export function KeyValueWidget({
       {entries.length === 0 && empty && <p className="text-2xs text-fg-3">{empty}</p>}
       {entries.length > 0 && (
         <div className="grid grid-cols-[minmax(0,34%)_minmax(0,1fr)_auto] items-center gap-x-1.5 px-0.5 text-2xs text-fg-3">
-          <span>{keyLabel}</span>
-          <span>{valueLabel}</span>
+          <span aria-hidden="true">{keyLabel}</span>
+          <span aria-hidden="true">{valueLabel}</span>
           <span className="w-6" />
         </div>
       )}
@@ -713,12 +740,16 @@ export function PlainInput({
   describedBy,
   placeholder,
   list,
-  label
+  label,
+  invalid,
+  required
 }: {
   value: string | undefined;
   onChange: (value: string | undefined) => void;
   id?: string;
   describedBy?: string;
+  invalid?: boolean;
+  required?: boolean;
   placeholder?: string;
   /** Id of a <datalist> of suggestions. */
   list?: string;
@@ -732,6 +763,8 @@ export function PlainInput({
       mono
       aria-label={label}
       aria-describedby={describedBy}
+      aria-invalid={invalid || undefined}
+      aria-required={required || undefined}
       list={list}
       placeholder={placeholder}
       disabled={disabled}

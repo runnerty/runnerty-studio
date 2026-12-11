@@ -53,7 +53,7 @@ const CONTAINER_PORT_Y = 30;
  * The red/amber marker of a node with diagnostics or graph problems. A click lists them; a diagnostic the model
  * can fix has a Fix button (`availableFixes` → `applyFix`).
  */
-function IssuesDot({ issues, label }: { issues?: NodeIssues; label: string }) {
+function IssuesDot({ issues, label, active }: { issues?: NodeIssues; label: string; active?: boolean }) {
   const ctx = useCanvas();
   if (!issues) return null;
   const count = issues.messages.length;
@@ -64,6 +64,7 @@ function IssuesDot({ issues, label }: { issues?: NodeIssues; label: string }) {
         <button
           type="button"
           className="rs-issue nodrag nopan"
+          tabIndex={active ? 0 : -1}
           data-level={issues.level}
           data-fixable={fixable || undefined}
           aria-label={`${count} problem${count > 1 ? 's' : ''} of ${label}${fixable ? ' (with a quick fix)' : ''}: ${issues.messages.map(m => m.text).join('; ')}`}
@@ -95,7 +96,7 @@ function IssuesDot({ issues, label }: { issues?: NodeIssues; label: string }) {
                   <StatusDot status={m.level} size="xs" className="mt-[6px]" label={null} />
                   <span className="min-w-0 flex-1 break-words">
                     {m.diagnostic?.code && (
-                      <span className="mr-1.5 font-mono text-[10.5px] text-fg-4">{m.diagnostic.code}</span>
+                      <span className="mr-1.5 font-mono text-[10.5px] text-fg-3">{m.diagnostic.code}</span>
                     )}
                     {m.text}
                   </span>
@@ -221,7 +222,19 @@ function RunCounts({ counts }: { counts: Partial<Record<ProcessRunStatus, number
 }
 
 /** The `+` on the output of a block: adds a process that depends on it. */
-function AddAfter({ nodeKey, id, left, top }: { nodeKey: string; id: string; left: number; top: number }) {
+function AddAfter({
+  nodeKey,
+  id,
+  left,
+  top,
+  active
+}: {
+  nodeKey: string;
+  id: string;
+  left: number;
+  top: number;
+  active?: boolean;
+}) {
   const ctx = useCanvas();
   if (!ctx.editable) return null;
   return (
@@ -229,6 +242,7 @@ function AddAfter({ nodeKey, id, left, top }: { nodeKey: string; id: string; lef
       <button
         type="button"
         className="rs-plus nodrag nopan"
+        tabIndex={active ? 0 : -1}
         style={{ left, top }}
         aria-label={`Add a process after ${id}`}
         title={`Add a process after ${id}`}
@@ -299,11 +313,7 @@ export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
   const counters = startCounters(node);
   const queue = node.header.queue;
   return (
-    <div
-      className={cn('rs-node rs-start', selected && 'is-selected')}
-      aria-label={`Start of ${node.header.id ?? 'the chain'}`}
-      aria-current={selected ? 'true' : undefined}
-    >
+    <div className={cn('rs-node rs-start', selected && 'is-selected')}>
       <div className="rs-start-head">
         <span className="rs-start-icon" aria-hidden="true">
           <Play />
@@ -311,7 +321,7 @@ export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
         <span className="text-xs font-semibold text-fg">Start</span>
         {node.header.disable === true && <span className="rs-mini-tag is-warning">disabled</span>}
         <span className="flex-1" />
-        <IssuesDot issues={issues} label="Start" />
+        <IssuesDot issues={issues} label="Start" active={data.active} />
         {queue !== undefined && (
           <Tooltip content={`Runs in the queue ${String(queue)}`}>
             <span tabIndex={-1} className="rs-mini-tag font-mono">
@@ -381,8 +391,6 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         dragging && 'is-dragging'
       )}
       style={style}
-      aria-label={`Process ${label}${node.name ? `, ${node.name}` : ''}`}
-      aria-current={selected ? 'true' : undefined}
       title={link.reason ?? undefined}
     >
       {node.perRow && (
@@ -394,12 +402,12 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
       <div className="rs-card" style={{ width: W, height: H }}>
         <div className="rs-row1">
           <Tooltip content={`${EXECUTOR_LABEL[kind]} executor${node.executor?.type ? ` (${node.executor.type})` : ''}`}>
-            <span tabIndex={-1} className="rs-exec-icon" aria-label={`${EXECUTOR_LABEL[kind]} executor`}>
+            <span tabIndex={-1} className="rs-exec-icon" role="img" aria-label={`${EXECUTOR_LABEL[kind]} executor`}>
               <Icon />
             </span>
           </Tooltip>
           <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold text-fg">{label}</span>
-          <IssuesDot issues={issues} label={label} />
+          <IssuesDot issues={issues} label={label} active={data.active} />
           {run && <RunChip state={run} />}
         </div>
         {(node.name || node.perRow) && (
@@ -418,13 +426,14 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         )}
         <div className="rs-row3">
           <span className="shrink-0 text-fg-2">{node.executor?.id ?? 'no exec'}</span>
-          {summary && <span className="min-w-0 truncate text-fg-4">{summary}</span>}
+          {summary && <span className="min-w-0 truncate text-fg-3">{summary}</span>}
         </div>
         {overlay && run?.counts ? <RunCounts counts={run.counts} /> : <BadgeRow specs={specs} available={W - 22} />}
       </div>
       {node.step !== undefined && (
         <Tooltip content={`Step ${node.step} of the sequence`}>
-          <span tabIndex={-1} className="rs-step" aria-label={`Step ${node.step}`}>
+          <span tabIndex={-1} className="rs-step">
+            <span className="sr-only">Step </span>
             {node.step}
           </span>
         </Tooltip>
@@ -450,9 +459,11 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         className="rs-port rs-port-out"
         style={{ left: W, top: H / 2 }}
         isConnectable={ctx.editable}
+        // A drag handle for the mouse; the keyboard links from the block's menu (L, or Shift+F10 › Link to).
+        aria-hidden="true"
         aria-label={`Link from ${label}`}
       />
-      <AddAfter nodeKey={node.key} id={label} left={W + 16} top={H / 2} />
+      <AddAfter nodeKey={node.key} id={label} left={W + 16} top={H / 2} active={data.active} />
       {items && <ItemChips items={items} top={H + (node.perRow ? 12 : 5)} />}
       <DataPorts width={W} height={H} />
     </div>
@@ -477,8 +488,6 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
         link.state && `link-${link.state}`,
         drop && (drop.ok ? 'drop-valid' : 'drop-invalid')
       )}
-      aria-label={`for_each ${node.id}: ${node.forEach.text}`}
-      aria-current={selected ? 'true' : undefined}
       title={link.reason ?? undefined}
     >
       <div className="rs-container-head">
@@ -489,7 +498,7 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
           <span className="truncate font-mono text-[12.5px] font-semibold text-fg">{node.id}</span>
           {node.name && <span className="min-w-0 truncate text-xs text-fg-3">{node.name}</span>}
           <span className="flex-1" />
-          <IssuesDot issues={issues} label={node.id} />
+          <IssuesDot issues={issues} label={node.id} active={data.active} />
           {rows && (
             <Tooltip content={`${rows.status}${rows.reason ? ` · ${rows.reason}` : ''}`}>
               <span tabIndex={-1} className="rs-run-chip" data-status={rows.status}>
@@ -514,6 +523,7 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
               <button
                 type="button"
                 className="rs-head-add nodrag nopan"
+                tabIndex={data.active ? 0 : -1}
                 aria-label={`Add a row process to ${node.id}`}
                 title={`Add a row process to ${node.id}`}
                 onClick={event => event.stopPropagation()}
@@ -542,9 +552,10 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
         className="rs-port rs-port-out"
         style={{ top: CONTAINER_PORT_Y }}
         isConnectable={ctx.editable}
+        aria-hidden="true"
         aria-label={`Link from ${node.id}`}
       />
-      {ctx.editable && <AddAfterContainer nodeKey={node.key} id={node.id} />}
+      {ctx.editable && <AddAfterContainer nodeKey={node.key} id={node.id} active={data.active} />}
       <Handle
         type="source"
         id="data-out"
@@ -565,10 +576,10 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
   );
 }
 
-function AddAfterContainer({ nodeKey, id }: { nodeKey: string; id: string }) {
+function AddAfterContainer({ nodeKey, id, active }: { nodeKey: string; id: string; active?: boolean }) {
   return (
     <div className="rs-plus-anchor" style={{ top: CONTAINER_PORT_Y }}>
-      <AddAfter nodeKey={nodeKey} id={id} left={16} top={0} />
+      <AddAfter nodeKey={nodeKey} id={id} left={16} top={0} active={active} />
     </div>
   );
 }
@@ -579,21 +590,19 @@ export function LaneNodeView({ data }: NodeProps<LaneFlowNode>) {
   const ctx = useCanvas();
   const drop = data.drop;
   return (
-    <div
-      className={cn('rs-node rs-lane', drop && (drop.ok ? 'drop-valid' : 'drop-invalid'))}
-      aria-label={`Sequence of ${data.steps} steps`}
-    >
+    <div className={cn('rs-node rs-lane', drop && (drop.ok ? 'drop-valid' : 'drop-invalid'))}>
       {drop?.ok && <div className="rs-drop-gap" style={{ left: drop.x }} aria-hidden="true" />}
       <div className="rs-lane-head">
         <ListOrdered aria-hidden="true" />
         <span>Sequence</span>
-        <span className="text-fg-4">· {data.steps} steps, one after another</span>
+        <span className="text-fg-3">· {data.steps} steps, one after another</span>
         <span className="flex-1" />
         {ctx.editable && (
           <AddProcessMenu adder={ctx.adder} anchor={{ kind: 'step' }} align="end" title="Add a step with">
             <button
               type="button"
               className="rs-head-add nodrag nopan"
+              tabIndex={-1}
               aria-label="Add a step at the end of the sequence"
               title="Add a step at the end of the sequence"
               onClick={event => event.stopPropagation()}

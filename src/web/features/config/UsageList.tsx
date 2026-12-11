@@ -49,7 +49,7 @@ export function UsageList({
                   <>
                     <span className="min-w-0 truncate font-mono text-[11px] text-fg-2">{label}</span>
                     <span className="min-w-0 flex-1 truncate text-2xs text-fg-3">{use.what}</span>
-                    <span className="tabular text-2xs text-fg-4">:{use.line}</span>
+                    <span className="tabular text-2xs text-fg-3">:{use.line}</span>
                   </>
                 );
                 const classes = 'flex w-full min-w-0 items-baseline gap-2 px-2.5 py-1 text-left';

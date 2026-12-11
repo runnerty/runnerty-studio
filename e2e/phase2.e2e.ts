@@ -457,7 +457,12 @@ test.describe('canvas structure', () => {
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(parts.first()).toBeAttached();
     const shown = await parts.evaluateAll(list =>
-      list.map(el => (el.getAttribute('aria-label') ?? '').replace(/ in .*$/, '').replace(/ \(it does not .*$/, ''))
+      list.map(el =>
+        (el.getAttribute('aria-label') ?? '')
+          .replace(/^[^@]*?: (?=@)/, '')
+          .replace(/ in .*$/, '')
+          .replace(/ \(it does not .*$/, '')
+      )
     );
     const outs = new Set(shown.filter(label => label.startsWith('@OUT(')));
     expect([...outs].sort()).toEqual([...expected].sort());

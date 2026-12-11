@@ -148,10 +148,20 @@ function ChangesDialog({
                   <span className="tabular text-fg-3">{change.line > 0 ? `:${change.line}` : ''}</span>
                   <div className="min-w-0">
                     <div className="text-fg-3">{change.what}</div>
-                    <div className="truncate font-mono text-error/90 line-through decoration-error/50">
-                      {change.before}
+                    <div className="truncate font-mono text-error">
+                      <span aria-hidden="true" className="mr-1 select-none">
+                        −
+                      </span>
+                      <span className="sr-only">Before: </span>
+                      <span className="line-through decoration-error/50">{change.before}</span>
                     </div>
-                    <div className="truncate font-mono text-end">{change.after}</div>
+                    <div className="truncate font-mono text-end">
+                      <span aria-hidden="true" className="mr-1 select-none">
+                        +
+                      </span>
+                      <span className="sr-only">After: </span>
+                      {change.after}
+                    </div>
                   </div>
                 </li>
               ))}

@@ -10,7 +10,7 @@ import { time } from '../../lib/format.ts';
 import { count, knownUntil, statsByDay, within } from './model.ts';
 import type { DayStats, Lane } from './model.ts';
 import { DeadlineMark, hatch } from './marks.tsx';
-import { dayBounds, parseKey, todayKey } from './period.ts';
+import { dayBounds, parseKey, shortDay, todayKey } from './period.ts';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -127,6 +127,25 @@ function LaneLine({ item, max }: { item: LaneDay; max: number }) {
   );
 }
 
+/**
+ * A chain's day in words, for the day's accessible name: `STOCK_ALERTS 2` (its occurrences) and what the marks
+ * say (skipped and why, deadlines due, not computed).
+ */
+function dayText({ lane, stats, deadlines }: LaneDay): string {
+  if (stats.unknown) return `${lane.chain}: not computed`;
+  if (!stats.count && !deadlines.length) return `${lane.chain} 0`;
+  const parts: string[] = [];
+  if (stats.count > 0 && stats.runs === 0)
+    parts.push(`none runs, excluded${calendarOf(stats.reasons).replace(' · ', ' by ')}`);
+  else if (stats.skipped) parts.push(`${stats.skipped} skipped${calendarOf(stats.reasons).replace(' · ', ' by ')}`);
+  if (!stats.complete) parts.push('part of the day not computed');
+  if (deadlines.length)
+    parts.push(
+      `deadline${deadlines.length > 1 ? 's' : ''} due ${deadlines.map(d => `${d.id} at ${time(new Date(d.at), lane.tz)}`).join(', ')}`
+    );
+  return `${lane.chain} ${stats.count}${parts.length ? `, ${parts.join(', ')}` : ''}`;
+}
+
 export function MonthView({
   lanes,
   days,
@@ -172,7 +191,11 @@ export function MonthView({
 
   return (
     <div className="border-t border-line">
-      <div className="grid grid-cols-7 border-b border-line">
+      <p className="sr-only">
+        A calendar of the month. Each day button says, per chain, its occurrences that day, the skipped ones and the
+        calendar that excludes them, and the deadlines due; it opens the day.
+      </p>
+      <div className="grid grid-cols-7 border-b border-line" aria-hidden="true">
         {WEEKDAYS.map(d => (
           <div key={d} className="px-3 py-2 text-2xs font-medium text-fg-3">
             {d}
@@ -184,38 +207,42 @@ export function MonthView({
           const inMonth = key.startsWith(month);
           const items = byDay.get(key) ?? [];
           const { d } = parseKey(key);
+          const label = inMonth
+            ? `${key}: ${shortDay(key, true)}${key === today ? ', today' : ''}${items.length ? '. ' : ''}${items
+                .map(dayText)
+                .filter(Boolean)
+                .join('; ')}`
+            : `${key}: ${shortDay(key, true)}, outside the month`;
           return (
-            <button
+            // The whole cell opens the day on click; the day number is the button for the keyboard and screen readers.
+            <div
               key={key}
-              type="button"
               onClick={() => open(key)}
               title={inMonth ? undefined : 'Outside the month: open the day to see it'}
-              aria-label={
-                inMonth
-                  ? `${key}: ${items.map(x => `${x.lane.chain} ${x.stats.count}`).join(', ')}`
-                  : `${key}: outside the month`
-              }
               className={cn(
-                'flex min-h-[112px] min-w-0 flex-col gap-1 border-line p-1.5 text-left transition-colors hover:bg-tile/60',
+                'flex min-h-[112px] min-w-0 cursor-pointer flex-col gap-1 border-line p-1.5 text-left transition-colors hover:bg-tile/60',
                 i % 7 !== 6 && 'border-r',
                 i < days.length - 7 && 'border-b',
                 !inMonth && 'bg-canvas/40'
               )}
             >
-              <span
+              <button
+                type="button"
+                aria-label={label}
+                aria-current={key === today ? 'date' : undefined}
                 className={cn(
                   'tabular mb-0.5 flex size-5 items-center justify-center rounded-[5px] text-2xs font-semibold',
-                  key === today ? 'bg-pill text-on-light' : inMonth ? 'text-fg' : 'text-fg-4'
+                  key === today ? 'bg-pill text-on-light' : inMonth ? 'text-fg' : 'text-fg-3'
                 )}
               >
                 {d}
-              </span>
-              <div className="flex min-w-0 flex-col gap-0.5">
+              </button>
+              <div className="flex min-w-0 flex-col gap-0.5" aria-hidden="true">
                 {items.map(item => (
                   <LaneLine key={item.lane.chain} item={item} max={max.get(item.lane.chain) ?? 1} />
                 ))}
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

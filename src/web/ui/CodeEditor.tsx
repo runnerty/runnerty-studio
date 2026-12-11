@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef } from 'react';
 import type { Ref } from 'react';
 import { Annotation, Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
@@ -63,6 +63,10 @@ export interface CodeEditorProps {
   onRedo?: () => void;
   /** Accessible name of the text area. */
   label: string;
+  /** Ids of elements that describe the text area (help, problems), added before the keyboard hint. */
+  describedBy?: string;
+  /** The text has an error (`aria-invalid`). */
+  invalid?: boolean;
   className?: string;
   handle?: Ref<CodeEditorHandle>;
   /** `json` (default) or plain text. */
@@ -96,13 +100,14 @@ const theme = EditorView.theme(
     },
     '.cm-gutters': {
       backgroundColor: 'transparent',
-      color: 'var(--rs-fg-4)',
+      color: 'var(--rs-fg-3)',
       border: 'none',
       fontSize: '11px'
     },
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 14px', minWidth: '40px' },
     '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--rs-fg-2)' },
-    '.cm-foldGutter .cm-gutterElement': { color: 'var(--rs-fg-4)', padding: '0 4px' },
+    '.cm-foldGutter .cm-gutterElement': { color: 'var(--rs-fg-3)', padding: '0 4px' },
+    '.cm-placeholder': { color: 'var(--rs-fg-3)' },
     '.cm-foldPlaceholder': {
       backgroundColor: 'var(--rs-tile-hover)',
       border: 'none',
@@ -150,10 +155,20 @@ const theme = EditorView.theme(
       fontSize: '12px',
       overflow: 'hidden'
     },
-    '.cm-diagnostic': { padding: '6px 10px', borderLeftWidth: '3px', maxWidth: '440px' },
-    '.cm-diagnostic-error': { borderLeftColor: 'var(--rs-error)' },
-    '.cm-diagnostic-warning': { borderLeftColor: 'var(--rs-warning)' },
-    '.cm-diagnostic-info': { borderLeftColor: 'var(--rs-info)' },
+    // The level is a dot before the message, as in the rest of the app (no coloured side border).
+    '.cm-diagnostic': { position: 'relative', padding: '6px 10px 6px 24px', borderLeft: 'none', maxWidth: '440px' },
+    '.cm-diagnostic::before': {
+      content: '""',
+      position: 'absolute',
+      left: '10px',
+      top: '11px',
+      width: '6px',
+      height: '6px',
+      borderRadius: '50%'
+    },
+    '.cm-diagnostic-error::before': { backgroundColor: 'var(--rs-error)' },
+    '.cm-diagnostic-warning::before': { backgroundColor: 'var(--rs-warning)' },
+    '.cm-diagnostic-info::before': { backgroundColor: 'var(--rs-info)' },
     '.cm-diagnosticSource': { color: 'var(--rs-fg-3)', fontSize: '11px' },
     '.cm-panels': { backgroundColor: 'var(--rs-card)', color: 'var(--rs-fg)', borderColor: 'var(--rs-line)' },
     '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--rs-line)' },
@@ -208,6 +223,21 @@ function editableExtensions(readOnly: boolean): Extension {
   return [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
 }
 
+/**
+ * ARIA attributes of the text area. A read-only editor is not editable, so its content gets `tabindex` to stay
+ * reachable (and scrollable) with the keyboard.
+ */
+function contentAttributes(a: { label: string; describedBy: string; invalid?: boolean; readOnly: boolean }): Extension {
+  return EditorView.contentAttributes.of({
+    'aria-label': a.label,
+    'aria-describedby': a.describedBy,
+    ...(a.invalid ? { 'aria-invalid': 'true' } : {}),
+    // (always: axe and some browsers do not count a contenteditable as focusable inside its scroller)
+    tabindex: '0',
+    ...(a.readOnly ? { 'aria-readonly': 'true' } : {})
+  });
+}
+
 function toCm(markers: EditorMarker[], length: number): CmDiagnostic[] {
   return markers.map(m => {
     const from = Math.max(0, Math.min(m.from, length));
@@ -235,6 +265,8 @@ export function CodeEditor({
   onUndo,
   onRedo,
   label,
+  describedBy,
+  invalid,
   className,
   handle,
   language = 'json'
@@ -242,6 +274,11 @@ export function CodeEditor({
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
+  const attributes = useRef(new Compartment());
+  const hintId = `${useId()}-keys`;
+  const describedByAll = [describedBy, hintId].filter(Boolean).join(' ');
+  const attrs = useRef({ label, describedBy: describedByAll, invalid, readOnly });
+  attrs.current = { label, describedBy: describedByAll, invalid, readOnly };
   // Callbacks read through refs: the editor is created once.
   const callbacks = useRef({ onChange, onUndo, onRedo });
   callbacks.current = { onChange, onUndo, onRedo };
@@ -288,7 +325,7 @@ export function CodeEditor({
           theme,
           colorScheme(),
           editable.current.of(editableExtensions(readOnly)),
-          EditorView.contentAttributes.of({ 'aria-label': label }),
+          attributes.current.of(contentAttributes(attrs.current)),
           EditorView.updateListener.of(update => {
             if (!update.docChanged) return;
             if (update.transactions.some(tr => tr.annotation(External))) return;
@@ -304,7 +341,16 @@ export function CodeEditor({
     };
     // The editor is built once per language/history mode; value and readOnly are synced below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [language, ownHistory, label]);
+  }, [language, ownHistory]);
+
+  // Name, description, invalid and read-only state: updated in place.
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: attributes.current.reconfigure(
+        contentAttributes({ label, describedBy: describedByAll, invalid, readOnly })
+      )
+    });
+  }, [label, describedByAll, invalid, readOnly]);
 
   // Outside value → replace only the span that differs.
   useEffect(() => {
@@ -360,9 +406,16 @@ export function CodeEditor({
   );
 
   return (
-    <div
-      ref={host}
-      className={cn('h-full min-h-0 overflow-hidden', readOnly && '[&_.cm-content]:opacity-80', className)}
-    />
+    <>
+      <div
+        ref={host}
+        className={cn('h-full min-h-0 overflow-hidden', readOnly && '[&_.cm-content]:opacity-80', className)}
+      />
+      <span id={hintId} hidden>
+        {readOnly
+          ? 'Read only.'
+          : 'Tab indents. To leave the editor with the keyboard, press Escape, then Tab or Shift+Tab.'}
+      </span>
+    </>
   );
 }

@@ -96,7 +96,7 @@ export function ChainTestsPanel({ chainId }: { chainId: string }) {
                 >
                   <CaseStatusBadge state={state} className="shrink-0" />
                   <span className="min-w-0 flex-1 truncate text-xs text-fg">{info.name}</span>
-                  <span className="shrink-0 truncate font-mono text-[10.5px] text-fg-4">
+                  <span className="shrink-0 truncate font-mono text-[10.5px] text-fg-3">
                     {info.forEach ? `${info.target} · ` : ''}
                     {file.fileId.split('/').pop()}
                   </span>

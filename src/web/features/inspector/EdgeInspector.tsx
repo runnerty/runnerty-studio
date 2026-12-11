@@ -66,7 +66,7 @@ export function EdgeInspector({ editor, edge }: { editor: ChainEditor; edge: Gra
             <Chip className="min-w-0 font-mono" onClick={() => edge.source !== START_KEY && select(edge.source)}>
               {label(edge.source)}
             </Chip>
-            <ArrowRight className="size-3.5 shrink-0 text-fg-3" aria-label="to" />
+            <ArrowRight className="size-3.5 shrink-0 text-fg-3" role="img" aria-label="to" />
             <Chip className="min-w-0 font-mono" onClick={() => select(edge.target)}>
               {label(edge.target)}
             </Chip>

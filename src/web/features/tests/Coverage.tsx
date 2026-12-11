@@ -39,21 +39,35 @@ const CELL_CLASS: Record<Cell, string> = {
   ignored: 'bg-ignored',
   'not-run': 'border border-dashed border-fg-4',
   simulated: 'bg-accent/45',
-  unsimulated: 'bg-tile-hover',
+  unsimulated: 'border border-line-strong',
   absent: ''
+};
+
+/** A mark inside the square of a result, so ended, failed and ignored differ by shape as well as by colour. */
+const CELL_GLYPH: Partial<Record<Cell, string>> = {
+  end: 'M2.5 5.5 4.5 7.5 8.5 3.5',
+  error: 'M3 3 8 8M8 3 3 8',
+  ignored: 'M3 5.5h5'
 };
 
 function Square({ cell, asserted, title }: { cell: Cell; asserted: boolean; title: string }) {
   if (cell === 'absent') return <span aria-hidden="true" className="size-[11px] shrink-0" />;
+  const glyph = CELL_GLYPH[cell];
   return (
     <span
       title={title}
       className={cn(
-        'size-[11px] shrink-0 rounded-[2px]',
+        'flex size-[11px] shrink-0 rounded-[2px] text-card',
         CELL_CLASS[cell],
         asserted && 'outline outline-1 outline-offset-1 outline-fg-2'
       )}
-    />
+    >
+      {glyph && (
+        <svg viewBox="0 0 11 11" className="size-full" aria-hidden="true">
+          <path d={glyph} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
+        </svg>
+      )}
+    </span>
   );
 }
 
@@ -83,16 +97,16 @@ export function freshResults(states: Map<string, CaseState>): TestCaseResult[] {
 }
 
 function Count({ value, of, tone }: { value: number | undefined; of?: number; tone?: 'error' | 'warning' }) {
-  if (value === undefined) return <span className="text-fg-4">—</span>;
+  if (value === undefined) return <span className="text-fg-3">—</span>;
   return (
     <span
       className={cn(
         'tabular',
-        value === 0 ? 'text-fg-4' : tone === 'error' ? 'text-error' : tone === 'warning' ? 'text-warning' : 'text-fg-2'
+        value === 0 ? 'text-fg-3' : tone === 'error' ? 'text-error' : tone === 'warning' ? 'text-warning' : 'text-fg-2'
       )}
     >
       {value}
-      {of !== undefined && <span className="text-fg-4">/{of}</span>}
+      {of !== undefined && <span className="text-fg-3">/{of}</span>}
     </span>
   );
 }
@@ -159,7 +173,7 @@ export function ChainCoverageMatrix({
               </>
             )}
             <th scope="col" className="px-3 pr-4 text-left font-medium">
-              {results ? 'Last results' : ''}
+              {results ? 'Last results' : <span className="sr-only">Last results</span>}
             </th>
           </tr>
         </thead>
@@ -169,6 +183,13 @@ export function ChainCoverageMatrix({
             const scope = process.key.includes('/') ? process.key.split('/')[0] : null;
             const runsIn = cases.filter(c => !entry || caseRuns(c.info, entry)).length;
             const never = coverage.neverRun?.includes(process.key);
+            const cellOf = (info: CaseEntry['info'], position: number): Cell => {
+              if (entry && !caseRuns(info, entry)) return 'absent';
+              const painted = overlays[position];
+              if (!painted) return simulatesProcess(info, process.id) ? 'simulated' : 'unsimulated';
+              const state = painted.nodes[process.key]?.status;
+              return state === 'end' || state === 'error' || state === 'ignored' ? state : 'not-run';
+            };
             return (
               <tr key={process.key} className="group/row">
                 <td className="h-8 border-t border-line px-3 pl-4 font-mono text-[11.5px] text-fg">
@@ -176,25 +197,20 @@ export function ChainCoverageMatrix({
                   {process.id}
                 </td>
                 <td className="border-t border-line px-3">
-                  <div className="flex items-center gap-[3px]" role="img" aria-label={`${process.id} in each case`}>
+                  <div
+                    className="flex items-center gap-[3px]"
+                    role="img"
+                    aria-label={`${process.id} in each case: ${cases
+                      .map(({ info }, position) => {
+                        const cell = cellOf(info, position);
+                        return `${info.name} ${CELL_LABEL[cell]}${cell !== 'absent' && entry && assertsProcess(info, entry) ? ', asserted' : ''}`;
+                      })
+                      .join('; ')}`}
+                  >
                     {cases.map(({ file, info }, position) => {
                       const runs = entry ? caseRuns(info, entry) : true;
                       const asserted = entry ? assertsProcess(info, entry) : false;
-                      let cell: Cell = 'absent';
-                      if (runs) {
-                        const painted = overlays[position];
-                        const state = painted?.nodes[process.key]?.status;
-                        if (painted)
-                          cell =
-                            state === 'end'
-                              ? 'end'
-                              : state === 'error'
-                                ? 'error'
-                                : state === 'ignored'
-                                  ? 'ignored'
-                                  : 'not-run';
-                        else cell = simulatesProcess(info, process.id) ? 'simulated' : 'unsimulated';
-                      }
+                      const cell = cellOf(info, position);
                       return (
                         <Square
                           key={`${file.fileId}:${info.index}`}

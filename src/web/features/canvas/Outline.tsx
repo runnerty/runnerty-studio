@@ -4,7 +4,7 @@
  * Dragging a process (or Alt+↑ / Alt+↓) changes its place in the file (`reorderProcess`): what runs when does not
  * change.
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { CSSProperties, DragEvent } from 'react';
 import { ListOrdered, Play, Plus, Repeat } from 'lucide-react';
 import { START_KEY, reorderProcess, type GraphNode } from '../../../shared/model/index.ts';
@@ -17,6 +17,9 @@ import { useNodeIssues } from './decorations.ts';
 import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind } from './executors.ts';
 import { runOperation, shiftResult } from './actions.ts';
 import { canvasCommands } from './state.ts';
+import { describeNode } from './a11y.ts';
+import { EXECUTOR_LABEL } from './executors.ts';
+import type { RunOverlay } from '../chain-editor/contracts.ts';
 
 /** The list a node can be reordered in (`processes` or the rows of a container) and its index there. */
 function listOf(node: GraphNode): { list: string; index: number } | null {
@@ -33,12 +36,16 @@ const REORDER_HINT =
 export function ChainOutline({
   editor,
   adder,
-  editable
+  editable,
+  overlay
 }: {
   editor: ChainEditor;
   adder: AddProcess;
   editable: boolean;
+  /** A run shown on the graph: each process says its state. */
+  overlay?: RunOverlay | null;
 }) {
+  const descBase = useId();
   const chainId = editor.chain.id ?? '';
   const graph = editor.graph;
   const selection = useSelectionOf(chainId);
@@ -91,8 +98,19 @@ export function ChainOutline({
         <h2 className="text-xs font-semibold text-fg">Outline</h2>
         <span className="tabular text-2xs text-fg-3">{count}</span>
       </div>
-      <ul className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-1.5 pb-2">
-        {graph.nodes.map(node => {
+      <ul
+        aria-label={`Processes of ${chainId}`}
+        className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-1.5 pb-2"
+      >
+        {graph.nodes.map((node, index) => {
+          const descId = `${descBase}-${index}`;
+          const execKind = node.kind === 'process' ? executorKind(node.executor?.type, node.executor?.id) : undefined;
+          const description = describeNode(node, {
+            graph,
+            issues: issues.get(node.key),
+            run: overlay?.nodes[node.key],
+            executorLabel: execKind ? `${EXECUTOR_LABEL[execKind]} executor` : undefined
+          });
           const issue = issues.get(node.key);
           const active = selectedKey === node.key;
           const items = [];
@@ -199,7 +217,7 @@ export function ChainOutline({
                 }}
                 data-key={node.key}
                 aria-current={active || undefined}
-                aria-description={place ? REORDER_HINT : undefined}
+                aria-describedby={descId}
                 className={cn(
                   'flex h-8 w-full items-center gap-2 rounded-control px-2 text-left text-xs transition-colors hover:bg-tile',
                   active ? 'bg-tile text-fg ring-1 ring-accent-line' : 'text-fg-2',
@@ -208,15 +226,22 @@ export function ChainOutline({
                 )}
               >
                 {node.kind === 'process' && node.step !== undefined && (
-                  <span className="tabular w-3 shrink-0 text-right text-[10.5px] text-fg-4">{node.step}</span>
+                  <span className="tabular w-3 shrink-0 text-right text-[10.5px] text-fg-3">
+                    <span className="sr-only">Step </span>
+                    {node.step}
+                  </span>
                 )}
                 {icon}
                 <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">{label}</span>
                 {issue ? (
                   <StatusDot status={issue.level} label={`${issue.messages.length} problem(s)`} />
                 ) : (
-                  trailing && <span className="max-w-20 truncate text-[10.5px] text-fg-4">{trailing}</span>
+                  trailing && <span className="max-w-20 truncate text-[10.5px] text-fg-3">{trailing}</span>
                 )}
+                <span id={descId} hidden>
+                  {description}
+                  {place ? ` ${REORDER_HINT}` : ''}
+                </span>
               </button>
             </li>
           );

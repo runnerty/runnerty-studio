@@ -26,6 +26,7 @@ import { useEditorSelection } from '../chain-editor/selection.ts';
 import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, minimalExec, uniqueId } from './executors.ts';
 import type { AddAnchor } from './state.ts';
 import { canvasCommands } from './state.ts';
+import { announce } from '../../ui/announce.tsx';
 
 export interface AddProcess {
   executors: ModuleRef[];
@@ -82,8 +83,12 @@ export function useAddProcess(editor: ChainEditor | null): AddProcess {
         const key = result.key;
         const chainId = editor.chain.id ?? '';
         useEditorSelection.getState().select(chainId, { kind: 'node', key });
-        // The node exists once the new layout is there.
-        window.setTimeout(() => canvasCommands(chainId).reveal(key), 350);
+        announce(`Added ${result.key.split('/').pop()} (${executor.id})`);
+        // The node exists once the new layout is there: bring it into view and give it the keyboard focus.
+        window.setTimeout(() => {
+          canvasCommands(chainId).reveal(key);
+          canvasCommands(chainId).focus({ node: key });
+        }, 450);
       }
     },
     [editor, project.data?.modules]
@@ -136,7 +141,7 @@ export function AddProcessMenu({ adder, anchor, children, title, align = 'start'
             >
               <span className="flex min-w-0 items-center justify-between gap-2">
                 <span className="truncate font-mono text-[11.5px] text-fg">{executor.id}</span>
-                <span className="truncate text-[10.5px] text-fg-4">
+                <span className="truncate text-[10.5px] text-fg-3">
                   {(executor.type ?? '').replace(/^@runnerty-executor-/, '')}
                 </span>
               </span>

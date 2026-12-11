@@ -98,7 +98,7 @@ function NavItem({
 
 function SectionHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-1 flex h-5 items-center justify-between pl-2.5 pr-1">
+    <div className="mb-0.5 flex h-[24px] items-center justify-between pl-2.5 pr-1">
       <h2 className="text-2xs font-medium text-fg-3">{children}</h2>
       {action}
     </div>
@@ -248,7 +248,7 @@ function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
             <span
               className={cn(
                 'text-2xs group-hover/item:invisible group-focus-within/item:invisible',
-                active ? 'text-on-light/55' : 'text-fg-4 group-hover:text-fg-3'
+                active ? 'text-on-light/70' : 'text-fg-3'
               )}
             >
               {item.start}
@@ -323,7 +323,7 @@ function ChainList({ route }: { route: Route }) {
       {groups.map(group => (
         <div key={group.name || '-'} className="flex flex-col gap-px">
           {grouped && (
-            <h3 className="flex items-center gap-1.5 px-2.5 pt-1 pb-0.5 text-[10.5px] font-medium text-fg-4">
+            <h3 className="flex items-center gap-1.5 px-2.5 pt-1 pb-0.5 text-[10.5px] font-medium text-fg-3">
               <FolderTree className="size-3" aria-hidden="true" />
               {group.name || 'No namespace'}
             </h3>
@@ -458,7 +458,7 @@ export function Sidebar() {
                 aria-label="New chain"
                 title="New chain"
                 onClick={() => void openCreateChain()}
-                className="flex size-5 items-center justify-center rounded-[5px] text-fg-3 transition-colors hover:bg-tile-hover hover:text-fg"
+                className="flex size-[24px] items-center justify-center rounded-[5px] text-fg-3 transition-colors hover:bg-tile-hover hover:text-fg"
               >
                 <Plus className="size-3.5" />
               </button>

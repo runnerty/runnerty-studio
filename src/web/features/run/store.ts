@@ -20,6 +20,7 @@ import { api, ApiError, errorMessage, request } from '../../client/client.ts';
 import { onStudioEvent } from '../../client/events.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { toast } from '../../ui/index.ts';
+import { announce } from '../../ui/announce.tsx';
 import { chainStatusLabel, countStates, isActive, processStatusLabel } from './model.ts';
 
 /** Most log lines kept per run in the browser (the server keeps as many). */
@@ -112,7 +113,11 @@ function summary(run: RunSnapshot): string {
 }
 
 function notifyEnd(run: RunSnapshot): void {
-  if (onScreen(run)) return;
+  if (onScreen(run)) {
+    // No toast on the run's own screen; a screen reader still hears how it ended.
+    announce(`Run of ${run.chain} ${chainStatusLabel[run.status].toLowerCase()}: ${run.reason ?? summary(run)}`);
+    return;
+  }
   const tone =
     run.status === 'end'
       ? 'success'
@@ -138,6 +143,7 @@ export const useRunStore = create<RunsState>((set, get) => {
     const held = get().runs[run.id];
     if (held && run.revision <= held.revision) return false;
     if (held && isActive(held) && !isActive(run)) notifyEnd(run);
+    else if (!held && isActive(run) && get().status === 'ready') announce(`Run of ${run.chain} started`);
     return true;
   };
 

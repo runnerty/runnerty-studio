@@ -145,7 +145,7 @@ function UseList({ uses }: { uses: EnvUse[] }) {
           ) : (
             <span className="min-w-0 truncate font-mono text-fg-2">{use.label}</span>
           )}
-          <span className="shrink-0 font-mono text-2xs text-fg-4">
+          <span className="shrink-0 font-mono text-2xs text-fg-3">
             {use.fileId}:{use.line}
           </span>
         </li>
@@ -274,7 +274,7 @@ export function EnvironmentPage() {
                       {list.length ? (
                         <UseList uses={list} />
                       ) : (
-                        <span className="text-fg-4">Not read by the project files.</span>
+                        <span className="text-fg-3">Not read by the project files.</span>
                       )}
                     </Td>
                   </Tr>

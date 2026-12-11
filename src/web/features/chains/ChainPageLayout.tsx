@@ -24,6 +24,8 @@ export interface ChainPageLayoutProps {
   canvas: ReactNode;
   inspector?: ReactNode;
   bottomPanel?: ReactNode;
+  /** Escape inside the inspector (not in a menu or a code editor): back to the canvas. */
+  onInspectorEscape?: () => void;
 }
 
 export function ChainPageLayout({
@@ -33,7 +35,8 @@ export function ChainPageLayout({
   outline,
   canvas,
   inspector,
-  bottomPanel
+  bottomPanel,
+  onInspectorEscape
 }: ChainPageLayoutProps) {
   return (
     <div className="flex h-full min-h-[640px] flex-col">
@@ -51,9 +54,8 @@ export function ChainPageLayout({
         }}
       >
         {outline && (
-          <aside aria-label="Outline" className="min-h-0 overflow-hidden rounded-card border border-line bg-card">
-            {outline}
-          </aside>
+          // (the outline is a navigation landmark of its own)
+          <div className="min-h-0 overflow-hidden rounded-card border border-line bg-card">{outline}</div>
         )}
         <section
           aria-label="Chain"
@@ -62,12 +64,29 @@ export function ChainPageLayout({
           {canvas}
         </section>
         {inspector && (
-          <aside aria-label="Inspector" className="min-h-0 overflow-y-auto rounded-card border border-line bg-card">
+          <aside
+            aria-label="Inspector"
+            className="min-h-0 overflow-y-auto rounded-card border border-line bg-card"
+            onKeyDown={event => {
+              if (event.key !== 'Escape' || event.defaultPrevented || !onInspectorEscape) return;
+              const target = event.target as HTMLElement;
+              // Only what is really inside it (menus and popovers are portals), and not a code editor, whose
+              // Escape is the first half of leaving it with Tab.
+              if (!event.currentTarget.contains(target) || target.closest('.cm-editor')) return;
+              if (target.closest('[aria-expanded="true"]')) return;
+              event.preventDefault();
+              onInspectorEscape();
+            }}
+          >
             {inspector}
           </aside>
         )}
       </div>
-      {bottomPanel && <div className="shrink-0 px-6 pt-3 pb-4">{bottomPanel}</div>}
+      {bottomPanel && (
+        <section aria-label="Panels of the chain" className="shrink-0 px-6 pt-3 pb-4">
+          {bottomPanel}
+        </section>
+      )}
     </div>
   );
 }
@@ -141,24 +160,23 @@ export function ChainBottomPanel({
           aria-expanded={open}
         />
       </div>
-      {open && (
-        <div className="overflow-y-auto" style={{ height }}>
-          <TabsContent value="problems" className="h-full">
-            {problems}
+      {/* Collapsed, the panels stay (empty and hidden) so that each tab still controls its panel. */}
+      <div className="overflow-y-auto" style={open ? { height } : undefined} hidden={!open}>
+        <TabsContent value="problems" className="h-full">
+          {open && problems}
+        </TabsContent>
+        <TabsContent value="run" className="h-full">
+          {open && run}
+        </TabsContent>
+        <TabsContent value="next" className="h-full">
+          {open && next}
+        </TabsContent>
+        {tests !== undefined && (
+          <TabsContent value="tests" className="h-full">
+            {open && tests}
           </TabsContent>
-          <TabsContent value="run" className="h-full">
-            {run}
-          </TabsContent>
-          <TabsContent value="next" className="h-full">
-            {next}
-          </TabsContent>
-          {tests !== undefined && (
-            <TabsContent value="tests" className="h-full">
-              {tests}
-            </TabsContent>
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </Tabs>
   );
 }

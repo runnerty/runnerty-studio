@@ -500,7 +500,7 @@ function Section({ title, children, aside }: { title: string; children: ReactNod
   return (
     <section className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2 px-0.5">
-        <h3 className="text-2xs font-medium text-fg-3">{title}</h3>
+        <h2 className="text-2xs font-medium text-fg-3">{title}</h2>
         {aside && <div className="ml-auto">{aside}</div>}
       </div>
       {children}

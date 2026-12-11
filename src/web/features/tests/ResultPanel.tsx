@@ -33,6 +33,7 @@ import { addSimulation, renameKeyAt, renameSimulation } from './fixes.ts';
 import { JsonView } from './JsonView.tsx';
 import { nodeOfFailure, short } from './model.ts';
 import { FailureLines } from './parts.tsx';
+import { LevelIcon } from '../../app/diagnostics.tsx';
 import type { CaseState } from './store.ts';
 
 export type ResultTab = 'failures' | 'process' | 'notifications' | 'problems';
@@ -51,7 +52,7 @@ function Block({ title, children, aside }: { title: string; children: ReactNode;
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-center gap-2">
-        <h4 className="text-2xs font-medium text-fg-3">{title}</h4>
+        <h3 className="text-2xs font-medium text-fg-3">{title}</h3>
         {aside}
       </div>
       {children}
@@ -109,7 +110,7 @@ export function OutcomeBlock({ outcome }: { outcome: TestProcessOutcome }) {
       {received.length > 0 && (
         <Block
           title="received"
-          aside={<span className="text-2xs text-fg-4">params its executor got, expressions resolved</span>}
+          aside={<span className="text-2xs text-fg-3">params its executor got, expressions resolved</span>}
         >
           {received.map((params, index) => (
             <div key={index} className="flex flex-col gap-1">
@@ -264,9 +265,9 @@ function Overview({
                 {row.label}
               </button>
             </Td>
-            <Td>{row.status === '—' ? <span className="text-fg-4">—</span> : <StatusBadge status={row.status} />}</Td>
+            <Td>{row.status === '—' ? <span className="text-fg-3">—</span> : <StatusBadge status={row.status} />}</Td>
             <Td align="right" className="tabular">
-              {row.attempts ?? <span className="text-fg-4">—</span>}
+              {row.attempts ?? <span className="text-fg-3">—</span>}
             </Td>
             <Td className="max-w-[520px] truncate text-fg-3" title={row.note}>
               {row.note}
@@ -405,7 +406,7 @@ export function ResultPanel({
             ) : selectedNode && selectedNode.kind !== 'start' ? (
               <div className="px-4 py-3">
                 <div className="mb-3 flex items-center gap-2">
-                  <h3 className="font-mono text-[12.5px] font-semibold text-fg">{selectedNode.id}</h3>
+                  <h2 className="font-mono text-[12.5px] font-semibold text-fg">{selectedNode.id}</h2>
                   <Button size="sm" variant="subtle" icon={<ListChecks />} onClick={() => onSelect(null)}>
                     Every process
                   </Button>
@@ -532,7 +533,7 @@ export function ResultPanel({
 function ProblemItem({ tone, text, action }: { tone: 'error' | 'warning'; text: string; action?: ReactNode }) {
   return (
     <li className="flex items-start gap-3 px-4 py-2.5">
-      <StatusDot status={tone} size="sm" label={tone} className="mt-1.5" />
+      <LevelIcon level={tone} className="mt-px size-3" />
       <span className="min-w-0 flex-1 text-xs text-fg-2">{text}</span>
       {action}
     </li>

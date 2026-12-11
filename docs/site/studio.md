@@ -194,3 +194,7 @@ What the engine does not expose yet, and what the Studio does meanwhile, is list
 | Modules says "Bundled list (offline)"                   | It started with `--offline`, or GitHub could not be read: the list is the copy shipped with the Studio.        |
 | A state is `unknown`                                    | The engine did not report it (it ended or was stopped before). The log of the run has what it printed.         |
 | `An interrupted save was undone` at start               | The Studio was stopped while saving: the files were restored as they were before that save.                    |
+
+## Keyboard and accessibility
+
+Everything can be done with the keyboard. On a chain, **Tab** reaches the canvas once and the **arrow keys follow the graph**: → to a block that waits for the current one, ← back, ↑ and ↓ between siblings, **Home** to Start. **Enter** edits the block in the inspector and **Escape** comes back; **Shift+F10** (or the menu key) opens its actions; **A** adds a process after it and **L** makes another block wait for it, without dragging. Press **?** anywhere for the list of shortcuts. Each block tells a screen reader its executor, its place, what it waits for, its problems and its run state, and the Outline lists the same as text. Both themes meet WCAG 2.1 AA contrast. What was checked, and how, is in [the accessibility notes](https://github.com/runnerty/runnerty-studio/blob/main/docs/accessibility.md).

@@ -11,6 +11,7 @@ import {
   FlaskConical,
   History,
   KeyRound,
+  Keyboard,
   LayoutGrid,
   Monitor,
   Moon,
@@ -30,6 +31,8 @@ import {
 } from 'lucide-react';
 import { Kbd, cn } from '../ui/index.ts';
 import { THEME_LABEL, useTheme } from '../lib/theme.ts';
+import { keysOf, matches } from './keymap.ts';
+import { useShortcutsDialog } from './ShortcutsDialog.tsx';
 import type { ThemeSetting } from '../lib/theme.ts';
 import { useDocuments, useDirtyCount } from '../store/documents.ts';
 import {
@@ -100,7 +103,7 @@ function remember(id: string): void {
 export function useCommandPaletteShortcut(): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      if (matches('palette', event)) {
         event.preventDefault();
         const { open, setOpen } = useCommandPalette.getState();
         setOpen(!open);
@@ -135,6 +138,15 @@ function useCommands(): Command[] {
         icon: <Save />,
         keys: 'mod+s',
         run: () => void useDocuments.getState().save()
+      },
+      {
+        id: 'action:shortcuts',
+        section: 'Actions',
+        label: 'Keyboard shortcuts',
+        keywords: 'keys keyboard help accessibility',
+        icon: <Keyboard />,
+        keys: keysOf('shortcuts'),
+        run: () => useShortcutsDialog.getState().setOpen(true)
       },
       {
         id: 'action:validate',

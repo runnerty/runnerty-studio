@@ -38,12 +38,12 @@ function HistoryLine({ item, now }: { item: HistoryRun; now: number }) {
         {parts.length ? (
           parts.map(part => part.text).join(' · ')
         ) : (
-          <span className="text-fg-4" title={WHOLE_CHAIN_TITLE}>
+          <span className="text-fg-3" title={WHOLE_CHAIN_TITLE}>
             whole chain
           </span>
         )}
       </span>
-      {!session && <span className="shrink-0 text-2xs text-fg-4">earlier session</span>}
+      {!session && <span className="shrink-0 text-2xs text-fg-3">earlier session</span>}
     </span>
   );
 }

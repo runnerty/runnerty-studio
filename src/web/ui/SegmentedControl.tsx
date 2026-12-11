@@ -20,6 +20,8 @@ export interface SegmentedControlProps<T extends string> {
   className?: string;
   /** Stretch the segments to fill the width. */
   fill?: boolean;
+  /** Ids of the help text of the control (`aria-describedby`). */
+  describedBy?: string;
 }
 
 /** One choice among a few, as a dark track with the chosen segment as a white pill. Arrow keys move. */
@@ -30,7 +32,8 @@ export function SegmentedControl<T extends string>({
   label,
   size = 'md',
   className,
-  fill
+  fill,
+  describedBy
 }: SegmentedControlProps<T>) {
   return (
     <ToggleGroup.Root
@@ -40,6 +43,7 @@ export function SegmentedControl<T extends string>({
         if (next) onValueChange(next as T); // clicking the chosen one gives '': keep the choice
       }}
       aria-label={label}
+      aria-describedby={describedBy}
       className={cn('inline-flex rounded-control border border-line bg-tile p-[3px]', fill && 'flex w-full', className)}
     >
       {options.map(option => (

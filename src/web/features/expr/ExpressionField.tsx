@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { Annotation, Compartment, EditorState } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
@@ -36,6 +36,8 @@ export interface ExpressionFieldProps {
   placeholder?: string;
   disabled?: boolean;
   invalid?: boolean;
+  /** Sets `aria-required`. */
+  required?: boolean;
   language?: FieldLanguage;
   /** No "Resolves to" (secrets: their value is never shown). */
   noPreview?: boolean;
@@ -67,6 +69,7 @@ export function ExpressionField({
   placeholder,
   disabled = false,
   invalid,
+  required,
   language = 'text',
   noPreview,
   bare,
@@ -77,8 +80,14 @@ export function ExpressionField({
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
+  const aria = useRef(new Compartment());
+  const ownId = useId();
+  const previewId = `${ownId}-preview`;
+  const problemsId = `${ownId}-problems`;
+  const [previewOpen, setPreviewOpen] = useState(false);
   const callbacks = useRef({ onChange, onBlur });
   callbacks.current = { onChange, onBlur };
+  const ariaRef = useRef<AriaState>({ label, invalid: false, required: false });
   const scope = useExprScope();
   const { functions, known } = useFunctionCatalog();
   const multi = Boolean(multiline) || value.includes('\n');
@@ -106,12 +115,11 @@ export function ExpressionField({
       EditorView.contentAttributes.of({
         role: 'textbox',
         'aria-multiline': multi ? 'true' : 'false',
-        ...(labelledBy ? { 'aria-labelledby': labelledBy } : { 'aria-label': label }),
-        ...(describedBy ? { 'aria-describedby': describedBy } : {}),
         spellcheck: 'false',
         autocorrect: 'off',
         autocapitalize: 'off'
       }),
+      aria.current.of(ariaAttributes(ariaRef.current)),
       EditorView.updateListener.of(update => {
         if (update.focusChanged) {
           setFocused(update.view.hasFocus);
@@ -147,9 +155,9 @@ export function ExpressionField({
       view.destroy();
       viewRef.current = null;
     };
-    // Built once per shape; value, data and disabled are synced below.
+    // Built once per shape; value, data, disabled and the aria attributes are synced below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [multi, label, labelledBy, describedBy, placeholder]);
+  }, [multi, placeholder]);
 
   // Outside value → replace only the span that differs (the cursor stays where it was).
   useEffect(() => {
@@ -199,6 +207,24 @@ export function ExpressionField({
     viewRef.current?.dispatch({ effects: editable.current.reconfigure(editableExtensions(disabled)) });
   }, [disabled]);
 
+  // The name, the help and errors of the form, the problems under the field and the open "Resolves to".
+  const showProblems = !bare && problems.length > 0;
+  const described = [describedBy, showProblems ? problemsId : undefined, previewOpen ? previewId : undefined]
+    .filter(Boolean)
+    .join(' ');
+  const ariaState: AriaState = {
+    label,
+    labelledBy,
+    describedBy: described || undefined,
+    invalid: Boolean(invalid) || (showProblems && problems.some(problem => problem.level === 'error')),
+    required: Boolean(required)
+  };
+  ariaRef.current = ariaState;
+  const ariaKey = JSON.stringify(ariaState);
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: aria.current.reconfigure(ariaAttributes(ariaRef.current)) });
+  }, [ariaKey, multi, placeholder]);
+
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
   const insert = (text: string) => {
@@ -223,7 +249,15 @@ export function ExpressionField({
         focused ? 'opacity-100' : 'opacity-60 hover:opacity-100 focus-within:opacity-100'
       )}
     >
-      {!noPreview && <ResolvePopover expression={value} chainId={scope.chainId} trigger={<Equal />} />}
+      {!noPreview && (
+        <ResolvePopover
+          expression={value}
+          chainId={scope.chainId}
+          trigger={<Equal />}
+          id={previewId}
+          onOpenChange={setPreviewOpen}
+        />
+      )}
       {!compact && <FunctionCatalog onInsert={insert} disabled={disabled} trigger={<BookOpen />} />}
     </div>
   );
@@ -243,7 +277,7 @@ export function ExpressionField({
         ref={host}
         className={cn(
           'min-w-0',
-          !bare && (compact ? (noPreview ? '' : 'pr-7') : 'pr-12'),
+          !bare && (compact ? (noPreview ? '' : 'pr-[30px]') : 'pr-[56px]'),
           '[&_.cm-editor]:outline-none'
         )}
         style={multi ? { minHeight: `${rows * 18 + 12}px` } : undefined}
@@ -252,11 +286,11 @@ export function ExpressionField({
       {actions}
     </div>
   );
-  if (bare || problems.length === 0) return field;
+  if (!showProblems) return field;
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {field}
-      <ul className="flex flex-col gap-0.5" aria-label={`Problems of ${label}`}>
+      <ul id={problemsId} className="flex flex-col gap-0.5" aria-label={`Problems of ${label}`}>
         {problems.map(problem => (
           <li
             key={problem.message}
@@ -269,6 +303,23 @@ export function ExpressionField({
       </ul>
     </div>
   );
+}
+
+interface AriaState {
+  label: string;
+  labelledBy?: string;
+  describedBy?: string;
+  invalid: boolean;
+  required: boolean;
+}
+
+function ariaAttributes(state: AriaState): Extension {
+  return EditorView.contentAttributes.of({
+    ...(state.labelledBy ? { 'aria-labelledby': state.labelledBy } : { 'aria-label': state.label }),
+    ...(state.describedBy ? { 'aria-describedby': state.describedBy } : {}),
+    ...(state.invalid ? { 'aria-invalid': 'true' } : {}),
+    ...(state.required ? { 'aria-required': 'true' } : {})
+  });
 }
 
 function editableExtensions(disabled: boolean): Extension {

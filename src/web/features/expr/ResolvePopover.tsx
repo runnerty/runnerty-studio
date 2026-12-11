@@ -19,11 +19,16 @@ type State =
 export function ResolvePopover({
   expression,
   chainId,
-  trigger
+  trigger,
+  id,
+  onOpenChange
 }: {
   expression: string;
   chainId: string | null;
   trigger: ReactNode;
+  /** Id of the preview, so the field can point at it with aria-describedby while it is open. */
+  id?: string;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>({ status: 'idle' });
@@ -57,13 +62,14 @@ export function ResolvePopover({
       open={open}
       onOpenChange={next => {
         setOpen(next);
+        onOpenChange?.(next);
         if (!next) setState({ status: 'idle' });
       }}
     >
       <Popover.Trigger
         aria-label="Resolves to"
         title="Resolves to"
-        className="flex size-6 items-center justify-center rounded-[5px] text-fg-3 hover:bg-tile-hover hover:text-fg data-[state=open]:bg-tile-hover data-[state=open]:text-fg [&_svg]:size-3.5"
+        className="flex size-[24px] items-center justify-center rounded-[5px] text-fg-3 hover:bg-tile-hover hover:text-fg data-[state=open]:bg-tile-hover data-[state=open]:text-fg [&_svg]:size-3.5"
       >
         {trigger}
       </Popover.Trigger>
@@ -73,21 +79,22 @@ export function ResolvePopover({
           align="start"
           sideOffset={10}
           collisionPadding={12}
+          aria-label="Resolves to"
           className="rs-pop z-50 w-[320px] rounded-card border border-line-strong bg-raised p-3 shadow-float"
           onOpenAutoFocus={event => event.preventDefault()}
         >
-          <ResolveBody expression={expression} state={state} />
+          <ResolveBody id={id} expression={expression} state={state} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
   );
 }
 
-function ResolveBody({ expression, state }: { expression: string; state: State }) {
+function ResolveBody({ id, expression, state }: { id?: string; expression: string; state: State }) {
   const item = state.status === 'done' ? state.item : state.status === 'loading' ? state.previous : undefined;
   const error = state.status === 'done' ? (state.item?.error ?? state.error) : undefined;
   return (
-    <div className="flex flex-col gap-2.5" aria-live="polite">
+    <div id={id} className="flex flex-col gap-2.5" aria-live="polite">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-fg">Resolves to</h3>
         {state.status === 'loading' && <Spinner />}

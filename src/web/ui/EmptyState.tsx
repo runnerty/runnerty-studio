@@ -10,6 +10,8 @@ export interface EmptyStateProps {
   tone?: 'neutral' | 'error';
   className?: string;
   compact?: boolean;
+  /** The title is the heading of this level (1 when the empty state is the whole page). Default: plain text. */
+  heading?: 1 | 2 | 3;
 }
 
 /** What a region shows when it has nothing (or could not load): an icon in a tile, a title, one line, actions. */
@@ -20,8 +22,10 @@ export function EmptyState({
   actions,
   tone = 'neutral',
   className,
-  compact
+  compact,
+  heading
 }: EmptyStateProps) {
+  const Title = heading ? (`h${heading}` as const) : 'p';
   return (
     <div
       role={tone === 'error' ? 'alert' : undefined}
@@ -43,7 +47,7 @@ export function EmptyState({
         </div>
       )}
       <div className="flex max-w-md flex-col gap-1">
-        <p className="text-sm font-semibold text-fg">{title}</p>
+        <Title className="text-sm font-semibold text-fg">{title}</Title>
         {description && <div className="text-xs text-fg-3 text-balance">{description}</div>}
       </div>
       {actions && <div className="mt-1 flex items-center gap-2">{actions}</div>}
