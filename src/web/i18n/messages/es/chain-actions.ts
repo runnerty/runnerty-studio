@@ -66,6 +66,7 @@ export default {
   'form.emptyHint': 'Un proceso para empezar.',
   'form.sequence': 'Sequence',
   'form.sequenceHint': 'Dos pasos que se ejecutan uno tras otro.',
+  'form.webhook': 'Después, añadir un webhook (arrancarla con una petición HTTP)',
   'form.inlineNew': 'El plan contiene sus cadenas en línea: la cadena nueva va en <code>{file}</code>.',
   'form.inlineCopy': 'El plan contiene sus cadenas en línea: la copia va en <code>{file}</code>.',
   'form.thePlan': 'el plan',

@@ -19,7 +19,7 @@ export default {
   'code.bad-origin': 'Petición de otro origen rechazada.',
   'code.no-session': 'No hay sesión: abre la URL que muestra runnerty-studio.',
   'code.env-bad-name': 'Un nombre son letras, dígitos y _, y no empieza por un dígito.',
-  'code.env-bad-value': 'El valor tiene que ser un texto.',
+  'code.env-bad-value': 'El valor tiene que ser un texto (o una clave generada, no las dos cosas).',
   'code.env-value-line-break': 'El valor tiene un salto de línea: un fichero de entorno guarda una línea por valor.',
   'code.env-value-nul': 'El valor tiene un carácter NUL, que un fichero de entorno no puede guardar.',
   'code.env-value-quotes':

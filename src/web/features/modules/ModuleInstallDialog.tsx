@@ -363,7 +363,7 @@ export function ModuleInstallHost({ onDeclare }: { onDeclare?: (type: string) =>
           ? t.rich('useModule.then.addTrigger', { chain: chainName, code, mono })
           : t.rich('useModule.then.trigger', { chain: chainName, code, mono });
       default:
-        return t('other.then.module');
+        return module ? t('useModule.then.none') : t('other.then.module');
     }
   };
   const doneText = (id: string, process: string): ReactNode => {
@@ -399,6 +399,7 @@ export function ModuleInstallHost({ onDeclare }: { onDeclare?: (type: string) =>
     const outcome = state.outcome;
     if (!outcome?.unused) return null;
     if (outcome.unused === 'not-module') return t('other.done.notModule', { name });
+    if (module && outcome.unused === 'no-target') return t('useModule.done.installedOnly', { name });
     if (outcome.unused === 'other-kind')
       return t('other.done.otherKind', { name, kind: outcome.installed?.kind ?? '', wanted: kind ?? '' });
     return outcome.installed?.kind === 'unknown'
@@ -407,7 +408,9 @@ export function ModuleInstallHost({ onDeclare }: { onDeclare?: (type: string) =>
   };
 
   const title = module
-    ? t(TITLE[kind ?? 'executor'], { name: module.title })
+    ? kind
+      ? t(TITLE[kind], { name: module.title })
+      : t('useModule.title.none', { name: module.title })
     : kind
       ? t(`other.title.${kind}`)
       : t('other.title');

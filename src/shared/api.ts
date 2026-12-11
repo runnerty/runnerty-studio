@@ -40,7 +40,7 @@
  *   DELETE /api/engine/connect                                     -> 204
  *   GET  /api/engine                                               -> EngineWatch     (current state, polled by the server)
  *   GET  /api/env                                                  -> EnvStatus       (names and states, never values)
- *   POST /api/env/value          EnvValueRequest                   -> EnvStatus       (writes one value to the env file)
+ *   POST /api/env/value          EnvValueRequest                   -> EnvStatus       (writes one value, typed or generated)
  *   POST /api/env/from-example   EnvFromExampleRequest             -> EnvChange       (preview, or write with `write: true`)
  *   POST /api/env/example        EnvExampleRequest                 -> EnvChange       (.env.example: names, never values)
  *   POST /api/env/gitignore      EnvGitignoreRequest               -> EnvChange       (.gitignore: a line for the env file)
@@ -282,7 +282,13 @@ export interface EnvStatus {
  */
 export interface EnvValueRequest {
   name: string;
-  value: string;
+  /** The value typed (absent with `generate`). */
+  value?: string;
+  /**
+   * The server makes the value: a random key (32 bytes, base64url), written to the env file and never sent to the
+   * browser (an api key of a webhook server, read by whoever calls it from the env file).
+   */
+  generate?: 'key';
 }
 
 /** Copy the names of `.env.example` to the env file (creating it when missing); its values only with `values`. */

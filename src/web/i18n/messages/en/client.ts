@@ -26,7 +26,7 @@ export default {
   'code.bad-origin': 'Request from another origin refused.',
   'code.no-session': 'No session: open the URL printed by runnerty-studio.',
   'code.env-bad-name': 'A name is letters, digits and _, and does not start with a digit.',
-  'code.env-bad-value': 'The value must be a text.',
+  'code.env-bad-value': 'The value must be a text (or a generated key, not both).',
   'code.env-value-line-break': 'The value has a line break: an env file holds one line per value.',
   'code.env-value-nul': 'The value has a NUL character, which an env file cannot hold.',
   'code.env-value-quotes':

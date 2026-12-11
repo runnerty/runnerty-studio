@@ -139,6 +139,26 @@ The last entry of each picker, of the add-process menu, and the **Other npm pack
 
 The metadata comes from a plain HTTPS GET of the package's document to the npm registry of the project: the `npm_config_registry` variable, else the `registry` of the project's `.npmrc`, else `https://registry.npmjs.org/` (your user `.npmrc` is not read, and no credentials are sent). With `--offline` the registry is not read, so such a package cannot be looked up or installed from the Studio. Once it is installed, if it has a `schema.json` with `config` and `params` it is declared like an official module (from a picker, it is used there when it is of the picker's kind); if not, the Studio says it does not look like a Runnerty module and leaves it installed, declaring nothing.
 
+### Start a chain with a webhook
+
+**Add webhook…**, in the **Starts** tab of a chain (or **Then add a webhook** when you create one with **New chain**), makes the chain start on an HTTP request, step by step:
+
+1. **Server.** A server of `general.servers`, or a new one: `hooks`, on `127.0.0.1`, with its port and its api key read from the env file (`@ENV(HOOKS_PORT)`, `@ENV(HOOKS_APIKEY)`). The step says how requests prove who they are, and warns when the server has no api key (anyone who reaches its port can start the chain) or keeps it written in `config.json`. When `config.json` does not declare the server trigger, it is declared too; when `@runnerty/trigger-server` is not installed (it comes with `runnerty`, so it rarely happens), the step installs it first, as the pickers do.
+2. **Route.** A path and a method (`POST` by default; `GET`, `PUT`, `PATCH`, `DELETE` or any method, as `@runnerty/trigger-server` takes them). The wizard writes plain paths: a query (`?…`), parameters (`:id`, `*path`) and odd characters are refused, and so is a route that another chain already listens on (same server, path and method). The step shows where requests go (the endpoint of the server, then the path).
+3. **Env values.** The names the server reads from the env file, with their state and the write-only field of the Environment page: a value is written at once and never shown again. **Generate a key** has the Studio server make a random key (32 bytes) and write it, so it never reaches the browser.
+4. **Review.** The trigger added to the chain, and the server and the declaration added to `config.json`, as JSON. **Add webhook** applies it as one unsaved change, which you save or undo as usual.
+
+Then the wizard shows **a call to copy**, such as:
+
+```bash
+curl -X POST "http://127.0.0.1:${HOOKS_PORT}/hooks/new-order" \
+  -H "x-api-key: $HOOKS_APIKEY" \
+  -H 'content-type: application/json' \
+  -d '{"order_id":"A-1","quantity":2}'
+```
+
+Secrets are the names of shell variables, never their values (load them from the env file first, for example `set -a; . ./.env; set +a`). The body has one field per value the chain reads (the same list as the values form of **Run chain**), and you fill it in there; a `GET` sends them as the query. **Try it now** runs the chain once with that body as its custom values: a forced run, which uses the saved files (it saves first) and moves the servers to sockets, so no port is opened and the api key is not checked. How the trigger turns a request into values is approximated: the fields of the body become values, and Runnerty's own names (`CHAIN_…`, `PROCESS_…`) are left out.
+
 ### Schedules
 
 **Schedules** shows every occurrence of a period, by day, week or month, or as a list, computed by the project's own engine with its calendars; disallowed days and deadlines are marked. The time zone is the local one, the chain's or one you choose. The chains that do not depend on the date are listed apart, with what starts them.

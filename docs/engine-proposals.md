@@ -136,6 +136,14 @@ stayed `pending (manual)` for a whole start while live firings of the same chain
 
 **P29. `inspect --json` gives `starts: []`** for a chain with no trigger (the text output says "on demand").
 
+## Found while building the development aids
+
+**P38. `run -f CHAIN --trigger-payload body.json`.** A forced run with a request body (and query) turned into values
+as `@runnerty/trigger-server` does it (the fields of a JSON object, the query over them, Runnerty's own names and
+global values left out), to try a webhook without opening its port.
+_Meanwhile:_ the webhook wizard's "Try it now" gives the body as `--custom_values` and leaves out `CHAIN_…` and
+`PROCESS_…` itself; a `GET` gives its values as texts. The api key is not checked and the route is not matched.
+
 ## Small things found on the way
 
 - Every CLI call starts a detached check of the npm registry (`update-notifier` with `updateCheckInterval: 0`);

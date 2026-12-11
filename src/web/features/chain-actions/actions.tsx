@@ -20,6 +20,7 @@ import { getT, modelField, useT } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { Button, Dialog, toast } from '../../ui/index.ts';
 import { confirmProjectChange } from '../changes/index.ts';
+import { openWebhookWizard } from '../inspector/chain/WebhookWizard.tsx';
 import { ChainFormDialog, emptyForm, type ChainFormMode, type ChainFormValues } from './ChainFormDialog.tsx';
 import { currentProject, mountDialog } from './mount.tsx';
 
@@ -109,6 +110,8 @@ export async function openCreateChain(options: ChainActionOptions = {}): Promise
     if (!applied) continue;
     goTo(applied.chain ?? form.id, options);
     appliedToast(t('create.done'), applied, label);
+    // (the wizard is mounted by the chain page, where the new chain opens)
+    if (form.webhook && options.navigation !== 'none') openWebhookWizard(applied.chain ?? form.id);
     return applied.chain ?? form.id;
   }
 }

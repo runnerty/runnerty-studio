@@ -199,6 +199,9 @@ export default {
   'useExecutor.fill.description': 'The declaration of {id} reads these names with @ENV.',
 
   // Using a notifier or a trigger from its picker (Notify tab, chain notifications, defaults, Starts tab).
+  'useModule.title.none': 'Install {name}',
+  'useModule.then.none': 'Nothing is declared yet: the step that asked for it goes on once it is installed.',
+  'useModule.done.installedOnly': '{name} is installed. Nothing was declared yet: go back to where you were.',
   'useModule.title.notifier': 'Install {name} as a notifier',
   'useModule.title.trigger': 'Install {name} as a trigger',
   'useModule.then.notification':

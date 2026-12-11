@@ -11,7 +11,7 @@ import {
   type ProjectOperationResult
 } from '../../../shared/model/index.ts';
 import { modelField, modelText, useT } from '../../i18n/index.ts';
-import { Button, Dialog, Field, Input, cn } from '../../ui/index.ts';
+import { Button, Checkbox, Dialog, Field, Input, cn } from '../../ui/index.ts';
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
 
 export type ChainFormMode = 'create' | 'duplicate' | 'rename';
@@ -22,6 +22,8 @@ export interface ChainFormValues {
   template: ChainTemplate;
   /** The file path the user typed; null = the default (next to the other chain files). */
   filePath: string | null;
+  /** Create: open the webhook wizard for the new chain afterwards. */
+  webhook?: boolean;
 }
 
 export const emptyForm: ChainFormValues = { id: '', name: '', template: 'empty', filePath: null };
@@ -228,6 +230,11 @@ export function ChainFormDialog({
                 />
               </div>
             </fieldset>
+            <Checkbox
+              checked={values.webhook === true}
+              onCheckedChange={checked => setValues(v => ({ ...v, webhook: checked === true }))}
+              label={t('form.webhook')}
+            />
           </>
         )}
 

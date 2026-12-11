@@ -118,6 +118,33 @@ describe('POST /api/env/value', () => {
     expect(envText()).toBe('NEW_SECRET=abc\nOTHER=xyz\n');
   });
 
+  it('generates a key on the server, writes it and never sends it back', async () => {
+    const events = await listenEvents(studio);
+    const res = await studio.api('POST', '/api/env/value', { name: 'HOOKS_APIKEY', generate: 'key' });
+    expect(res.status).toBe(200);
+    expect((res.json as EnvStatus).names).toContainEqual({ name: 'HOOKS_APIKEY', set: true });
+    const key = envMap().get('HOOKS_APIKEY') ?? '';
+    // 32 random bytes in base64url: 43 characters, safe in a header and in an env file without quotes.
+    expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(res.text).not.toContain(key);
+    await waitFor(() => events.events.some(event => event.type === 'project'));
+    await sleep(300);
+    expect(events.raw()).not.toContain(key);
+    events.close();
+    // Another one each time.
+    await studio.api('POST', '/api/env/value', { name: 'HOOKS_APIKEY', generate: 'key' });
+    expect(envMap().get('HOOKS_APIKEY')).not.toBe(key);
+    // A value and a generated key together, or another kind of generated value, are refused.
+    for (const body of [
+      { name: 'HOOKS_APIKEY', generate: 'key', value: 'x' },
+      { name: 'HOOKS_APIKEY', generate: 'password' }
+    ]) {
+      const refused = await studio.api('POST', '/api/env/value', body);
+      expect(refused.status).toBe(400);
+      expect(refused.json.code).toBe('env-bad-value');
+    }
+  });
+
   it('refuses bad names and values with a reason, never with the value', async () => {
     const before = envText();
     const cases: [unknown, unknown, string][] = [

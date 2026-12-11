@@ -376,4 +376,16 @@ describe('a package outside the official list', () => {
     expect(state().phase).toBe('failed');
     expect(state().error).toContain('notifier');
   });
+
+  it('an official module with nothing to use it in (the webhook wizard) is installed only', async () => {
+    const { flow, deps, end, state } = setup({ modules: [SERVER], jobName: '@runnerty/trigger-server' });
+    const server = official('@runnerty/trigger-server', 'Server', 'trigger');
+    flow.request(server, { kind: 'none' });
+    await flow.confirm();
+    expect(deps.addModule).toHaveBeenCalledWith({ name: '@runnerty/trigger-server', scaffold: false });
+    end('done');
+    await settle();
+    expect(deps.apply).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({ phase: 'done', outcome: { unused: 'no-target', installed: SERVER } });
+  });
 });

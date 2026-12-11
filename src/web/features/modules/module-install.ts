@@ -162,6 +162,11 @@ export function createInstallFlow(deps: InstallDeps): InstallFlow {
         return;
       }
     }
+    // An official module with nothing to use it in (the webhook wizard installs the server trigger first): installed.
+    if (!other && !kind && installed) {
+      finish({ phase: 'done', error: undefined, outcome: { envNames: [], installed, unused: 'no-target' } });
+      return;
+    }
     if (!installed || (!other && installed.kind !== kind)) {
       finish({
         phase: 'failed',

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type {
@@ -160,9 +161,17 @@ export class EnvService {
   }
 
   async setValue(request: EnvValueRequest): Promise<EnvStatus> {
-    const { name, value } = request;
+    const { name, generate } = request;
     if (typeof name !== 'string' || !ENV_NAME.test(name))
       throw new HttpError(400, 'A name is letters, digits and _, and does not start with a digit.', 'env-bad-name');
+    if (generate !== undefined && (generate !== 'key' || request.value !== undefined))
+      throw new HttpError(
+        400,
+        'Give a value, or ask for a generated key ("generate": "key"), not both.',
+        'env-bad-value'
+      );
+    // A generated key is made here and never answered: the browser learns only that the name is set.
+    const value = generate === 'key' ? randomBytes(32).toString('base64url') : request.value;
     if (typeof value !== 'string') throw new HttpError(400, 'The value must be a text.', 'env-bad-value');
     const problem = envValueProblem(value);
     if (problem) {

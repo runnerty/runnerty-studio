@@ -59,6 +59,7 @@ import { ChainCanvas, ChainOutline, canvasCommands, useAddProcess, useDataFlow }
 import { openDeleteChain, openDuplicateChain, openRenameChain } from '../chain-actions/index.ts';
 import { PreviewDialog } from '../canvas/PreviewDialog.tsx';
 import { ModuleInstallHost } from '../modules/ModuleInstallDialog.tsx';
+import { WebhookWizardHost } from '../inspector/chain/WebhookWizard.tsx';
 import { Inspector } from '../inspector/index.ts';
 import { RunPanel, openRunDialog, useRunOverlay, useRunPanelRequest } from '../run/index.ts';
 import { ChainBottomPanel, ChainPageLayout } from './ChainPageLayout.tsx';
@@ -475,6 +476,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
       />
       <PreviewDialog chainId={id} open={previewOpen} onClose={() => setPreviewOpen(false)} />
       <ModuleInstallHost />
+      <WebhookWizardHost />
     </>
   );
 }

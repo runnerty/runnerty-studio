@@ -1,10 +1,10 @@
 import { useId, useMemo } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, Webhook, X } from 'lucide-react';
 import { isObject, type JsonPath } from '../../../../shared/jsonedit.ts';
 import { indexChain } from '../../../../shared/model/index.ts';
 import { getT, useT } from '../../../i18n/index.ts';
 
-import { IconButton, Select, type SelectOption } from '../../../ui/index.ts';
+import { Button, IconButton, Select, type SelectOption } from '../../../ui/index.ts';
 import {
   AddButton,
   EnumWidget,
@@ -26,6 +26,7 @@ import { Muted, Section } from '../parts.tsx';
 import { CronBuilder } from './schedule/CronBuilder.tsx';
 import { Calendars, Reading, ScheduleBuilder, configValue } from './schedule/ScheduleBuilder.tsx';
 import { TimeZonePicker } from './schedule/TimeZonePicker.tsx';
+import { openWebhookWizard } from './WebhookWizard.tsx';
 
 /** Triggers, depends_chains and deadlines: how and by when the chain starts. */
 export function StartsTab() {
@@ -86,6 +87,19 @@ export function StartsTab() {
                 options={picker.options(declaredOptions)}
                 className="w-full"
               />
+            )}
+            {chainId && (
+              <Button
+                size="sm"
+                variant="subtle"
+                icon={<Webhook />}
+                disabled={disabled}
+                aria-description={t('webhook.openHint')}
+                onClick={() => openWebhookWizard(chainId)}
+                className="self-start"
+              >
+                {t('webhook.open')}
+              </Button>
             )}
           </>
         )}

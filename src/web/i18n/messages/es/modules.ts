@@ -195,6 +195,9 @@ export default {
   'useExecutor.fill.title': 'Valores de {id}',
   'useExecutor.fill.description': 'La declaración de {id} lee estos nombres con @ENV.',
 
+  'useModule.title.none': 'Instalar {name}',
+  'useModule.then.none': 'Aún no se declara nada: el paso que lo pidió sigue cuando esté instalado.',
+  'useModule.done.installedOnly': '{name} está instalado. Aún no se ha declarado nada: vuelve a donde estabas.',
   'useModule.title.notifier': 'Instalar {name} como notifier',
   'useModule.title.trigger': 'Instalar {name} como trigger',
   'useModule.then.notification':
