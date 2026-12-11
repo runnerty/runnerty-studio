@@ -401,7 +401,7 @@ test('8. a rename reaches every file that names the id, previewed first', async 
 });
 
 test('9. schedules shows the next 20 and the limit of the CLI', async ({ page, studio }) => {
-  await openApp(page, studio, '/schedules');
+  await openApp(page, studio, '/schedules?view=list');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: 'Schedules' })).toBeVisible();
   const card = main
@@ -427,7 +427,7 @@ test('9b. relative times of the schedule never say "60 min"', async ({ page, stu
   const tenMinutes = 10 * 60_000;
   const mark = Math.floor(Date.now() / tenMinutes) * tenMinutes;
   await page.clock.setFixedTime(new Date(mark + 20_000));
-  await openApp(page, studio, '/schedules');
+  await openApp(page, studio, '/schedules?view=list');
   const card = page
     .getByRole('main')
     .locator('section')
