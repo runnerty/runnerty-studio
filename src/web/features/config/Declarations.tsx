@@ -41,6 +41,7 @@ import { UsageList } from './UsageList.tsx';
 import { sectionLabel } from './sections.ts';
 import { modelField, useT } from '../../i18n/index.ts';
 import type { MessageKey } from '../../i18n/index.ts';
+import { EnvStateBadge, EnvValueCell, envStateOf, useEnvStatus } from '../project/env.tsx';
 
 /** The words of a kind: `usedAs` (where the plan names one) and the section's description, translated when read. */
 const KIND_TEXT = {
@@ -563,8 +564,8 @@ export function envNameFor(owner: string, key: string): string {
 }
 
 /**
- * Moves a secret written in config.json to .env: the user adds the line to .env (the Studio never writes .env,
- * and never shows the value here), the field becomes `@ENV(NAME)`.
+ * Moves a secret written in config.json to .env: the user types its value in a write-only field (written to the env
+ * file at once, never shown again) or adds the line to .env, and the field becomes `@ENV(NAME)`.
  */
 export function MoveToEnvDialog({
   target,
@@ -578,6 +579,7 @@ export function MoveToEnvDialog({
   const fieldId = useId();
   const { set } = useConfig();
   const envNames = useEnvNames();
+  const env = useEnvStatus();
   const [name, setName] = useState('');
   const suggested = target ? envNameFor(target.owner, target.key) : '';
   const value = name || suggested;
@@ -642,6 +644,12 @@ export function MoveToEnvDialog({
               code: text => <code className="font-mono text-fg">{text}</code>
             })}
           </p>
+          {valid && env.data?.writable && (
+            <div className="mt-1.5 flex items-center gap-2">
+              <EnvStateBadge state={envStateOf(env.data, value)} />
+              <EnvValueCell key={value} name={value} state={envStateOf(env.data, value)} file={env.data.file} />
+            </div>
+          )}
         </li>
         <li>
           <p>

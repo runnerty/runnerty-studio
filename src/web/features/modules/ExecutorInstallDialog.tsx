@@ -5,8 +5,8 @@
  * where the inspector and the canvas are.
  */
 import type { ReactNode } from 'react';
-import { useState } from 'react';
-import { CircleAlert, CircleCheck, PackagePlus, Save, TerminalSquare } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CircleAlert, CircleCheck, KeyRound, PackagePlus, Save, TerminalSquare } from 'lucide-react';
 import { create, useStore } from 'zustand';
 import type { CatalogModule, ModuleInfo } from '../../../shared/api.ts';
 import { buildProjectModel } from '../../../shared/model/index.ts';
@@ -30,6 +30,7 @@ import { canvasCommands } from '../canvas/state.ts';
 import { Note } from '../forms/index.ts';
 import { JobView, addCommand } from './AddModuleDialog.tsx';
 import { createInstallFlow, type InstallState } from './executor-install.ts';
+import { EnvFill, fetchEnvStatus, unsetEnvNames } from '../project/env.tsx';
 import { planExecutorUse, type ExecutorTarget, type ExecutorUsePlan } from './executor-use.ts';
 
 /**
@@ -46,6 +47,35 @@ export function wantExecutorCatalog(): void {
 export function usePickerCatalog() {
   const wanted = useCatalogWanted(s => s.wanted);
   return useModuleCatalog({ enabled: wanted });
+}
+
+/** The values of a declaration made from the picker, asked for after its toast ("Fill in values"). */
+const useEnvFillRequest = create<{ request: { id: string; names: string[] } | null }>(() => ({ request: null }));
+
+/** The dialog of "Fill in values": the declaration's `@ENV` names that had no value, with their fields. */
+function EnvFillHost() {
+  const request = useEnvFillRequest(s => s.request);
+  const t = useT('modules');
+  const common = useT('common');
+  const close = () => useEnvFillRequest.setState({ request: null });
+  if (!request) return null;
+  return (
+    <Dialog
+      open
+      onOpenChange={open => !open && close()}
+      size="lg"
+      icon={<KeyRound />}
+      title={t('useExecutor.fill.title', { id: request.id })}
+      description={t('useExecutor.fill.description', { id: request.id })}
+      footer={
+        <Button variant="primary" onClick={close}>
+          {common('action.close')}
+        </Button>
+      }
+    >
+      <EnvFill names={request.names} autoFocus />
+    </Dialog>
+  );
 }
 
 /** After a process was added with the new executor: select it and bring it into view, as the add menu does. */
@@ -132,7 +162,6 @@ export function declareInstalledExecutor(
   target: ExecutorTarget,
   modules: readonly ModuleInfo[]
 ): void {
-  const t = getT('modules');
   const plan = planExecutorUse(currentProject(), module, target, modules);
   if (!plan.ok) {
     toast({ tone: 'warning', title: getT('chain-editor')('refused.title'), description: plan.message });
@@ -141,6 +170,14 @@ export function declareInstalledExecutor(
   const applied = applyProjectResult(plan.result, { label: undoLabel(plan.executorId, plan.processId) });
   if (!applied.ok) return;
   selectAdded(plan, target);
+  void fetchEnvStatus().then(status => {
+    const unset = status?.writable ? unsetEnvNames(status, plan.envNames) : [];
+    showDeclaredToast(plan, unset);
+  });
+}
+
+function showDeclaredToast(plan: Extract<ExecutorUsePlan, { ok: true }>, unset: string[]): void {
+  const t = getT('modules');
   toast({
     tone: 'success',
     title: t('useExecutor.toast.declared', { id: plan.executorId }),
@@ -153,7 +190,15 @@ export function declareInstalledExecutor(
         )}
         <span className="block">{t('useExecutor.toast.unsaved')}</span>
       </>
-    )
+    ),
+    ...(unset.length
+      ? {
+          action: {
+            label: t('useExecutor.toast.fillIn'),
+            onClick: () => useEnvFillRequest.setState({ request: { id: plan.executorId, names: unset } })
+          }
+        }
+      : {})
   });
 }
 
@@ -172,7 +217,7 @@ export function ExecutorInstallHost() {
   const catalog = usePickerCatalog();
   const [saving, setSaving] = useState(false);
   const { module, target, phase } = state;
-  if (!module || !target || phase === 'idle') return null;
+  if (!module || !target || phase === 'idle') return <EnvFillHost />;
 
   const name = module.name;
   const busyOther = active && active.id !== state.jobId ? active : undefined;
@@ -232,107 +277,128 @@ export function ExecutorInstallHost() {
   );
 
   return (
-    <Dialog
-      open={state.open}
-      onOpenChange={open => (open ? executorInstall.setOpen(true) : executorInstall.setOpen(false))}
-      size="lg"
-      icon={<PackagePlus />}
-      title={t('useExecutor.title', { name: module.title })}
-      description={module.description}
-      footer={footer}
-    >
-      {confirming ? (
-        <div className="flex flex-col gap-4 text-xs text-fg-2">
-          <div className="flex items-start gap-2.5 rounded-control border border-line bg-tile px-3 py-2.5">
-            <PackagePlus className="mt-0.5 size-4 shrink-0 text-fg-2" aria-hidden="true" />
-            <div className="min-w-0 flex-1 leading-relaxed">
-              <p className="font-medium text-fg">{t.rich('useExecutor.dependency', { name, code })}</p>
-              <p className="mt-1">{t.rich('useExecutor.npm', { em, mono })}</p>
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-2xs font-medium text-fg-3">{t('add.command')}</span>
-            <code className="flex items-center gap-2 rounded-control border border-line bg-tile px-3 py-2 font-mono text-[12px] text-fg">
-              <TerminalSquare className="size-3.5 shrink-0 text-fg-3" aria-hidden="true" />
-              {addCommand(name, false)}
-            </code>
-            {catalog.data?.source === 'bundled' && (
-              <span className="text-2xs text-fg-3">{t('useExecutor.offline')}</span>
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-2xs font-medium text-fg-3">{t('useExecutor.then')}</span>
-            <p className="leading-relaxed">
-              {target.kind === 'switch'
-                ? t.rich('useExecutor.then.switch', { process: processName, code, mono })
-                : t.rich('useExecutor.then.add', { code })}
-            </p>
-            <p className="leading-relaxed">{t('useExecutor.then.draft')}</p>
-          </div>
-          {pending.length > 0 && (
-            <div className="flex items-start gap-2.5 rounded-control border border-[color-mix(in_srgb,var(--rs-warning)_30%,transparent)] bg-warning-soft px-3 py-2.5">
-              <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-fg">{t('add.saveFirst')}</p>
-                <p className="mt-0.5 text-fg-2">
-                  {t('add.pending', {
-                    count: pending.length,
-                    files: `${pending
-                      .slice(0, 3)
-                      .map(file => file.id)
-                      .join(', ')}${pending.length > 3 ? '…' : ''}`
-                  })}
-                </p>
+    <>
+      <EnvFillHost />
+      <Dialog
+        open={state.open}
+        onOpenChange={open => (open ? executorInstall.setOpen(true) : executorInstall.setOpen(false))}
+        size="lg"
+        icon={<PackagePlus />}
+        title={t('useExecutor.title', { name: module.title })}
+        description={module.description}
+        footer={footer}
+      >
+        {confirming ? (
+          <div className="flex flex-col gap-4 text-xs text-fg-2">
+            <div className="flex items-start gap-2.5 rounded-control border border-line bg-tile px-3 py-2.5">
+              <PackagePlus className="mt-0.5 size-4 shrink-0 text-fg-2" aria-hidden="true" />
+              <div className="min-w-0 flex-1 leading-relaxed">
+                <p className="font-medium text-fg">{t.rich('useExecutor.dependency', { name, code })}</p>
+                <p className="mt-1">{t.rich('useExecutor.npm', { em, mono })}</p>
               </div>
             </div>
-          )}
-          {busyOther && <Note tone="warning">{t('add.busy', { name: busyOther.name })}</Note>}
-          {state.error && <Note tone="error">{t('add.refused', { message: state.error })}</Note>}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3 text-xs">
-          {job && <JobView job={job} installed={phase === 'done'} scaffold={false} declareNote={false} />}
-          {phase === 'declaring' && (
-            <p className="flex items-center gap-2 text-fg-3">
-              <Spinner /> {t('useExecutor.declaring')}
-            </p>
-          )}
-          {phase === 'done' && state.outcome && (
-            <div className="flex items-start gap-2.5 rounded-control border border-line bg-tile px-3 py-2.5 text-fg-2">
-              <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
-              <div className="min-w-0 flex-1 leading-relaxed">
-                <p className="text-fg">
-                  {t.rich(target.kind === 'switch' ? 'useExecutor.done.switch' : 'useExecutor.done.add', {
-                    id: state.outcome.executorId,
-                    process: state.outcome.processId,
-                    code,
-                    mono
-                  })}
-                </p>
-                {state.outcome.envNames.length > 0 && (
-                  <p className="mt-1">
-                    {t('useExecutor.envNames', {
-                      count: state.outcome.envNames.length,
-                      names: state.outcome.envNames.join(', ')
+            <div className="flex flex-col gap-1.5">
+              <span className="text-2xs font-medium text-fg-3">{t('add.command')}</span>
+              <code className="flex items-center gap-2 rounded-control border border-line bg-tile px-3 py-2 font-mono text-[12px] text-fg">
+                <TerminalSquare className="size-3.5 shrink-0 text-fg-3" aria-hidden="true" />
+                {addCommand(name, false)}
+              </code>
+              {catalog.data?.source === 'bundled' && (
+                <span className="text-2xs text-fg-3">{t('useExecutor.offline')}</span>
+              )}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-2xs font-medium text-fg-3">{t('useExecutor.then')}</span>
+              <p className="leading-relaxed">
+                {target.kind === 'switch'
+                  ? t.rich('useExecutor.then.switch', { process: processName, code, mono })
+                  : t.rich('useExecutor.then.add', { code })}
+              </p>
+              <p className="leading-relaxed">{t('useExecutor.then.draft')}</p>
+            </div>
+            {pending.length > 0 && (
+              <div className="flex items-start gap-2.5 rounded-control border border-[color-mix(in_srgb,var(--rs-warning)_30%,transparent)] bg-warning-soft px-3 py-2.5">
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-fg">{t('add.saveFirst')}</p>
+                  <p className="mt-0.5 text-fg-2">
+                    {t('add.pending', {
+                      count: pending.length,
+                      files: `${pending
+                        .slice(0, 3)
+                        .map(file => file.id)
+                        .join(', ')}${pending.length > 3 ? '…' : ''}`
                     })}
                   </p>
-                )}
-                <p className="mt-1">{t('useExecutor.unsaved')}</p>
+                </div>
               </div>
-            </div>
-          )}
-          {phase === 'failed' && (
-            <>
-              {state.error && <Note tone="error">{state.error}</Note>}
-              <Note tone="warning">
-                {target.kind === 'switch'
-                  ? t('useExecutor.kept.switch', { process: processName })
-                  : t('useExecutor.kept.add')}
-              </Note>
-            </>
-          )}
-        </div>
-      )}
-    </Dialog>
+            )}
+            {busyOther && <Note tone="warning">{t('add.busy', { name: busyOther.name })}</Note>}
+            {state.error && <Note tone="error">{t('add.refused', { message: state.error })}</Note>}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3 text-xs">
+            {job && <JobView job={job} installed={phase === 'done'} scaffold={false} declareNote={false} />}
+            {phase === 'declaring' && (
+              <p className="flex items-center gap-2 text-fg-3">
+                <Spinner /> {t('useExecutor.declaring')}
+              </p>
+            )}
+            {phase === 'done' && state.outcome && (
+              <div className="flex items-start gap-2.5 rounded-control border border-line bg-tile px-3 py-2.5 text-fg-2">
+                <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+                <div className="min-w-0 flex-1 leading-relaxed">
+                  <p className="text-fg">
+                    {t.rich(target.kind === 'switch' ? 'useExecutor.done.switch' : 'useExecutor.done.add', {
+                      id: state.outcome.executorId,
+                      process: state.outcome.processId,
+                      code,
+                      mono
+                    })}
+                  </p>
+                  {state.outcome.envNames.length > 0 && (
+                    <p className="mt-1">
+                      {t('useExecutor.envNames', {
+                        count: state.outcome.envNames.length,
+                        names: state.outcome.envNames.join(', ')
+                      })}
+                    </p>
+                  )}
+                  <p className="mt-1">{t('useExecutor.unsaved')}</p>
+                </div>
+              </div>
+            )}
+            {phase === 'done' && state.outcome && <DoneEnvFill names={state.outcome.envNames} />}
+            {phase === 'failed' && (
+              <>
+                {state.error && <Note tone="error">{state.error}</Note>}
+                <Note tone="warning">
+                  {target.kind === 'switch'
+                    ? t('useExecutor.kept.switch', { process: processName })
+                    : t('useExecutor.kept.add')}
+                </Note>
+              </>
+            )}
+          </div>
+        )}
+      </Dialog>
+    </>
   );
+}
+
+/** The done step's names without a value when it was reached (kept, so a name filled in stays, as "set"). */
+function DoneEnvFill({ names }: { names: string[] }) {
+  const [unset, setUnset] = useState<string[] | null>(null);
+  const key = names.join(',');
+  useEffect(() => {
+    let live = true;
+    void fetchEnvStatus().then(status => {
+      if (live) setUnset(status?.writable ? unsetEnvNames(status, names) : []);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return unset?.length ? <EnvFill names={unset} /> : null;
 }

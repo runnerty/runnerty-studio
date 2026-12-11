@@ -15,7 +15,7 @@ import { envFileOf } from './project.ts';
 export interface WatcherOptions {
   load: () => Promise<FileDoc[]>;
   onFiles: (changed: FileDoc[], removed: string[]) => void;
-  /** Env names, package.json, installed modules or the config changed. */
+  /** Env names, .env.example, .gitignore, package.json, installed modules or the config changed. */
   onProject: () => void;
   debounceMs?: number;
   /**
@@ -25,7 +25,7 @@ export interface WatcherOptions {
   pollMs?: number;
 }
 
-const ALLOWED_DOT_FILES = /^\.(env(\..+)?|prettierrc(\..+)?|editorconfig)$/;
+const ALLOWED_DOT_FILES = /^\.(env(\..+)?|prettierrc(\..+)?|editorconfig|gitignore)$/;
 
 export class ProjectWatcher {
   private readonly project: ProjectContext;
@@ -101,6 +101,9 @@ export class ProjectWatcher {
     const name = path.basename(file);
     if (
       file === envFileOf(this.project) ||
+      // What the Environment page shows of them (names of the example, whether .gitignore covers the env file).
+      relative === '.env.example' ||
+      relative === '.gitignore' ||
       relative === 'package.json' ||
       relative === 'node_modules/.package-lock.json'
     ) {

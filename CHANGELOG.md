@@ -48,6 +48,11 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   installed: picking one declares it (installing it first, after a confirmation that it becomes a dependency of the
   project) and uses it, as an unsaved change. The environment page shows the names of the env file and whether each
   one is set, never their values.
+- **Secrets in the env file, write only.** The Environment page lists every name the project reads with `@ENV`
+  (and those of the env file and `.env.example`) with its state, and a password field to set a value: written to the
+  env file at once (one `NAME=value` line, the rest of the file kept, `0600` when created), never sent back to the
+  browser. Declaring a module (Config, Modules, the executor picker) ends with the values its declaration reads.
+  `.env` from `.env.example`, the project's names into `.env.example`, and the env file into `.gitignore`, previewed.
 - **Schedules.** Day, week and month views of every occurrence in a period, computed by the project's own engine,
   with calendars and deadlines; the next occurrences from `runnerty explain`; a schedule builder (presets or cron
   fields, time zone, the next occurrences of the draft).
@@ -76,6 +81,7 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   `SameSite=Strict` cookie; every request checks the `Host` header, and every request that changes something also its
   origin and a header of the Studio. The app is served with a strict Content-Security-Policy.
 - It reads and writes inside the project only, and writes only the config, the plan, the chain files and the test
-  files (and its own state in `.runnerty/studio/`).
+  files (and its own state in `.runnerty/studio/`); from the Environment page, values of the env file, names of
+  `.env.example` and a line of `.gitignore`. A value of the env file never reaches the browser.
 - It runs nothing but the project's `runnerty`, without a shell and with fixed argument forms.
 - The values of the env file never leave the server.

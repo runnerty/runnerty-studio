@@ -14,7 +14,9 @@ reader. This page says what was checked, how, and what is known not to be there.
   the Map, Schedules (list, day, week, month), the scheduler's registry and a firing, Runs and a run detail, Watch,
   Tests (a file, a case and its editor, coverage), every section of Config, Modules, Environment, Problems and the
   page for an unknown address. Any violation fails the test. `A11Y_REPORT=<file>` writes every violation found to
-  a file, for an audit.
+  a file, for an audit. `e2e/env-secrets.e2e.ts` adds the states of the Environment page (values to fill in, a
+  refused value) and its dialogs (`.env` from `.env.example`, `.env.example`, `.gitignore`, the values of a module
+  just declared), in English and, in both themes, in Spanish.
 - **The keyboard alone**, in the same file: no click, no hover, no drag; only key presses after loading a page.
   1. From the Overview to a chain, then along its blocks with the arrow keys, checking the name and the
      description of each block; Enter to the inspector and Escape back.

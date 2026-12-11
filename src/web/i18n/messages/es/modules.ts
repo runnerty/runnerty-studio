@@ -140,10 +140,15 @@ export default {
     'Rellenado con el ejemplo del módulo. Los secretos van como @ENV(NAME): sus valores se quedan en .env.',
   'declare.noSample': 'El módulo no tiene ejemplo: rellena lo que necesita.',
   'declare.missingEnv': {
-    one: 'Aún no está en .env: {names}. Añádelo tú a .env (NAME=value); el Studio nunca escribe .env.',
-    many: 'Aún no están en .env: {names}. Añádelos tú a .env (NAME=value); el Studio nunca escribe .env.',
-    other: 'Aún no están en .env: {names}. Añádelos tú a .env (NAME=value); el Studio nunca escribe .env.'
+    one: 'Aún sin valor en el fichero de entorno: {names}. Tras declararlo, lo rellenas aquí: va al fichero de entorno, nunca a config.json.',
+    many: 'Aún sin valor en el fichero de entorno: {names}. Tras declararlo, los rellenas aquí: van al fichero de entorno, nunca a config.json.',
+    other:
+      'Aún sin valor en el fichero de entorno: {names}. Tras declararlo, los rellenas aquí: van al fichero de entorno, nunca a config.json.'
   },
+  'declare.env.title': 'Conectar {id}: sus valores',
+  'declare.env.description':
+    'La declaración de {id} lee estos nombres con @ENV. Rellénalos ahora, o más tarde en Entorno.',
+  'declare.env.done': 'Hecho',
   'declare.done': '{id} declarado',
   'declare.done.description': 'En config.json, sin guardar: guarda para escribirlo.',
   'declare.openInConfig': 'Abrir en Configuración',
@@ -156,9 +161,9 @@ export default {
     'La lista oficial que ves es la copia incluida (sin conexión). La instalación en sí sigue necesitando la red.',
   'useExecutor.then': 'Después',
   'useExecutor.then.switch':
-    'El Studio lo declara en config.json a partir del ejemplo del módulo, con los secretos como <code>@ENV(NAME)</code> (tú rellenas .env), y cambia <mono>{process}</mono> a él.',
+    'El Studio lo declara en config.json a partir del ejemplo del módulo, con los secretos como <code>@ENV(NAME)</code> (tú rellenas sus valores a continuación), y cambia <mono>{process}</mono> a él.',
   'useExecutor.then.add':
-    'El Studio lo declara en config.json a partir del ejemplo del módulo, con los secretos como <code>@ENV(NAME)</code> (tú rellenas .env), y añade un proceso con él.',
+    'El Studio lo declara en config.json a partir del ejemplo del módulo, con los secretos como <code>@ENV(NAME)</code> (tú rellenas sus valores a continuación), y añade un proceso con él.',
   'useExecutor.then.draft':
     'Ambos son cambios sin guardar que revisas y guardas como siempre. Descartarlos después no desinstala el módulo: la dependencia se queda en package.json.',
   'useExecutor.install': 'Instalar y usar',
@@ -167,9 +172,9 @@ export default {
   'useExecutor.done.switch': '<code>{id}</code> declarado en config.json y <mono>{process}</mono> cambiado a él.',
   'useExecutor.done.add': '<code>{id}</code> declarado en config.json y <mono>{process}</mono> añadido con él.',
   'useExecutor.envNames': {
-    one: 'Su declaración lee {names} de .env: añádelo allí (NAME=value) antes de ejecutar.',
-    many: 'Su declaración lee {names} de .env: añádelos allí (NAME=value) antes de ejecutar.',
-    other: 'Su declaración lee {names} de .env: añádelos allí (NAME=value) antes de ejecutar.'
+    one: 'Su declaración lee {names} del fichero de entorno.',
+    many: 'Su declaración lee {names} del fichero de entorno.',
+    other: 'Su declaración lee {names} del fichero de entorno.'
   },
   'useExecutor.unsaved':
     'Son cambios sin guardar: guarda para escribirlos. Si los descartas, el módulo sigue instalado (package.json conserva la dependencia).',
@@ -185,5 +190,8 @@ export default {
   'useExecutor.toast.declared': 'Executor {id} declarado y en uso',
   'useExecutor.toast.unsaved': 'Cambios sin guardar en config.json y en la cadena: guarda para escribirlos.',
   'useExecutor.toast.failed': 'No se ha podido añadir {name}',
-  'useExecutor.toast.show': 'Mostrar'
+  'useExecutor.toast.show': 'Mostrar',
+  'useExecutor.toast.fillIn': 'Rellenar valores',
+  'useExecutor.fill.title': 'Valores de {id}',
+  'useExecutor.fill.description': 'La declaración de {id} lee estos nombres con @ENV.'
 } satisfies Translation<typeof en>;

@@ -3,6 +3,10 @@ import type { AddressInfo } from 'node:net';
 import type {
   BackfillRequest,
   EngineConnectRequest,
+  EnvExampleRequest,
+  EnvFromExampleRequest,
+  EnvGitignoreRequest,
+  EnvValueRequest,
   ExplainRequest,
   ExprRequest,
   FileDoc,
@@ -22,6 +26,8 @@ import type { ProjectContext } from './context.ts';
 import { loadDocuments, readFileDoc } from './documents.ts';
 import { explain, expr, FunctionCatalog, inspect } from './engine.ts';
 import { EngineWatcher, type EngineWatchOptions } from './engine-watch.ts';
+import { EnvService } from './env.ts';
+import type { AtomicWriteHooks } from './env-file.ts';
 import { EventHub } from './events.ts';
 import { checkPackageName, ModuleAdder, type ModuleAdderOptions } from './module-add.ts';
 import { EnvRedactor, ProjectInfoSource, readEnvEntries, refreshPlanPath, STUDIO_VERSION } from './project.ts';
@@ -64,6 +70,8 @@ export interface StudioServerOptions {
   scheduler?: SchedulerOptions;
   /** The watch of a running engine (tests). */
   engineWatch?: EngineWatchOptions;
+  /** Fault injection for the writes of the env file, .env.example and .gitignore (tests). */
+  envHooks?: AtomicWriteHooks;
 }
 
 export interface StudioServer {
@@ -285,6 +293,19 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
     return adder.start(body);
   };
 
+  // ───────────── environment ─────────────
+
+  const env = new EnvService(project, {
+    load: () => loadDocuments(project),
+    // The redactor learns a new value before anything else is answered (a run log printed right after hides it);
+    // the browser reads the names again. The watcher sees the change too, and says the same.
+    written: async () => {
+      await refreshRedactor();
+      hub.send({ type: 'project' });
+    },
+    hooks: options.envHooks
+  });
+
   // ───────────── routes ─────────────
 
   const router = new Router()
@@ -409,6 +430,17 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       return undefined;
     })
     .get('/api/engine', () => engineWatch.get())
+    .get('/api/env', () => env.status())
+    .post('/api/env/value', async ({ body }) => env.setValue(asObject(await body()) as unknown as EnvValueRequest))
+    .post('/api/env/from-example', async ({ body }) =>
+      env.fromExample(asObject(await body()) as unknown as EnvFromExampleRequest)
+    )
+    .post('/api/env/example', async ({ body }) =>
+      env.updateExample(asObject(await body()) as unknown as EnvExampleRequest)
+    )
+    .post('/api/env/gitignore', async ({ body }) =>
+      env.gitignore(asObject(await body()) as unknown as EnvGitignoreRequest)
+    )
     .get('/api/events', ({ req, res }) => {
       hub.connect(req, res);
       return undefined;
