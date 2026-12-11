@@ -371,6 +371,10 @@ test.describe('runs', () => {
   test('an iterable chain with input values is followed from its log only', async ({ page, studio }) => {
     await openChain(page, studio, 'ITER');
     await runFromDialog(page, 'ITER', async dialog => {
+      await dialog
+        .getByRole('radiogroup', { name: 'Edit the input values as' })
+        .getByRole('radio', { name: 'JSON' })
+        .click();
       await replaceText(
         page,
         dialog.getByRole('textbox', { name: 'Input values' }),

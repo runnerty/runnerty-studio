@@ -147,6 +147,16 @@ async function planOf(project: ProjectContext): Promise<{ plan: Json; planDir: s
 
 /** Reads the plan of the project and returns the shape of one chain, or throws `ChainShapeError`. */
 export async function loadChainShape(project: ProjectContext, chainId: string): Promise<ChainShape> {
+  return shapeOfChain(await findChain(project, chainId));
+}
+
+/** The `input` of a chain as it is written (an iterable chain maps each element with it). */
+export async function loadChainInput(project: ProjectContext, chainId: string): Promise<unknown> {
+  return (await findChain(project, chainId)).input;
+}
+
+/** The chain as it is written, from the plan of the project; or throws `ChainShapeError`. */
+async function findChain(project: ProjectContext, chainId: string): Promise<Json> {
   const { plan, planDir } = await planOf(project);
   const chains = Array.isArray(plan.chains) ? plan.chains : [];
   const problems: string[] = [];
@@ -161,7 +171,7 @@ export async function loadChainShape(project: ProjectContext, chainId: string): 
       problems.push((error as Error).message);
       continue;
     }
-    if (chain.id === chainId) return shapeOfChain(chain);
+    if (chain.id === chainId) return chain;
   }
   const unread = problems.length ? ` (some chain files could not be read: ${problems.join('; ')})` : '';
   throw new ChainShapeError(`The chain ${chainId} is not in the plan${unread}.`);

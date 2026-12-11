@@ -398,7 +398,7 @@ export class RunManager implements RunService {
       }
       if (await this.#ownerAlive(record)) continue;
       await endOrphan(record);
-      await this.#recordOrphan(record);
+      if (record.kind !== 'connection-test') await this.#recordOrphan(record);
       for (const socketDir of Array.isArray(record.socketDirs) ? record.socketDirs : []) {
         if (isOurSocketDir(socketDir)) await rm(socketDir, { recursive: true, force: true });
       }

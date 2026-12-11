@@ -36,7 +36,12 @@
  *   POST /api/engine/connect      EngineConnectRequest             -> EngineWatch
  *   DELETE /api/engine/connect                                     -> 204
  *   GET  /api/engine                                               -> EngineWatch     (current state, polled by the server)
- *   GET  /api/events                                               -> text/event-stream of StudioEvent (one JSON per `data:` line)
+ *   GET  /api/chains/:id/reads                                     -> ChainReads      (what is on disk)
+ *   GET  /api/value-sets?chain=ID                                  -> ValueSetList
+ *   POST /api/value-sets         ValueSetSaveRequest               -> ValueSetList
+ *   DELETE /api/value-sets?chain=ID&name=NAME                      -> ValueSetList
+ *   POST /api/connections/test   ConnectionTestRequest             -> ConnectionTestResult
+ *   GET  /api/events                                             -> text/event-stream of StudioEvent (one JSON per `data:` line)
  */
 
 /** Header that every mutating request must carry. */
@@ -535,6 +540,91 @@ export interface RunRequest {
   forceProcessDependents?: boolean;
   /** `--force_chain_dependents`: also run the chains that depend on this one. */
   forceChainDependents?: boolean;
+}
+
+// ───────────────────────────── Values a chain reads, and saved sets of them ─────────────────────────────
+
+/** A value name that a chain reads and that nothing defines (not the chain, the config nor the engine). */
+export interface ChainRead {
+  name: string;
+  /** Read through `@REQUIRED(@GV(name), …)`: the chain fails without it. */
+  required: boolean;
+  /** Where it is read (`CHAIN › PROCESS › exec.values[0]`), as `runnerty expr` says it; at most a few. */
+  where: string[];
+}
+
+/**
+ * What a chain reads from outside, from `runnerty expr --chain … --process …` of every process (and of the rows of
+ * its for_each) on disk: the `uses` that are `not found` become `reads`; the names the engine sets while it runs
+ * (`CHAIN_…`, `PROCESS_…`; not the outputs, files and rows of its processes) are listed in `engine`.
+ */
+export interface ChainReads {
+  chain: string;
+  reads: ChainRead[];
+  engine: string[];
+  /** The fields an iterable chain reads from each element of its input values (`input: [{ "name": "field" }]`). */
+  inputFields: string[];
+  iterable: boolean;
+  /** Some processes could not be asked (the reads may be incomplete): what runnerty said. */
+  errors?: string[];
+}
+
+/** Values saved by name for a chain: in `.runnerty/studio/value-sets/`, never in the project's files. */
+export interface ValueSet {
+  name: string;
+  customValues?: Record<string, unknown>;
+  inputValues?: Record<string, unknown>[];
+  savedAt: string;
+}
+
+export interface ValueSetList {
+  chain: string;
+  sets: ValueSet[];
+}
+
+export interface ValueSetSaveRequest {
+  chain: string;
+  name: string;
+  customValues?: Record<string, unknown>;
+  inputValues?: Record<string, unknown>[];
+}
+
+// ───────────────────────────── Testing a connection ─────────────────────────────
+
+/**
+ * Executor types whose connection can be tested: a shadow chain of one process with the fixed command `SELECT 1`,
+ * run with the saved config and the project's env file (until the engine has a `check` command of its own).
+ */
+export const CONNECTION_TEST_TYPES = ['@runnerty-executor-mysql', '@runnerty-executor-sqlserver'] as const;
+
+/** How long a connection test may take, engine start included. */
+export const CONNECTION_TEST_TIMEOUT_MS = 15_000;
+
+export interface ConnectionTestRequest {
+  /** Id of an executor declared in config.json on disk. */
+  executor: string;
+}
+
+/**
+ * The outcome of a connection test. Never the resolved config: `ok` with how long the query took (as the engine
+ * timed the process), or the error the module gave (`detail`, env values hidden) with the Studio's own sentence.
+ */
+export type ConnectionTestResult =
+  | { ok: true; executor: string; ms: number }
+  | ({
+      ok: false;
+      executor: string;
+      /** `module`: the module answered an error; `timeout`: no answer in time; `engine`: the engine did not run it. */
+      reason: 'module' | 'timeout' | 'engine';
+      /** The text of the module's error, as the engine reported it. */
+      detail?: string;
+    } & ServerTextFields);
+
+/** The Studio's sentence for a failed connection test (see `ServerText`). */
+export interface ServerTextFields {
+  error: string;
+  errorCode?: string;
+  errorParams?: ServerParams;
 }
 
 /**

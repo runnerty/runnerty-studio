@@ -509,6 +509,11 @@ async function runChain(page: Page, chain: string, customValues?: string): Promi
     .getByRole('listitem')
     .evaluateAll(items => items.map(item => (item.textContent ?? '').trim()));
   if (customValues !== undefined) {
+    // (the values form shows when the chain reads values: the JSON view takes the text as it is)
+    await dialog
+      .getByRole('radiogroup', { name: 'Edit the custom values as' })
+      .getByRole('radio', { name: 'JSON' })
+      .click();
     await replaceText(page, dialog.getByRole('textbox', { name: 'Custom values' }), customValues);
   }
   await dialog.getByRole('button', { name: 'Run', exact: true }).click();

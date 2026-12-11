@@ -31,10 +31,13 @@ import { prepareSave } from './save.ts';
 import { SchedulerService, type SchedulerOptions } from './scheduler.ts';
 import { ScheduleOccurrencesService, type OccurrencesOptions } from './schedules.ts';
 import { removeStaleShadows } from './shadow.ts';
+import { chainReads } from './reads.ts';
+import { ConnectionTester, type ConnectionTesterOptions } from './runs/connection-test.ts';
 import { serveStatic, defaultWebDir } from './static.ts';
 import { runTests } from './tests.ts';
 import { recoverInterruptedSaves, transactionalWrite, type Recovery, type TxHooks } from './txsave.ts';
 import { draftSetOf, newErrors, Validator } from './validate.ts';
+import { ValueSetStore } from './value-sets.ts';
 import { ProjectWatcher } from './watch.ts';
 
 export interface StudioServerOptions {
@@ -64,6 +67,8 @@ export interface StudioServerOptions {
   scheduler?: SchedulerOptions;
   /** The watch of a running engine (tests). */
   engineWatch?: EngineWatchOptions;
+  /** Connection tests of executors (tests inject the spawn and the timeout). */
+  connectionTest?: ConnectionTesterOptions;
 }
 
 export interface StudioServer {
@@ -163,6 +168,8 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
   const scheduler = new SchedulerService(project, options.scheduler);
   await scheduler.watch(() => hub.send({ type: 'scheduler' }));
   const engineWatch = new EngineWatcher(options.engineWatch);
+  const valueSets = new ValueSetStore(project);
+  const connections = new ConnectionTester(project, options.connectionTest);
 
   const unsubscribe = [
     runs.onRun(run => hub.send({ type: 'run', run })),
@@ -409,6 +416,23 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       return undefined;
     })
     .get('/api/engine', () => engineWatch.get())
+    .get('/api/chains/:id/reads', ({ params }) => chainReads(project, params.id))
+    .get('/api/value-sets', ({ query }) => valueSets.list(query.get('chain')))
+    .post('/api/value-sets', async ({ body }) => valueSets.save(await body()))
+    .delete('/api/value-sets', async ({ req, query }) => {
+      // (a body is not read, but drained, as DELETE /api/engine/connect does)
+      if (!req.readableEnded)
+        await new Promise<void>(resolve => {
+          req.once('end', resolve);
+          req.once('error', () => resolve());
+          req.resume();
+        });
+      return valueSets.remove(query.get('chain'), query.get('name'));
+    })
+    .post('/api/connections/test', async ({ body }) => {
+      const request = asObject(await body());
+      return connections.test(request.executor);
+    })
     .get('/api/events', ({ req, res }) => {
       hub.connect(req, res);
       return undefined;
@@ -480,6 +504,7 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       for (const stop of unsubscribe) stop();
       engineWatch.close();
       scheduler.close();
+      await connections.close();
       await adder.close();
       hub.close();
       await watcher.close();

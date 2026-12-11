@@ -501,5 +501,23 @@ export default {
     'El fichero como texto. Cada formulario escribe aquí; lo que escribas aquí se ve en los formularios.',
   'json.editor': 'JSON de {file}',
   'json.problems': 'Problemas en este fichero',
-  'json.clean': 'runnerty validate no tiene nada que decir de él.'
+  'json.clean': 'runnerty validate no tiene nada que decir de él.',
+  'connection.test': 'Probar conexión',
+  'connection.testing': 'Probando…',
+  'connection.saveAndTest': 'Guardar y probar conexión',
+  'connection.note':
+    'Contacta con el servidor real: ejecuta SELECT 1 con {id}, el config.json guardado y el fichero .env del proyecto (15 s como máximo).',
+  'connection.unsaved':
+    'La prueba usa el config.json guardado: al guardar se escriben todos los cambios sin guardar, y después {id} contacta con el servidor real.',
+  'connection.refused': 'No se puede probar aquí: {reason}',
+  'connection.unsupported': 'el motor no admite una ejecución forzada en este proyecto.',
+  'connection.ok': 'Conectado ({ms} ms)',
+  'connection.failed': '{id} no ha podido conectar',
+  'error.connection-module': '{executor} no ha podido conectar: el módulo respondió un error.',
+  'error.connection-timeout': 'Sin respuesta en {seconds} s: la prueba se ha detenido.',
+  'error.connection-exited': 'El motor terminó antes de hacer la prueba ({code}).',
+  'error.connection-not-started': 'No se ha podido iniciar el motor: {message}',
+  'error.connection-stopped': 'La prueba se ha detenido: el Studio se está cerrando.',
+  'reason.postgres-store':
+    'El proyecto usa el almacén PostgreSQL del planificador (general.scheduler.store.type: "postgres"), y runnerty no admite una ejecución forzada (-f) con él.'
 } satisfies Translation<typeof en>;

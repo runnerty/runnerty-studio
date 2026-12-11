@@ -60,6 +60,8 @@ export interface RunRecord {
   version: 1;
   id: string;
   chain: string;
+  /** A connection test (connection-test.ts) is not a run: a sweep ends it, and it never goes to the history. */
+  kind?: 'connection-test';
   /** The Studio that started it: only an orphan (its Studio is gone) is swept. */
   owner: { pid: number; started: string };
   /** The spawned process (the supervisor), with its start time to recognize it. */

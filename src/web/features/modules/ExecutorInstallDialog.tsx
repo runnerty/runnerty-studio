@@ -30,6 +30,7 @@ import { canvasCommands } from '../canvas/state.ts';
 import { Note } from '../forms/index.ts';
 import { JobView, addCommand } from './AddModuleDialog.tsx';
 import { createInstallFlow, type InstallState } from './executor-install.ts';
+import { ConnectionTest, canTestConnection } from '../config/ConnectionTest.tsx';
 import { planExecutorUse, type ExecutorTarget, type ExecutorUsePlan } from './executor-use.ts';
 
 /**
@@ -58,6 +59,9 @@ function selectAdded(plan: Extract<ExecutorUsePlan, { ok: true }>, target: Execu
     canvasCommands(target.chainId).focus({ node: key });
   }, 450);
 }
+
+/** `@runnerty/executor-mysql` → `@runnerty-executor-mysql`, the `type` that config.json gives it. */
+const typeOfPackage = (name: string): string => name.replace(/^@([^/]+)\//, '@$1-');
 
 const currentProject = () => buildProjectModel(editorDocuments(useDocuments.getState()));
 const undoLabel = (id: string, process: string) => getT('modules')('useExecutor.undo', { id, process });
@@ -320,6 +324,9 @@ export function ExecutorInstallHost() {
                 <p className="mt-1">{t('useExecutor.unsaved')}</p>
               </div>
             </div>
+          )}
+          {phase === 'done' && state.outcome && canTestConnection(typeOfPackage(name)) && (
+            <ConnectionTest executorId={state.outcome.executorId} type={typeOfPackage(name)} />
           )}
           {phase === 'failed' && (
             <>

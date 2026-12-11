@@ -459,5 +459,12 @@ export default {
   'delete.case': 'Se quita del fichero. Deshacer lo recupera; no se escribe nada hasta que guardes.',
   'delete.file': 'Eliminar {file}',
   'delete.file.description': 'El fichero y todos sus casos. Se elimina al guardar; deshacer lo recupera.',
-  'json.items': { one: '{count} elemento', many: '{count} de elementos', other: '{count} elementos' }
+  'json.items': { one: '{count} elemento', many: '{count} de elementos', other: '{count} elementos' },
+  'reads.missing': {
+    one: 'La cadena lee {names}, que nada define.',
+    many: 'La cadena lee {count} de valores que nada define: {names}.',
+    other: 'La cadena lee {count} valores que nada define: {names}.'
+  },
+  'reads.required': '{name} (obligatorio)',
+  'reads.add': { one: 'Añadirlo', many: 'Añadirlos', other: 'Añadirlos' }
 } satisfies Translation<typeof en>;

@@ -54,7 +54,9 @@ const isObject = (value: unknown): value is ConfigObject =>
 export async function writeDerivedConfig(
   project: ProjectContext,
   runDir: string,
-  chainsFieldsResponse: string[]
+  chainsFieldsResponse: string[],
+  /** A last change of the derived config (a connection test drops the plan and the defaults). */
+  adjust?: (config: ConfigObject) => void
 ): Promise<DerivedConfig> {
   const { config, wrap } = unwrapConfig(JSON.parse(await readFile(project.configPath, 'utf8')));
   const derived = absolutizeConfigPaths(config, path.dirname(project.configPath));
@@ -98,6 +100,7 @@ export async function writeDerivedConfig(
     }
 
     if (isObject(general['runnerty.io'])) general['runnerty.io'] = { ...general['runnerty.io'], disable: true };
+    adjust?.(derived);
 
     const configPath = path.join(runDir, 'config.json');
     await writeFile(configPath, JSON.stringify(wrap(derived), null, 2), { mode: 0o600, flag: 'wx' });

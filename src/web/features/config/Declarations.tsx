@@ -38,6 +38,7 @@ import {
 } from './model.tsx';
 import { SectionHeader } from './parts.tsx';
 import { UsageList } from './UsageList.tsx';
+import { ConnectionTest, canTestConnection } from './ConnectionTest.tsx';
 import { sectionLabel } from './sections.ts';
 import { modelField, useT } from '../../i18n/index.ts';
 import type { MessageKey } from '../../i18n/index.ts';
@@ -305,6 +306,10 @@ function DeclarationDetail({
               </Button>
             )}
           </div>
+        )}
+
+        {kind === 'executor' && module && canTestConnection(entry.type) && (
+          <ConnectionTest executorId={entry.id} type={entry.type} />
         )}
 
         <UsedBy uses={entry.uses} fileId={fileId} onConfigPath={onConfigPath} kind={kind} />

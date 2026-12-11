@@ -440,5 +440,11 @@ export default {
   'delete.case': 'It is removed from the file. Undo brings it back; nothing is written until you save.',
   'delete.file': 'Delete {file}',
   'delete.file.description': 'The file and every case in it. It is removed when you save; undo brings it back.',
-  'json.items': { one: '{count} item', other: '{count} items' }
+  'json.items': { one: '{count} item', other: '{count} items' },
+  'reads.missing': {
+    one: 'The chain reads {names}, which nothing defines.',
+    other: 'The chain reads {count} values that nothing defines: {names}.'
+  },
+  'reads.required': '{name} (required)',
+  'reads.add': { one: 'Add it', other: 'Add them' }
 } as const satisfies SourceCatalog;

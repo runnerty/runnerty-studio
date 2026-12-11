@@ -49,12 +49,15 @@ function portIsFree(port: number): Promise<boolean> {
 }
 
 /** A free port in 4600–5599 (the ones below are for other Studios of the machine). */
+/** A free port in 4600-5599, or in E2E_PORT_RANGE (`4730-4739`) when it is set (runs side by side). */
 export async function freePort(): Promise<number> {
+  const range = /^(\d+)-(\d+)$/.exec(process.env.E2E_PORT_RANGE ?? '');
+  const [low, high] = range ? [Number(range[1]), Number(range[2])] : [4600, 5599];
   for (let i = 0; i < 200; i++) {
-    const port = 4600 + Math.floor(Math.random() * 1000);
+    const port = low + Math.floor(Math.random() * (high - low + 1));
     if (await portIsFree(port)) return port;
   }
-  throw new Error('No free port in 4600-5599');
+  throw new Error(`No free port in ${low}-${high}`);
 }
 
 export function portIsOpen(port: number, host = '127.0.0.1'): Promise<boolean> {
