@@ -17,6 +17,9 @@
  *   GET  /api/modules/catalog[?refresh=1]                          -> ModuleCatalog
  *   POST /api/modules/add        ModuleAddRequest                  -> ModuleAddJob
  *   GET  /api/modules/add/:id                                      -> ModuleAddJob     (with log)
+ *   POST /api/modules/package    PackageMetadataRequest            -> PackageMetadata  (a package outside the list,
+ *                                                                     read from the npm registry; refused offline)
+ *   POST /api/modules/add-package  PackageAddRequest               -> ModuleAddJob     (after its metadata was read)
  *   POST /api/expr               ExprRequest                       -> ExprResult
  *   GET  /api/functions                                            -> { functions: FunctionEntry[] }
  *   POST /api/runs/preview       RunPreviewRequest                 -> RunPreview
@@ -179,7 +182,10 @@ export interface ModuleAddRequest {
 /** One `runnerty add <module>` started from the Studio. It installs a package with npm in the project. */
 export interface ModuleAddJob {
   id: string;
+  /** The package name (without version). */
   name: string;
+  /** For a package outside the official list: `<name>@<version>`, the exact version shown before installing. */
+  spec?: string;
   /** The command as run, for the user to read. */
   command: string;
   status: 'running' | 'done' | 'failed';
@@ -187,6 +193,62 @@ export interface ModuleAddJob {
   startedAt: string;
   endedAt?: string;
   log?: LogLine[];
+}
+
+/**
+ * A package outside the official list: a plain npm package name, optionally with an exact version or a dist-tag
+ * (`name`, `@scope/name`, `name@1.2.3`, `name@next`); nothing else (no range, path, URL, git, tarball or alias).
+ */
+export interface PackageMetadataRequest {
+  spec: string;
+}
+
+/** Why a package looks like a Runnerty module (from its metadata, before installing it). */
+export type RunnertySign = 'keyword' | 'module-core' | 'peer-runnerty' | 'name';
+
+/**
+ * What the npm registry says of a package outside the official list, read by the server before anything is
+ * installed. Every text is the package author's, shortened: data to show, never to run.
+ */
+export interface PackageMetadata {
+  /** The spec as asked. */
+  spec: string;
+  name: string;
+  /** The exact version the spec resolves to: what is installed (`runnerty add <name>@<version>`). */
+  version: string;
+  /** The dist-tag it was resolved from (`latest` for a name alone). */
+  tag?: string;
+  description?: string;
+  license?: string;
+  author?: string;
+  /** npm user names (no e-mail). */
+  maintainers: string[];
+  repository?: string;
+  homepage?: string;
+  /** When that version was published. */
+  publishedAt?: string;
+  /** The deprecation message of that version. */
+  deprecated?: string;
+  /** Scripts that npm runs when installing it (`preinstall`, `install`, `postinstall`), with their command. */
+  installScripts: { name: string; command: string }[];
+  /** Whether it looks like a Runnerty module, and why. */
+  runnerty: { likely: boolean; signs: RunnertySign[] };
+  /** The kind its name or keywords say (`unknown` when they say none). */
+  kind: ModuleKind;
+  /** Official modules whose name is close to this one (a typosquatting check). */
+  similar: { name: string; why: 'distance' | 'scope' }[];
+  /** The registry it was read from (origin). */
+  registry: string;
+  /** The version installed in the project now, if any. */
+  installed?: string;
+  /** The command that installing it runs, as the user reads it. */
+  command: string;
+}
+
+/** Installs a package outside the official list; `confirm` is its name as the user typed it. */
+export interface PackageAddRequest {
+  spec: string;
+  confirm: string;
 }
 
 export interface EnvName {

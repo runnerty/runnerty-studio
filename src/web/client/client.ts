@@ -13,6 +13,8 @@ import type {
   ModuleAddJob,
   ModuleAddRequest,
   ModuleCatalog,
+  PackageAddRequest,
+  PackageMetadata,
   ProjectInfo,
   RunPreview,
   RunPreviewRequest,
@@ -147,6 +149,11 @@ export const api = {
     request<ModuleCatalog>('GET', `/api/modules/catalog${options.refresh ? '?refresh=1' : ''}`, undefined, signal),
   /** Starts `runnerty add <name>`: the job runs on the server; follow it with the module-add events. */
   addModule: (body: ModuleAddRequest) => request<ModuleAddJob>('POST', '/api/modules/add', body),
+  /** What the npm registry says of a package outside the official list (read by the server; refused offline). */
+  packageMetadata: (spec: string, signal?: AbortSignal) =>
+    request<PackageMetadata>('POST', '/api/modules/package', { spec }, signal),
+  /** Starts `runnerty add <name>@<version>` for a package outside the list, after its metadata was shown. */
+  addPackage: (body: PackageAddRequest) => request<ModuleAddJob>('POST', '/api/modules/add-package', body),
   moduleAddJob: (id: string, signal?: AbortSignal) =>
     request<ModuleAddJob>('GET', `/api/modules/add/${encodeURIComponent(id)}`, undefined, signal),
   expr: (body: ExprRequest, signal?: AbortSignal) => request<ExprResult>('POST', '/api/expr', body, signal),

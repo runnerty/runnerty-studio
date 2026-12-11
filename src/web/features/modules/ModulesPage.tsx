@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Package,
   PackagePlus,
+  PackageSearch,
   RefreshCw,
   Search,
   TriangleAlert,
@@ -44,6 +45,7 @@ import { formatDate, useT } from '../../i18n/index.ts';
 import { list as formatList } from '../../lib/format.ts';
 import { AddModuleDialog } from './AddModuleDialog.tsx';
 import { DeclareDialog } from './DeclareDialog.tsx';
+import { ModuleInstallHost, moduleInstall } from './ModuleInstallDialog.tsx';
 
 const KIND_ICON: Record<ModuleKind, typeof Cog> = { executor: Cog, notifier: Bell, trigger: Zap, unknown: Package };
 const SECTION: Record<string, string> = { executor: 'executors', notifier: 'notifiers', trigger: 'triggers' };
@@ -82,7 +84,8 @@ function useDeclared(): Declared[] {
 
 /**
  * Modules: what the project has installed (and declares), and the official list to add more. Adding runs
- * `runnerty add` on the server (one at a time) and ends in the declare form.
+ * `runnerty add` on the server (one at a time) and ends in the declare form. "Other npm package…" installs a package
+ * outside the official list, after showing what the registry says of it and asking to type its name.
  */
 export function ModulesPage() {
   const t = useT('modules');
@@ -174,6 +177,7 @@ export function ModulesPage() {
         declared={declared}
         onAdd={module => setAdding({ module })}
         onDeclare={setDeclaring}
+        onOther={() => moduleInstall.requestPackage({ kind: 'none' })}
       />
       <AddModuleDialog
         open={adding !== null}
@@ -188,6 +192,7 @@ export function ModulesPage() {
         onOpenChange={open => !open && setDeclaring(null)}
         link
       />
+      <ModuleInstallHost onDeclare={setDeclaring} />
     </Page>
   );
 }
@@ -315,7 +320,8 @@ function CatalogCard({
   modules,
   declared,
   onAdd,
-  onDeclare
+  onDeclare,
+  onOther
 }: {
   catalog: ModuleCatalog | undefined;
   loading: boolean;
@@ -324,6 +330,8 @@ function CatalogCard({
   declared: Declared[];
   onAdd: (module: CatalogModule) => void;
   onDeclare: (type: string) => void;
+  /** Install a package outside the official list. */
+  onOther: () => void;
 }) {
   const t = useT('modules');
   const common = useT('common');
@@ -373,6 +381,9 @@ function CatalogCard({
                 {common('action.refresh')}
               </Button>
             </Tooltip>
+            <Button size="sm" icon={<PackageSearch />} onClick={onOther}>
+              {t('other.button')}
+            </Button>
           </>
         }
       />

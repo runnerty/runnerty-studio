@@ -21,12 +21,17 @@ import { killGroup, opt, positional, spawnRunnerty, type CliOptions } from './ru
  * writes package.json): the web app asks the user to save first. When the job ends the watcher announces the files
  * it changed, and the server re-reads the modules.
  *
+ * A package outside the official list is started with `startPackage`: `<name>@<version>`, an exact version, always
+ * `--without_scaffold` (see npm-package.ts for what is checked before).
+ *
  * What `runnerty add` does (4.0.0-alpha.0, lib/cli/add.ts): for an official module by bare name on a prerelease of
  * Runnerty it asks `npm view <name> dist-tags` and installs `<name>@next`; then `npm install <spec> --save` (always:
  * also for a module that is installed already). It needs the network.
  */
 
 export const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+/** An exact semver version, as `startPackage` installs it. */
+const EXACT_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/;
 export const MODULE_ADD_TIMEOUT_MS = 10 * 60_000;
 export const MAX_LOG_LINES = 5000;
 
@@ -100,6 +105,22 @@ export class ModuleAdder {
     const name = checkPackageName(request?.name);
     if (request.scaffold !== undefined && typeof request.scaffold !== 'boolean')
       throw new HttpError(400, '`scaffold` must be true or false.', 'bad-request');
+    return this.run(name, name, request.scaffold === true);
+  }
+
+  /**
+   * Starts `runnerty add <name>@<version> --without_scaffold` for a package outside the official list: an exact
+   * version (the one whose metadata the user saw), never with the module's sample (it would merge into config.json
+   * and copy files). The caller has checked the spec and the user's confirmation.
+   */
+  startPackage(name: string, version: string): ModuleAddJob {
+    if (this.closed) throw new HttpError(503, 'The Studio is closing.', 'closing');
+    checkPackageName(name);
+    if (!EXACT_VERSION.test(version)) throw new HttpError(400, 'An exact version is needed.', 'bad-package-spec');
+    return this.run(name, `${name}@${version}`, false);
+  }
+
+  private run(name: string, spec: string, scaffold: boolean): ModuleAddJob {
     if (this.running) {
       throw new HttpError(
         409,
@@ -107,11 +128,11 @@ export class ModuleAdder {
         'module-add-running'
       );
     }
-    const scaffold = request.scaffold === true;
     const job: ModuleAddJob = {
       id: randomBytes(8).toString('hex'),
       name,
-      command: ModuleAdder.commandOf(name, scaffold),
+      ...(spec !== name ? { spec } : {}),
+      command: ModuleAdder.commandOf(spec, scaffold),
       status: 'running',
       startedAt: new Date().toISOString()
     };
@@ -126,7 +147,7 @@ export class ModuleAdder {
       'add',
       opt('--config', this.project.configPath),
       ...(scaffold ? [] : ['--without_scaffold']),
-      ...positional(name)
+      ...positional(spec)
     ];
     const spawn = this.options.spawn ?? spawnRunnerty;
     const end = (code: number | null, why?: string): void => {

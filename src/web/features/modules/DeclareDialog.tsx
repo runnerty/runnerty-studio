@@ -10,7 +10,7 @@ import { useConfigEditor } from '../chain-editor/useChainEditor.ts';
 import { FormEnvProvider, Note, SchemaForm } from '../forms/index.ts';
 import { configHintsFor } from '../forms/hints/config/index.ts';
 import { DECLARATION_ID, SECTION_OF_KIND, envNamesIn, setInValue, shortModuleName } from '../config/model.tsx';
-import { sampleParams, suggestId } from './executor-use.ts';
+import { sampleParams, suggestId } from './module-use.ts';
 import { useT } from '../../i18n/index.ts';
 import { EnvFill, unsetEnvNames, useEnvStatus } from '../project/env.tsx';
 

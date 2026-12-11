@@ -1,6 +1,7 @@
 // A fake npm registry on 127.0.0.1 for the tests that add a module: `runnerty add` (and the npm it runs) is pointed
 // at it with npm_config_* variables, so nothing is ever installed from the real registry. It serves the packages it
-// is given (a package.json, a schema.json and a scaffold, packed with the system tar) and records what is asked.
+// is given (a package.json, a schema.json and a scaffold, packed with the system tar) with the metadata the registry
+// gives of them (description, license, maintainers, scripts, publish date...), and records what is asked.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,6 +15,13 @@ export interface FakePackage {
   version: string;
   /** Files of the package, by path inside it (`package.json` is made from name and version when not given). */
   files: Record<string, string>;
+  /**
+   * What the registry says of the version besides name, version and dist (description, license, author,
+   * maintainers, repository, keywords, scripts, dependencies...): the Studio shows it before installing.
+   */
+  manifest?: Record<string, unknown>;
+  /** When the version was published (the `time` of the package document). */
+  publishedAt?: string;
 }
 
 export interface FakeRegistry {
@@ -86,8 +94,10 @@ export async function startFakeRegistry(packages: FakePackage[]): Promise<FakeRe
     const doc = {
       name: pkg.name,
       'dist-tags': { latest: pkg.version, next: pkg.version },
+      ...(pkg.publishedAt ? { time: { [pkg.version]: pkg.publishedAt } } : {}),
       versions: {
         [pkg.version]: {
+          ...pkg.manifest,
           name: pkg.name,
           version: pkg.version,
           dist: {

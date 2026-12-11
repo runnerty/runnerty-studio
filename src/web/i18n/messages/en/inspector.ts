@@ -289,6 +289,10 @@ export default {
   'exec.group.official': 'Official, not installed',
   'exec.declareHint': 'declare',
   'exec.installHint': 'install…',
+  'picker.group.other': 'Outside the official list',
+  'picker.other': 'Other npm package…',
+  'picker.otherDescription': 'Not in the official list: what npm says of it is shown first.',
+  'picker.otherHint': 'look up…',
 
   // process/DataTab.tsx
   'outputs.title': 'Outputs',

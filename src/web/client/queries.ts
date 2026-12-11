@@ -11,7 +11,7 @@ import { explainDraft, inspectDraft, runTests } from './drafts.ts';
 import { onModuleJobEnd } from './modules.ts';
 import { useDocuments } from '../store/documents.ts';
 
-export { addModule, useActiveModuleAdd, useModuleAddJob, useModuleJobs } from './modules.ts';
+export { addModule, addPackage, useActiveModuleAdd, useModuleAddJob, useModuleJobs } from './modules.ts';
 export { explainDraft, hasDrafts, inspectDraft, runTests } from './drafts.ts';
 
 export const queryClient = new QueryClient({

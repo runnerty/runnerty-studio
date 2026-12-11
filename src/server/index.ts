@@ -12,6 +12,9 @@ import type {
   FileDoc,
   ModuleAddRequest,
   OccurrencesRequest,
+  PackageAddRequest,
+  PackageMetadata,
+  PackageMetadataRequest,
   RecoverRequest,
   RunPreviewRequest,
   RunRequest,
@@ -30,6 +33,16 @@ import { EnvService } from './env.ts';
 import type { AtomicWriteHooks } from './env-file.ts';
 import { EventHub } from './events.ts';
 import { checkPackageName, ModuleAdder, type ModuleAdderOptions } from './module-add.ts';
+import { installedVersion } from './modules.ts';
+import {
+  describePackage,
+  fetchPackument,
+  parsePackageSpec,
+  PROTECTED_PACKAGES,
+  registryFor,
+  type FetchFn,
+  type PackageSpec
+} from './npm-package.ts';
 import { EnvRedactor, ProjectInfoSource, readEnvEntries, refreshPlanPath, STUDIO_VERSION } from './project.ts';
 import { HttpError, readJsonBody, Router, sendError, sendJson, type RouteContext } from './router.ts';
 import type { RunService } from './runs/service.ts';
@@ -67,6 +80,8 @@ export interface StudioServerOptions {
   catalog?: CatalogOptions;
   /** `runnerty add` jobs (tests inject the spawn). */
   moduleAdd?: Pick<ModuleAdderOptions, 'spawn' | 'env' | 'timeoutMs' | 'maxLogLines'>;
+  /** The npm registry read for a package outside the official list (tests inject the fetch). */
+  registry?: { fetch?: FetchFn; timeoutMs?: number };
   /** Occurrences of a period (tests). */
   occurrences?: OccurrencesOptions;
   /** The registry of the durable scheduler (tests). */
@@ -313,6 +328,58 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
     hooks: options.envHooks
   });
 
+  // ───────────── packages outside the official list ─────────────
+
+  /** What was shown of a spec (the exact version it resolved to), by spec: installing needs it, recent. */
+  const shown = new Map<string, { name: string; version: string; at: number }>();
+  const SHOWN_FOR_MS = 15 * 60_000;
+  const checkOther = async (raw: unknown): Promise<PackageSpec> => {
+    const spec = parsePackageSpec(raw);
+    if (PROTECTED_PACKAGES.includes(spec.name))
+      throw new HttpError(403, `${spec.name} is not a module: it is not added from the Studio.`, 'protected-package');
+    const catalog = await moduleCatalog(catalogSource, project);
+    if (catalog.modules.some(item => item.name === spec.name))
+      throw new HttpError(
+        409,
+        `${spec.name} is an official module: add it from the list of official modules.`,
+        'official-module'
+      );
+    if (options.catalog?.offline)
+      throw new HttpError(
+        409,
+        'The Studio was started with --offline: it does not read the npm registry, so it cannot show what the package is. Install it in a terminal, or start the Studio without --offline.',
+        'offline'
+      );
+    return spec;
+  };
+  const packageMetadata = async (request: PackageMetadataRequest): Promise<PackageMetadata> => {
+    const spec = await checkOther(asObject(request).spec);
+    const registry = await registryFor(project.root, spec.name, { ...process.env, ...options.moduleAdd?.env });
+    const packument = await fetchPackument(registry, spec.name, { ...options.registry, studioVersion: STUDIO_VERSION });
+    const catalog = await moduleCatalog(catalogSource, project);
+    const metadata = describePackage(packument, spec, {
+      registry: registry.origin,
+      official: catalog.modules.map(item => item.name),
+      installed: await installedVersion(project.root, spec.name)
+    });
+    shown.set(spec.spec, { name: metadata.name, version: metadata.version, at: Date.now() });
+    return metadata;
+  };
+  const addPackage = async (request: PackageAddRequest): Promise<unknown> => {
+    const body = asObject(request);
+    const spec = await checkOther(body.spec);
+    if (body.confirm !== spec.name)
+      throw new HttpError(400, `Type the name of the package (${spec.name}) to install it.`, 'confirm-mismatch');
+    const seen = shown.get(spec.spec);
+    if (!seen || Date.now() - seen.at > SHOWN_FOR_MS)
+      throw new HttpError(
+        409,
+        `Read what the registry says of ${spec.spec} first (it is shown before installing).`,
+        'metadata-first'
+      );
+    return adder.startPackage(seen.name, seen.version);
+  };
+
   // ───────────── routes ─────────────
 
   const router = new Router()
@@ -361,6 +428,8 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
     })
     .get('/api/modules/catalog', ({ query }) => moduleCatalog(catalogSource, project, query.get('refresh') === '1'))
     .post('/api/modules/add', async ({ body }) => addModule((await body()) as ModuleAddRequest))
+    .post('/api/modules/package', async ({ body }) => packageMetadata((await body()) as PackageMetadataRequest))
+    .post('/api/modules/add-package', async ({ body }) => addPackage((await body()) as PackageAddRequest))
     .get('/api/modules/add/:id', ({ params }) => {
       const job = adder.get(params.id);
       if (!job) throw new HttpError(404, 'No module job with that id.', 'unknown-job');
