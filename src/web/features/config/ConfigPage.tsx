@@ -145,7 +145,7 @@ function ConfigHeader({ fileId }: { fileId: string | undefined }) {
           disabled={pending === 0}
           loading={saving}
           onClick={() => void save()}
-          trailing={<Kbd keys="mod+s" className="border-white/25 bg-white/10 text-white/80" />}
+          trailing={<Kbd keys="mod+s" className="border-accent-fg/25 bg-accent-fg/10 text-accent-fg/80" />}
         >
           Save
         </Button>
@@ -217,8 +217,8 @@ function ConfigBody({
       target.scrollIntoView({ block: 'center', behavior: 'smooth' });
       target.animate(
         [
-          { boxShadow: '0 0 0 2px rgba(76, 130, 255, 0.85)', backgroundColor: 'rgba(47, 107, 255, 0.10)' },
-          { boxShadow: '0 0 0 2px rgba(76, 130, 255, 0)', backgroundColor: 'rgba(47, 107, 255, 0)' }
+          { boxShadow: '0 0 0 2px var(--rs-focus)', backgroundColor: 'var(--rs-accent-soft)' },
+          { boxShadow: '0 0 0 2px transparent', backgroundColor: 'transparent' }
         ],
         { duration: 1600, easing: 'ease-out' }
       );

@@ -277,9 +277,9 @@ export const fieldTheme = EditorView.theme(
     '.cm-placeholder': { color: 'var(--rs-fg-4)' },
     '.cm-cursor': { borderLeftColor: 'var(--rs-fg)', borderLeftWidth: '1.5px' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': {
-      backgroundColor: 'rgba(47, 107, 255, 0.30) !important'
+      backgroundColor: 'var(--rs-editor-selection) !important'
     },
-    '.cm-x-fn': { color: '#7fd4e6' },
+    '.cm-x-fn': { color: 'var(--rs-syntax-string)' },
     '.cm-x-unknown': {
       color: 'var(--rs-error)',
       textDecoration: 'underline wavy var(--rs-error)',
@@ -291,9 +291,13 @@ export const fieldTheme = EditorView.theme(
       textDecorationThickness: '1px',
       textUnderlineOffset: '3px'
     },
-    '.cm-x-kw': { color: '#8fb0ff' },
-    '.cm-x-ph': { color: '#0b0b0c', backgroundColor: 'rgba(127, 212, 230, 0.85)', borderRadius: '3px' },
-    '.cm-x-var': { color: '#c9a7ff' },
+    '.cm-x-kw': { color: 'var(--rs-syntax-number)' },
+    '.cm-x-ph': {
+      color: 'var(--rs-syntax-placeholder)',
+      backgroundColor: 'var(--rs-syntax-placeholder-bg)',
+      borderRadius: '3px'
+    },
+    '.cm-x-var': { color: 'var(--rs-syntax-var)' },
     '.cm-tooltip': {
       backgroundColor: 'var(--rs-raised)',
       border: '1px solid var(--rs-line-strong)',
@@ -329,11 +333,11 @@ export const fieldTheme = EditorView.theme(
       padding: '6px 8px 2px'
     },
     '.cm-completionDetail': { color: 'var(--rs-fg-3)', fontStyle: 'normal', marginLeft: '8px' },
-    '.cm-completionMatchedText': { textDecoration: 'none', color: '#7fd4e6' },
+    '.cm-completionMatchedText': { textDecoration: 'none', color: 'var(--rs-syntax-string)' },
     '.cm-tooltip.cm-completionInfo': { maxWidth: '300px', padding: '8px 10px' },
     '.cm-x-info': { display: 'flex', flexDirection: 'column', gap: '4px', color: 'var(--rs-fg-2)' },
     '.cm-x-info-sig': { fontFamily: 'var(--rs-font-mono)', color: 'var(--rs-fg)' },
     '.cm-x-info-ex': { fontFamily: 'var(--rs-font-mono)', color: 'var(--rs-fg-3)', fontSize: '11px' }
-  },
-  { dark: true }
+  }
+  // Dark or light: colorScheme() of ui/CodeEditor, added by the field.
 );

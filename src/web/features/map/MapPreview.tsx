@@ -49,7 +49,7 @@ export function MapPreview({ height = 168, onOpen }: { height?: number; onOpen?:
             key={edge.id}
             d={`M${a.x},${a.y} C${mid},${a.y} ${mid},${b.y} ${b.x},${b.y}`}
             fill="none"
-            stroke={look.color === EDGE_COLORS.end ? 'rgba(255,255,255,0.35)' : look.color}
+            stroke={look.color === EDGE_COLORS.end ? 'color-mix(in srgb, var(--rs-ink) 35%, transparent)' : look.color}
             strokeWidth={3}
             strokeDasharray={look.dash ? '10 8' : undefined}
           />
@@ -77,7 +77,11 @@ export function MapPreview({ height = 168, onOpen }: { height?: number; onOpen?:
               height={r.height}
               rx={16}
               fill="var(--rs-tile)"
-              stroke={chain.fileState === 'new' ? 'var(--rs-accent-line)' : 'rgba(255,255,255,0.16)'}
+              stroke={
+                chain.fileState === 'new'
+                  ? 'var(--rs-accent-line)'
+                  : 'color-mix(in srgb, var(--rs-ink) 16%, transparent)'
+              }
               strokeWidth={3}
             />
             <rect
@@ -86,9 +90,16 @@ export function MapPreview({ height = 168, onOpen }: { height?: number; onOpen?:
               width={Math.min(r.width - 70, chain.id.length * 13)}
               height={14}
               rx={7}
-              fill="rgba(255,255,255,0.55)"
+              fill="color-mix(in srgb, var(--rs-ink) 55%, transparent)"
             />
-            <rect x={r.x + 22} y={r.y + 52} width={r.width * 0.5} height={9} rx={4.5} fill="rgba(255,255,255,0.18)" />
+            <rect
+              x={r.x + 22}
+              y={r.y + 52}
+              width={r.width * 0.5}
+              height={9}
+              rx={4.5}
+              fill="color-mix(in srgb, var(--rs-ink) 18%, transparent)"
+            />
             {problem && <circle cx={r.x + r.width - 24} cy={r.y + 31} r={8} fill={problem} />}
           </g>
         );

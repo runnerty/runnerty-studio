@@ -10,12 +10,15 @@ import {
   FolderTree,
   KeyRound,
   LayoutGrid,
+  Monitor,
+  Moon,
   Network,
   Package,
   Play,
   Plus,
   Search,
   Settings2,
+  Sun,
   TriangleAlert,
   Workflow
 } from 'lucide-react';
@@ -27,6 +30,7 @@ import {
   DropdownMenuTrigger,
   Input,
   Kbd,
+  SegmentedControl,
   Skeleton,
   StatusDot,
   Tooltip,
@@ -43,6 +47,8 @@ import type { ChainListItem } from '../features/chains/model.ts';
 import { paths, useRoute } from './router.ts';
 import type { Route } from './router.ts';
 import { useCommandPalette } from './CommandPalette.tsx';
+import { THEME_LABEL, useTheme } from '../lib/theme.ts';
+import type { ThemeSetting } from '../lib/theme.ts';
 import { useFailedCount } from '../features/tests/index.ts';
 
 function NavItem({
@@ -63,7 +69,7 @@ function NavItem({
   const classes = cn(
     'group flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] transition-colors duration-(--rs-fast) [&_svg]:size-4 [&_svg]:shrink-0',
     active
-      ? 'bg-pill font-medium text-on-light shadow-[0_1px_2px_rgba(0,0,0,0.5)]'
+      ? 'bg-pill font-medium text-on-light shadow-pill'
       : disabled
         ? 'text-fg-4'
         : 'text-fg-2 hover:bg-tile hover:text-fg'
@@ -124,7 +130,7 @@ function Workspace() {
         >
           <span
             aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-[13px] font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]"
+            className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-[13px] font-bold text-accent-fg shadow-[var(--rs-accent-inset)]"
           >
             R
           </span>
@@ -233,7 +239,7 @@ function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
               aria-hidden="true"
               className={cn(
                 'rounded-[4px] px-1 text-[10px] font-medium leading-4 group-hover/item:invisible group-focus-within/item:invisible',
-                active ? 'bg-on-light/10 text-on-light/70' : 'bg-accent-soft text-[#9db9ff]'
+                active ? 'bg-on-light/10 text-on-light/70' : 'bg-accent-soft text-accent-text'
               )}
             >
               new
@@ -333,6 +339,31 @@ function ChainList({ route }: { route: Route }) {
   );
 }
 
+const THEME_ICON: Record<ThemeSetting, ReactNode> = { system: <Monitor />, light: <Sun />, dark: <Moon /> };
+
+/** System / Light / Dark, at the foot of the sidebar. */
+function ThemeControl() {
+  const setting = useTheme(s => s.setting);
+  const setTheme = useTheme(s => s.setTheme);
+  return (
+    <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
+      <span className="text-2xs text-fg-3">Theme</span>
+      <SegmentedControl
+        label="Theme"
+        size="sm"
+        value={setting}
+        onValueChange={setTheme}
+        options={(['system', 'light', 'dark'] as const).map(value => ({
+          value,
+          label: THEME_ICON[value],
+          ariaLabel: THEME_LABEL[value]
+        }))}
+        className="[&>button]:h-5 [&>button]:px-2"
+      />
+    </div>
+  );
+}
+
 function EngineBlock() {
   const project = useProject();
   const data = project.data;
@@ -369,6 +400,7 @@ function EngineBlock() {
           <Skeleton className="mt-1.5 h-2.5 w-24" />
         </>
       )}
+      <ThemeControl />
     </div>
   );
 }

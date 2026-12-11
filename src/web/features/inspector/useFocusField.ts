@@ -26,8 +26,8 @@ export function useFocusField(
       target.scrollIntoView({ block: 'center', behavior: 'smooth' });
       target.animate(
         [
-          { boxShadow: '0 0 0 2px rgba(76, 130, 255, 0.85)', backgroundColor: 'rgba(47, 107, 255, 0.10)' },
-          { boxShadow: '0 0 0 2px rgba(76, 130, 255, 0)', backgroundColor: 'rgba(47, 107, 255, 0)' }
+          { boxShadow: '0 0 0 2px var(--rs-focus)', backgroundColor: 'var(--rs-accent-soft)' },
+          { boxShadow: '0 0 0 2px transparent', backgroundColor: 'transparent' }
         ],
         { duration: 1600, easing: 'ease-out' }
       );

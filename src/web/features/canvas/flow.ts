@@ -8,7 +8,7 @@ import type { InspectedProcess } from '../../../shared/api.ts';
 import type { ChainGraph, DataFlow, DataFlowEdge } from '../../../shared/model/index.ts';
 import type { RunOverlay } from '../chain-editor/contracts.ts';
 import type { EditorSelection } from '../chain-editor/selection.ts';
-import { ACCENT, edgeLook } from './edges.tsx';
+import { ACCENT, ERROR, MARKER, edgeLook } from './edges.tsx';
 import { LANE_KEY } from './layout.ts';
 import type { Rect } from './layout.ts';
 import type { ChainEdgeData, DataEdgeData, DropState, NodeIssues } from './state.ts';
@@ -158,7 +158,7 @@ export function buildEdges(input: FlowInput, present: Set<string>): Edge[] {
       else if (source === 'error') emphasis = 'error';
     }
     const selected = selectedId === edge.key;
-    const color = selected ? ACCENT : emphasis === 'error' ? '#f0524f' : emphasis === 'end' ? '#c4c4c9' : look.marker;
+    const color = selected ? ACCENT : emphasis === 'error' ? ERROR : emphasis === 'end' ? MARKER.emphasis : look.marker;
     const data: ChainEdgeData = { edge, emphasis };
     edges.push({
       id: edge.key,
@@ -186,8 +186,8 @@ export function buildEdges(input: FlowInput, present: Set<string>): Edge[] {
 // ───────────────────────────── Data flow ─────────────────────────────
 
 /** Colour of the data-flow layer (distinct from dependencies: neutral, rows: cyan, fail: red, selection: blue). */
-export const DATA_COLOR = '#b394ff';
-const DATA_WARN = '#f0524f';
+export const DATA_COLOR = 'var(--rs-data)';
+const DATA_WARN = ERROR;
 
 /** The lines of the data-flow layer: one per producer → reader, with every read it makes of it. */
 export function buildDataEdges(

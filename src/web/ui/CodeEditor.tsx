@@ -9,7 +9,8 @@ import {
   highlightActiveLineGutter,
   highlightSpecialChars,
   keymap,
-  lineNumbers
+  lineNumbers,
+  ViewPlugin
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
@@ -26,6 +27,7 @@ import type { Diagnostic as CmDiagnostic } from '@codemirror/lint';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { tags as t } from '@lezer/highlight';
+import { useTheme } from '../lib/theme.ts';
 import { cn } from './cn.ts';
 
 /** A mark in the text: a diagnostic of `runnerty validate` located in this file. Offsets are UTF-16 positions. */
@@ -84,13 +86,13 @@ const theme = EditorView.theme(
     '&.cm-focused': { outline: 'none' },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--rs-fg)', borderLeftWidth: '1.5px' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': {
-      backgroundColor: 'rgba(47, 107, 255, 0.30) !important'
+      backgroundColor: 'var(--rs-editor-selection) !important'
     },
-    '.cm-activeLine': { backgroundColor: 'rgba(255,255,255,0.025)' },
-    '.cm-selectionMatch': { backgroundColor: 'rgba(255,255,255,0.08)' },
+    '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--rs-ink) 2.5%, transparent)' },
+    '.cm-selectionMatch': { backgroundColor: 'color-mix(in srgb, var(--rs-ink) 8%, transparent)' },
     '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
-      backgroundColor: 'rgba(255,255,255,0.10)',
-      outline: '1px solid rgba(255,255,255,0.18)'
+      backgroundColor: 'color-mix(in srgb, var(--rs-ink) 10%, transparent)',
+      outline: '1px solid color-mix(in srgb, var(--rs-ink) 18%, transparent)'
     },
     '.cm-gutters': {
       backgroundColor: 'transparent',
@@ -170,18 +172,35 @@ const theme = EditorView.theme(
       borderRadius: '6px',
       color: 'var(--rs-fg-2)'
     },
-    '.cm-searchMatch': { backgroundColor: 'rgba(34, 184, 214, 0.22)' },
-    '.cm-searchMatch-selected': { backgroundColor: 'rgba(47, 107, 255, 0.45)' }
-  },
-  { dark: true }
+    '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--rs-cyan) 22%, transparent)' },
+    '.cm-searchMatch-selected': { backgroundColor: 'var(--rs-editor-search-selected)' }
+  }
+  // Dark or light: colorScheme() below, from the theme of the app.
 );
 
-/** Syntax colours: keys white, strings cyan, numbers and literals blue; punctuation recedes. */
+/**
+ * Tells CodeMirror whether the app is dark or light (its base styles differ), and follows a switch of the theme
+ * while the editor is open. Every colour of the editors is a token, so they switch through CSS already.
+ */
+const scheme = new Compartment();
+export function colorScheme(): Extension {
+  return [
+    scheme.of(EditorView.darkTheme.of(useTheme.getState().resolved === 'dark')),
+    ViewPlugin.define(view => ({
+      destroy: useTheme.subscribe((state, previous) => {
+        if (state.resolved !== previous.resolved)
+          view.dispatch({ effects: scheme.reconfigure(EditorView.darkTheme.of(state.resolved === 'dark')) });
+      })
+    }))
+  ];
+}
+
+/** Syntax colours: keys in the ink, strings cyan, numbers and literals blue; punctuation recedes. */
 const highlight = HighlightStyle.define([
-  { tag: t.propertyName, color: 'rgba(255,255,255,0.92)' },
-  { tag: t.string, color: '#7fd4e6' },
-  { tag: [t.number, t.bool, t.null], color: '#8fb0ff' },
-  { tag: [t.punctuation, t.separator, t.bracket, t.squareBracket, t.brace], color: 'rgba(255,255,255,0.38)' },
+  { tag: t.propertyName, color: 'var(--rs-syntax-key)' },
+  { tag: t.string, color: 'var(--rs-syntax-string)' },
+  { tag: [t.number, t.bool, t.null], color: 'var(--rs-syntax-number)' },
+  { tag: [t.punctuation, t.separator, t.bracket, t.squareBracket, t.brace], color: 'var(--rs-syntax-punct)' },
   { tag: t.invalid, color: 'var(--rs-error)' }
 ]);
 
@@ -267,6 +286,7 @@ export function CodeEditor({
           language === 'json' ? json() : [],
           syntaxHighlighting(highlight),
           theme,
+          colorScheme(),
           editable.current.of(editableExtensions(readOnly)),
           EditorView.contentAttributes.of({ 'aria-label': label }),
           EditorView.updateListener.of(update => {

@@ -14,10 +14,10 @@ const STICK = 24;
 const EMPTY: LogLine[] = [];
 
 function levelClass(line: LogLine): string {
-  if (line.level === 'error') return 'text-[#ff8f8c]';
+  if (line.level === 'error') return 'text-error-text';
   if (line.level === 'warn') return 'text-warning';
   if (line.level === 'debug') return 'text-fg-3';
-  if (line.stream === 'stderr') return 'text-[#ffb3a8]';
+  if (line.stream === 'stderr') return 'text-(--rs-stderr-text)';
   return 'text-fg-2';
 }
 
@@ -37,7 +37,7 @@ const Line = memo(function Line({ line, wrap, top }: { line: LogLine; wrap: bool
       <span
         className={cn(
           'w-12 shrink-0 select-none',
-          studio ? 'text-[#9db9ff]' : line.stream === 'stderr' ? 'text-fg-3' : 'text-fg-4'
+          studio ? 'text-accent-text' : line.stream === 'stderr' ? 'text-fg-3' : 'text-fg-4'
         )}
       >
         {studio ? 'studio' : line.stream}
@@ -46,7 +46,7 @@ const Line = memo(function Line({ line, wrap, top }: { line: LogLine; wrap: bool
         className={cn(
           'min-w-0 flex-1',
           wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre',
-          studio ? 'text-[#b9cdff]' : levelClass(line)
+          studio ? 'text-(--rs-studio-log)' : levelClass(line)
         )}
       >
         {line.text || ' '}

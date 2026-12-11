@@ -1,13 +1,23 @@
 /*
- * Design tokens of Runnerty Studio. Every colour, radius and size of the app goes through these variables:
- * a light theme is one more selector that sets them again (`:root[data-theme='light'] { … }`).
+ * Design tokens of Runnerty Studio. Every colour, radius and size of the app goes through these variables, and no
+ * colour is written anywhere else (only `transparent` and `currentColor`): components, the canvas, the map,
+ * CodeMirror, the log view and the charts all read them. `:root` is the dark theme (the reference look);
+ * `:root[data-theme='light']` sets every colour token again. `data-theme` is set before the first paint by
+ * public/theme.js and kept by app/theme.ts (System / Light / Dark).
  *
- * Text is white at three opacities (100 / 65 / 45 %) plus a faint one for disabled things: hierarchy comes
- * from weight and opacity, not from colour. There is ONE accent (blue) for the primary action and the selection;
- * cyan and white are the secondary series of charts.
+ * Text is the ink at three opacities (100 / 65 / 45 % in dark) plus a faint one for disabled things: hierarchy
+ * comes from weight and opacity, not from colour. There is ONE accent (blue) for the primary action and the
+ * selection; cyan and white are the secondary series of charts.
+ *
+ * Contrast (WCAG 2.1 AA, checked by test/web/theme-contrast.test.ts in both themes): fg, fg-2 and fg-3 reach 4.5:1
+ * on every surface; states, the focus ring, edges and the borders of checkboxes and switches reach 3:1.
+ * fg-4 is for disabled and decorative things only and is exempt.
  */
 :root {
   color-scheme: dark;
+
+  /* The ink: what text, hairlines and faint fills are made of (`color-mix(in srgb, var(--rs-ink) 6%, transparent)`) */
+  --rs-ink: #ffffff;
 
   /* Surfaces, from the back to the front */
   --rs-bg-app: #121214; /* behind everything: the sidebar sits on it */
@@ -17,34 +27,52 @@
   --rs-tile-hover: #1d1d21;
   --rs-raised: #1a1a1e; /* menus, popovers, dialogs */
   --rs-overlay: rgba(0, 0, 0, 0.62);
+  --rs-well: #070708; /* sunken output (the console of `runnerty add`) */
 
   /* Hairlines */
   --rs-line: rgba(255, 255, 255, 0.07);
   --rs-line-strong: rgba(255, 255, 255, 0.12);
   --rs-line-focus: rgba(255, 255, 255, 0.22);
+  --rs-line-control: rgba(255, 255, 255, 0.4); /* the border of an unchecked checkbox or switch */
 
   /* Text */
   --rs-fg: rgba(255, 255, 255, 0.96);
   --rs-fg-2: rgba(255, 255, 255, 0.65);
-  --rs-fg-3: rgba(255, 255, 255, 0.45);
-  --rs-fg-4: rgba(255, 255, 255, 0.26);
-  --rs-on-light: #0b0b0c; /* text on the white pill */
-  --rs-pill: #f4f4f5; /* the active navigation item */
+  --rs-fg-3: rgba(255, 255, 255, 0.46);
+  --rs-fg-4: rgba(255, 255, 255, 0.26); /* disabled and decorative only: exempt from the contrast minimum */
+  --rs-pill: #f4f4f5; /* the active navigation item: white here, dark in the light theme */
+  --rs-on-light: #0b0b0c; /* text on the pill */
+  --rs-shadow-pill: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --rs-text-selection: rgba(47, 107, 255, 0.42);
+  --rs-text-selection-fg: #ffffff;
+  --rs-scrollbar: rgba(255, 255, 255, 0.12);
+  --rs-scrollbar-thumb: rgba(255, 255, 255, 0.1);
+  --rs-scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
 
   /* Accent and series */
-  --rs-accent: #2f6bff;
-  --rs-accent-hover: #4a7dff;
+  --rs-accent: #2e6aff;
+  --rs-accent-hover: #2b64f5;
   --rs-accent-press: #275ee6;
   --rs-accent-fg: #ffffff;
   --rs-accent-soft: rgba(47, 107, 255, 0.16);
   --rs-accent-line: rgba(92, 140, 255, 0.55);
+  --rs-accent-text: #9db9ff; /* blue text: on accent-soft, links, the "new" tag */
+  --rs-accent-inset: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --rs-shadow-primary: 0 1px 12px -2px rgba(47, 107, 255, 0.55);
+  --rs-focus: rgba(76, 130, 255, 0.85);
   --rs-cyan: #22b8d6;
+  --rs-cyan-text: #7fd6e8;
   --rs-white-series: #e4e4e7;
+  --rs-violet: #a78bfa;
+  --rs-pink: #f472b6;
 
   /* States (runs and diagnostics) */
   --rs-running: #3b7bff;
+  --rs-running-text: #8fb3ff;
+  --rs-running-glow: #9cbcff;
   --rs-end: #57b58a;
   --rs-error: #f0524f;
+  --rs-error-text: #ff9b98; /* error text that is not a badge: log lines, hints on the canvas */
   --rs-warning: #e9a23b;
   --rs-waiting: #e9a23b;
   --rs-info: #6aa8ff;
@@ -54,6 +82,67 @@
   --rs-warning-soft: rgba(233, 162, 59, 0.12);
   --rs-info-soft: rgba(106, 168, 255, 0.12);
   --rs-end-soft: rgba(87, 181, 138, 0.12);
+  --rs-stderr-text: #ffb3a8;
+  --rs-studio-log: #b9cdff; /* the Studio's own lines in a run log */
+
+  /* Code: the JSON editor, the expression fields, the JSON values of tests */
+  --rs-syntax-key: rgba(255, 255, 255, 0.92);
+  --rs-syntax-string: #7fd4e6;
+  --rs-syntax-number: #8fb0ff;
+  --rs-syntax-punct: rgba(255, 255, 255, 0.38);
+  --rs-syntax-var: #c9a7ff;
+  --rs-syntax-placeholder: #0b0b0c;
+  --rs-syntax-placeholder-bg: rgba(127, 212, 230, 0.85);
+  --rs-editor-selection: rgba(47, 107, 255, 0.3);
+  --rs-editor-search-selected: rgba(47, 107, 255, 0.45);
+  --rs-json-string: #9fe1b9;
+  --rs-json-number: #9db9ff;
+  --rs-json-literal: #e7b8ff;
+
+  /* The canvas: blocks, edges and their arrow heads (solid: the marker colour is part of its id), minimap */
+  --rs-dots: rgba(255, 255, 255, 0.09);
+  --rs-block-top: #16161a;
+  --rs-block-bottom: #121215;
+  --rs-start-top: #17171b;
+  --rs-block-inset: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --rs-shadow-block: 0 8px 24px -16px rgba(0, 0, 0, 0.9);
+  --rs-shadow-drag: 0 18px 40px -12px rgba(0, 0, 0, 0.85);
+  --rs-stack: #101013;
+  --rs-port-line: rgba(255, 255, 255, 0.38);
+  --rs-join-bg: #1d1912;
+  --rs-edge: rgba(255, 255, 255, 0.4);
+  --rs-edge-start: rgba(255, 255, 255, 0.2);
+  --rs-edge-dim: rgba(255, 255, 255, 0.18);
+  --rs-edge-strong: rgba(255, 255, 255, 0.55);
+  --rs-edge-emph: rgba(255, 255, 255, 0.78);
+  --rs-edge-selected: #5c8cff;
+  --rs-marker: #727277;
+  --rs-marker-start: #4b4b51;
+  --rs-marker-dim: #3a3a3f;
+  --rs-marker-strong: #929297;
+  --rs-marker-emph: #c4c4c9;
+  --rs-data: #b394ff; /* the data-flow layer */
+  --rs-data-text: #cbb6ff;
+  --rs-data-bg: #141218;
+  --rs-error-bg: #1c1213;
+  --rs-minimap-node: #2a2a2f;
+  --rs-minimap-mask: rgba(9, 9, 10, 0.72);
+  --rs-map-edge: rgba(255, 255, 255, 0.42);
+  --rs-map-edge-process: rgba(255, 255, 255, 0.62);
+  --rs-map-minimap-bg: #0d0d0f;
+  --rs-map-minimap-mask: rgba(0, 0, 0, 0.55);
+
+  /* Executor kinds: discreet hues, never the accent blue (which means selection) */
+  --rs-exec-shell: #c9c9d1;
+  --rs-exec-sql: #3cc3dc;
+  --rs-exec-js: #d9b54a;
+  --rs-exec-http: #a58cff;
+  --rs-exec-wait: #9097a3;
+  --rs-exec-mail: #e48bb0;
+  --rs-exec-s3: #e9a23b;
+  --rs-exec-ftp: #7cc4a4;
+  --rs-exec-csv: #57b58a;
+  --rs-exec-other: #9a9aa3;
 
   /* Radius */
   --rs-radius-card: 12px;
@@ -75,7 +164,138 @@
 
   /* Shadows: almost none on a dark theme, only for things that float */
   --rs-shadow-float: 0 12px 40px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --rs-focus-ring: 0 0 0 2px var(--rs-bg), 0 0 0 4px rgba(76, 130, 255, 0.85);
+  --rs-focus-ring: 0 0 0 2px var(--rs-bg), 0 0 0 4px var(--rs-focus);
+}
+
+/*
+ * The light theme: the same product on paper. Surfaces are near-white with the main panel a step brighter than the
+ * sidebar, hairlines are ink at low opacity, the navigation pill turns dark, things that float get a real shadow,
+ * and every colour that is text is a deeper shade of its dark-theme hue.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --rs-ink: #0c0c12;
+
+  --rs-bg-app: #eeeef1;
+  --rs-bg: #fbfbfc;
+  --rs-card: #ffffff;
+  --rs-tile: #f4f4f6;
+  --rs-tile-hover: #eaeaee;
+  --rs-raised: #ffffff;
+  --rs-overlay: rgba(16, 16, 24, 0.3);
+  --rs-well: #f6f6f8;
+
+  --rs-line: rgba(12, 12, 18, 0.08);
+  --rs-line-strong: rgba(12, 12, 18, 0.13);
+  --rs-line-focus: rgba(12, 12, 18, 0.3);
+  --rs-line-control: rgba(12, 12, 18, 0.48);
+
+  --rs-fg: rgba(9, 9, 13, 0.93);
+  --rs-fg-2: rgba(9, 9, 13, 0.66);
+  --rs-fg-3: rgba(9, 9, 13, 0.58);
+  --rs-fg-4: rgba(9, 9, 13, 0.3);
+  --rs-pill: #18181b;
+  --rs-on-light: #fafafa;
+  --rs-shadow-pill: 0 1px 2px rgba(12, 12, 18, 0.18), 0 2px 6px -2px rgba(12, 12, 18, 0.2);
+  --rs-text-selection: rgba(47, 107, 255, 0.22);
+  --rs-text-selection-fg: var(--rs-fg);
+  --rs-scrollbar: rgba(12, 12, 18, 0.2);
+  --rs-scrollbar-thumb: rgba(12, 12, 18, 0.16);
+  --rs-scrollbar-thumb-hover: rgba(12, 12, 18, 0.3);
+
+  --rs-accent: #2e6aff;
+  --rs-accent-hover: #2a5ff0;
+  --rs-accent-press: #2353d6;
+  --rs-accent-fg: #ffffff;
+  --rs-accent-soft: rgba(45, 105, 255, 0.1);
+  --rs-accent-line: rgba(45, 105, 255, 0.5);
+  --rs-accent-text: #1f53d6;
+  --rs-accent-inset: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --rs-shadow-primary: 0 1px 2px rgba(29, 78, 216, 0.25), 0 2px 10px -3px rgba(45, 105, 255, 0.45);
+  --rs-focus: #2e6aff;
+  --rs-cyan: #0f93ad;
+  --rs-cyan-text: #0b7189;
+  --rs-white-series: #3f3f46;
+  --rs-violet: #7c5ce6;
+  --rs-pink: #cc3d84;
+
+  --rs-running: #2e6aff;
+  --rs-running-text: #1f53d6;
+  --rs-running-glow: #8fb0ff;
+  --rs-end: #18794e;
+  --rs-error: #c42b28;
+  --rs-error-text: #b42522;
+  --rs-warning: #9a5300;
+  --rs-waiting: #9a5300;
+  --rs-info: #1d64d1;
+  --rs-ignored: rgba(12, 12, 18, 0.5);
+  --rs-unknown: rgba(12, 12, 18, 0.5);
+  --rs-error-soft: rgba(208, 47, 44, 0.09);
+  --rs-warning-soft: rgba(214, 130, 20, 0.12);
+  --rs-info-soft: rgba(29, 100, 209, 0.09);
+  --rs-end-soft: rgba(24, 121, 78, 0.1);
+  --rs-stderr-text: #a23a1c;
+  --rs-studio-log: #1f53d6;
+
+  --rs-syntax-key: rgba(9, 9, 13, 0.9);
+  --rs-syntax-string: #0b7189;
+  --rs-syntax-number: #1f53d6;
+  --rs-syntax-punct: rgba(9, 9, 13, 0.42);
+  --rs-syntax-var: #7a3fd0;
+  --rs-syntax-placeholder: #06323c;
+  --rs-syntax-placeholder-bg: rgba(15, 147, 173, 0.2);
+  --rs-editor-selection: rgba(45, 105, 255, 0.2);
+  --rs-editor-search-selected: rgba(45, 105, 255, 0.32);
+  --rs-json-string: #18794e;
+  --rs-json-number: #1f53d6;
+  --rs-json-literal: #8a3fb8;
+
+  --rs-dots: rgba(12, 12, 18, 0.16);
+  --rs-block-top: #ffffff;
+  --rs-block-bottom: #fcfcfd;
+  --rs-start-top: #ffffff;
+  --rs-block-inset: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --rs-shadow-block: 0 1px 2px rgba(12, 12, 18, 0.05), 0 6px 16px -10px rgba(12, 12, 18, 0.16);
+  --rs-shadow-drag: 0 18px 40px -14px rgba(12, 12, 18, 0.3);
+  --rs-stack: #f4f4f6;
+  --rs-port-line: rgba(12, 12, 18, 0.42);
+  --rs-join-bg: #fff6e8;
+  --rs-edge: rgba(12, 12, 18, 0.44);
+  --rs-edge-start: rgba(12, 12, 18, 0.2);
+  --rs-edge-dim: rgba(12, 12, 18, 0.16);
+  --rs-edge-strong: rgba(12, 12, 18, 0.55);
+  --rs-edge-emph: rgba(12, 12, 18, 0.78);
+  --rs-edge-selected: #2e6aff;
+  --rs-marker: #828288;
+  --rs-marker-start: #c4c4c9;
+  --rs-marker-dim: #d2d2d6;
+  --rs-marker-strong: #6f6f75;
+  --rs-marker-emph: #3a3a40;
+  --rs-data: #7c4ff0;
+  --rs-data-text: #5b2fcf;
+  --rs-data-bg: #f7f3ff;
+  --rs-error-bg: #fff3f2;
+  --rs-minimap-node: #e2e2e7;
+  --rs-minimap-mask: rgba(238, 238, 241, 0.7);
+  --rs-map-edge: rgba(12, 12, 18, 0.42);
+  --rs-map-edge-process: rgba(12, 12, 18, 0.62);
+  --rs-map-minimap-bg: #ffffff;
+  --rs-map-minimap-mask: rgba(238, 238, 241, 0.7);
+
+  --rs-exec-shell: #5a5a66;
+  --rs-exec-sql: #0b84a0;
+  --rs-exec-js: #9a6b00;
+  --rs-exec-http: #7350e0;
+  --rs-exec-wait: #66707f;
+  --rs-exec-mail: #c23a78;
+  --rs-exec-s3: #b86200;
+  --rs-exec-ftp: #2a8063;
+  --rs-exec-csv: #1f7f52;
+  --rs-exec-other: #6e6e78;
+
+  --rs-shadow-float:
+    0 16px 40px -14px rgba(12, 12, 18, 0.22), 0 4px 10px -4px rgba(12, 12, 18, 0.1), 0 0 0 1px rgba(12, 12, 18, 0.08);
 }
 
 @media (prefers-reduced-motion: reduce) {

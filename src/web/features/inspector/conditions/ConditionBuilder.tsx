@@ -208,7 +208,7 @@ function GroupView({
     <div
       className={cn(
         'flex flex-col gap-1.5 rounded-control border border-line p-2',
-        root ? 'bg-transparent' : 'bg-[rgba(255,255,255,0.015)]'
+        root ? 'bg-transparent' : 'bg-[color-mix(in_srgb,var(--rs-ink)_1.5%,transparent)]'
       )}
     >
       <div className="flex items-center gap-2">

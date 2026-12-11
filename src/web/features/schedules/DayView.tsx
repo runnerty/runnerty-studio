@@ -57,7 +57,7 @@ function TrackBackground({ frame, now }: { frame: Frame; now: number }) {
       {now >= frame.start && now < frame.end && (
         <span
           aria-hidden="true"
-          className="absolute inset-y-0 z-10 w-px bg-accent shadow-[0_0_8px_rgba(47,107,255,0.7)]"
+          className="absolute inset-y-0 z-10 w-px bg-accent shadow-[0_0_8px_color-mix(in_srgb,var(--rs-accent)_70%,transparent)]"
           style={{ left: `${pct(frame, now)}%` }}
         />
       )}
@@ -95,7 +95,7 @@ function Axis({ frame, now }: { frame: Frame; now: number }) {
       })}
       {now >= frame.start && now < frame.end && (
         <span
-          className="absolute top-1 z-10 -translate-x-1/2 rounded-[3px] bg-accent px-1 text-[9px] font-semibold leading-3 text-white"
+          className="absolute top-1 z-10 -translate-x-1/2 rounded-[3px] bg-accent px-1 text-[9px] font-semibold leading-3 text-accent-fg"
           style={{ left: `${pct(frame, now)}%` }}
         >
           {time(new Date(now), frame.tz)}
@@ -260,7 +260,7 @@ function HourDots({ list, tone }: { list: Occ[]; tone: string }) {
             width={4}
             height={4}
             rx={0.8}
-            fill={on ? tone : off ? 'transparent' : 'rgba(255,255,255,0.05)'}
+            fill={on ? tone : off ? 'transparent' : 'color-mix(in srgb, var(--rs-ink) 5%, transparent)'}
             stroke={off ? tone : 'none'}
             strokeWidth={off ? 1 : 0}
           />

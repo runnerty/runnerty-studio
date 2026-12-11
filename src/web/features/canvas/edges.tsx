@@ -17,7 +17,7 @@ export type DataFlowEdgeType = Edge<DataEdgeData, 'data'>;
 
 export interface EdgeLook {
   stroke: string;
-  /** Colour of the arrow head (a hex: it is part of the marker's id). */
+  /** Colour of the arrow head (a solid token: it is part of the marker's id). */
   marker: string;
   width: number;
   dash?: string;
@@ -27,11 +27,19 @@ export interface EdgeLook {
   title?: string;
 }
 
-const NEUTRAL = 'rgba(255, 255, 255, 0.40)';
-const DIM = 'rgba(255, 255, 255, 0.18)';
-export const ACCENT = '#5c8cff';
-const ERROR = '#f0524f';
-const CYAN = '#22b8d6';
+// Colours are the theme's tokens (styles/tokens.css): an edge follows a theme switch without being rebuilt.
+const NEUTRAL = 'var(--rs-edge)';
+const DIM = 'var(--rs-edge-dim)';
+export const ACCENT = 'var(--rs-edge-selected)';
+export const ERROR = 'var(--rs-error)';
+const CYAN = 'var(--rs-cyan)';
+export const MARKER = {
+  neutral: 'var(--rs-marker)',
+  start: 'var(--rs-marker-start)',
+  dim: 'var(--rs-marker-dim)',
+  strong: 'var(--rs-marker-strong)',
+  emphasis: 'var(--rs-marker-emph)'
+} as const;
 
 const STATUS_TITLE: Record<DependencyStatus, string> = {
   end: 'Waits for it to end well',
@@ -44,11 +52,11 @@ const STATUS_TITLE: Record<DependencyStatus, string> = {
 
 /** How an edge looks (without selection). */
 export function edgeLook(edge: GraphEdge): EdgeLook {
-  if (edge.kind === 'start') return { stroke: 'rgba(255, 255, 255, 0.2)', marker: '#4b4b51', width: 1.25, labels: [] };
+  if (edge.kind === 'start') return { stroke: 'var(--rs-edge-start)', marker: MARKER.start, width: 1.25, labels: [] };
   if (edge.kind === 'sequence')
     return {
-      stroke: 'rgba(255, 255, 255, 0.55)',
-      marker: '#929297',
+      stroke: 'var(--rs-edge-strong)',
+      marker: MARKER.strong,
       width: 2.75,
       labels: [],
       title: 'Next step of the sequence'
@@ -65,7 +73,7 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
   const status = edge.status ?? 'end';
   const look: EdgeLook = {
     stroke: NEUTRAL,
-    marker: '#727277',
+    marker: MARKER.neutral,
     width: 1.5,
     labels: [],
     title: `${STATUS_TITLE[status]}: ${edge.source}`
@@ -82,7 +90,7 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
       break;
     case 'ignored':
       look.stroke = DIM;
-      look.marker = '#3a3a3f';
+      look.marker = MARKER.dim;
       look.labels.push({ text: 'ignored', tone: 'dim' });
       break;
     case 'running':
@@ -102,7 +110,7 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
   }
   if (edge.ignored) {
     look.stroke = DIM;
-    look.marker = '#3a3a3f';
+    look.marker = MARKER.dim;
     look.dash = '3 4';
     if (look.labels.length === 0) look.labels.push({ text: status });
     look.labels = look.labels.map(label => ({ ...label, struck: true, tone: 'dim' }));
@@ -175,7 +183,7 @@ export function ChainEdgeView({
   let stroke = look.stroke;
   let width = look.width;
   if (data.emphasis === 'end') {
-    stroke = edge.kind === 'rows' ? CYAN : 'rgba(255, 255, 255, 0.78)';
+    stroke = edge.kind === 'rows' ? CYAN : 'var(--rs-edge-emph)';
     width += 0.5;
   } else if (data.emphasis === 'error') {
     stroke = ERROR;
@@ -264,7 +272,7 @@ export function ChainEdgeView({
 
 // ───────────────────────────── Data flow ─────────────────────────────
 
-const DATA = '#b394ff';
+const DATA = 'var(--rs-data)';
 
 /** `exec.command`, `notifications.on_end[0].message`. */
 export function fieldText(path: JsonPath): string {

@@ -163,7 +163,15 @@ export function groupOf(chain: MapChain, grouping: MapGrouping): string {
 }
 
 /** Subtle colors of the groups, in a fixed order (same name, same color while the list does not change). */
-export const GROUP_COLORS = ['#2f6bff', '#22b8d6', '#e9a23b', '#57b58a', '#a78bfa', '#f472b6', '#e4e4e7'];
+export const GROUP_COLORS = [
+  'var(--rs-accent)',
+  'var(--rs-cyan)',
+  'var(--rs-warning)',
+  'var(--rs-end)',
+  'var(--rs-violet)',
+  'var(--rs-pink)',
+  'var(--rs-white-series)'
+];
 
 export function groupColors(names: string[]): Map<string, string> {
   return new Map([...names].sort().map((name, index) => [name, GROUP_COLORS[index % GROUP_COLORS.length]]));

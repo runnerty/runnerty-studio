@@ -60,7 +60,9 @@ export function ChainDots({ chain }: { chain: MapChain }) {
         <StatusDot status="warning" label={`${p.warning} warning${p.warning > 1 ? 's' : ''}`} />
       ) : null}
       {chain.fileState === 'new' ? (
-        <span className="rounded-[4px] bg-accent-soft px-1 text-[10px] font-medium leading-4 text-[#9db9ff]">new</span>
+        <span className="rounded-[4px] bg-accent-soft px-1 text-[10px] font-medium leading-4 text-accent-text">
+          new
+        </span>
       ) : chain.fileState === 'modified' ? (
         <StatusDot status="dirty" label="Unsaved changes" />
       ) : null}
@@ -80,7 +82,7 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
       onDoubleClick={() => navigate(paths.chain(chain.id))}
       className={cn(
         'rs-map-card relative flex h-full w-full flex-col rounded-[10px] border bg-card px-3 pt-2.5 pb-2 font-sans',
-        'shadow-[0_1px_0_rgba(255,255,255,0.03)_inset,0_8px_24px_-16px_rgba(0,0,0,0.9)] transition-colors',
+        'shadow-[var(--rs-block-inset),var(--rs-shadow-block)] transition-colors',
         selected ? 'border-accent-line ring-1 ring-accent-line' : 'border-line-strong hover:border-line-focus',
         chain.disabled && 'opacity-60'
       )}
@@ -129,7 +131,7 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
           </span>
         )}
         {chain.iterable && (
-          <span className="inline-flex h-[18px] items-center rounded-[5px] bg-[rgba(34,184,214,0.14)] px-1.5 text-[10px] font-medium text-cyan">
+          <span className="inline-flex h-[18px] items-center rounded-[5px] bg-[color-mix(in_srgb,var(--rs-cyan)_14%,transparent)] px-1.5 text-[10px] font-medium text-cyan">
             iterable · {chain.iterable.mode}
           </span>
         )}

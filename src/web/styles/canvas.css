@@ -12,11 +12,11 @@
   --rs-node-radius: 10px;
 }
 .rs-canvas:focus-visible {
-  box-shadow: inset 0 0 0 2px rgba(76, 130, 255, 0.55);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rs-focus) 65%, transparent);
 }
 .rs-canvas .react-flow {
-  --xy-edge-stroke-default: rgba(255, 255, 255, 0.4);
-  --xy-connectionline-stroke-default: var(--rs-accent-hover);
+  --xy-edge-stroke-default: var(--rs-edge);
+  --xy-connectionline-stroke-default: var(--rs-edge-selected);
   --xy-connectionline-stroke-width-default: 1.5;
   background: transparent;
 }
@@ -40,7 +40,7 @@
   box-shadow: var(--rs-focus-ring);
 }
 .rs-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
-  stroke: var(--rs-accent-hover) !important;
+  stroke: var(--rs-edge-selected) !important;
 }
 .rs-canvas .react-flow__edge .react-flow__edge-interaction {
   cursor: pointer;
@@ -94,7 +94,7 @@
   box-shadow: var(--rs-shadow-float);
 }
 .rs-canvas .react-flow__minimap-mask {
-  stroke: rgba(255, 255, 255, 0.18);
+  stroke: color-mix(in srgb, var(--rs-ink) 18%, transparent);
   stroke-width: 1;
 }
 .rs-canvas .react-flow__attribution {
@@ -126,8 +126,8 @@
   height: 20px;
   border-radius: 6px;
   color: var(--rs-exec, var(--rs-fg-2));
-  background: color-mix(in srgb, var(--rs-exec, #fff) 13%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rs-exec, #fff) 22%, transparent);
+  background: color-mix(in srgb, var(--rs-exec, var(--rs-ink)) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rs-exec, var(--rs-ink)) 22%, transparent);
 }
 .rs-exec-icon svg {
   width: 12px;
@@ -154,7 +154,7 @@
 }
 .rs-mini-tag.is-cyan {
   background: color-mix(in srgb, var(--rs-cyan) 14%, transparent);
-  color: #7fd6e8;
+  color: var(--rs-cyan-text);
 }
 .rs-mini-tag.is-warning {
   background: var(--rs-warning-soft);
@@ -269,7 +269,7 @@ button.rs-issue[data-fixable]::after {
   min-width: 0;
   min-height: 0;
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.38);
+  border: 1.5px solid var(--rs-port-line);
   background: var(--rs-card);
 }
 .rs-canvas .react-flow__handle.rs-port-in {
@@ -279,7 +279,7 @@ button.rs-issue[data-fixable]::after {
   cursor: crosshair;
 }
 .rs-canvas[data-editable] .react-flow__handle.rs-port-out.connectable:hover {
-  border-color: var(--rs-accent-hover);
+  border-color: var(--rs-edge-selected);
   background: var(--rs-accent);
   transform: translate(-50%, -50%) scale(1.25);
 }
@@ -335,7 +335,7 @@ button.rs-issue[data-fixable]::after {
 .rs-plus[data-state='open'] {
   background: var(--rs-accent);
   border-color: var(--rs-accent-line);
-  color: #fff;
+  color: var(--rs-accent-fg);
 }
 .react-flow__node:hover .rs-plus,
 .react-flow__node.selected .rs-plus,
@@ -380,17 +380,15 @@ button.rs-issue[data-fixable]::after {
   padding: 9px 11px;
   border-radius: var(--rs-node-radius);
   border: 1px solid var(--rs-line-strong);
-  background: linear-gradient(180deg, #16161a 0%, #121215 100%);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.04) inset,
-    0 8px 24px -16px rgba(0, 0, 0, 0.9);
+  background: linear-gradient(180deg, var(--rs-block-top) 0%, var(--rs-block-bottom) 100%);
+  box-shadow: var(--rs-block-inset), var(--rs-shadow-block);
   transition:
     border-color var(--rs-fast) var(--rs-ease),
     box-shadow var(--rs-fast) var(--rs-ease),
     opacity var(--rs-medium) var(--rs-ease);
 }
 .rs-process:hover .rs-card {
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: var(--rs-line-focus);
 }
 .rs-row1 {
   display: flex;
@@ -425,7 +423,7 @@ button.rs-issue[data-fixable]::after {
   position: absolute;
   border-radius: var(--rs-node-radius);
   border: 1px solid var(--rs-line-strong);
-  background: #101013;
+  background: var(--rs-stack);
 }
 .rs-step {
   position: absolute;
@@ -439,7 +437,7 @@ button.rs-issue[data-fixable]::after {
   height: 20px;
   padding: 0 5px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--rs-line-focus);
   background: var(--rs-raised);
   color: var(--rs-fg);
   font-size: 10.5px;
@@ -456,7 +454,7 @@ button.rs-issue[data-fixable]::after {
   padding: 0 5px;
   border-radius: 4px;
   border: 1px solid color-mix(in srgb, var(--rs-warning) 45%, transparent);
-  background: #1d1912;
+  background: var(--rs-join-bg);
   color: var(--rs-warning);
   font-size: 9.5px;
   font-weight: 700;
@@ -485,8 +483,8 @@ button.rs-issue[data-fixable]::after {
   border-color: var(--rs-accent-line);
   box-shadow:
     0 0 0 1px var(--rs-accent),
-    0 0 0 5px rgba(47, 107, 255, 0.16),
-    0 10px 30px -14px rgba(47, 107, 255, 0.45);
+    0 0 0 5px color-mix(in srgb, var(--rs-accent) 16%, transparent),
+    0 10px 30px -14px color-mix(in srgb, var(--rs-accent) 45%, transparent);
 }
 .rs-process.is-selected .rs-row1 + .rs-row3 {
   margin-top: 5px;
@@ -504,12 +502,12 @@ button.rs-issue[data-fixable]::after {
   cursor: not-allowed;
 }
 .rs-process.link-valid .rs-card {
-  border-color: rgba(92, 140, 255, 0.45);
+  border-color: color-mix(in srgb, var(--rs-accent-line) 82%, transparent);
 }
 .rs-process.link-valid:hover .rs-card,
 .rs-process.link-valid:has(.rs-cover:hover) .rs-card {
   border-color: var(--rs-accent);
-  box-shadow: 0 0 0 4px rgba(47, 107, 255, 0.2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rs-accent) 20%, transparent);
 }
 
 /* ───────────── Start ───────────── */
@@ -519,8 +517,8 @@ button.rs-issue[data-fixable]::after {
   flex-direction: column;
   border-radius: 12px;
   border: 1px solid var(--rs-line-strong);
-  background: linear-gradient(180deg, #17171b 0%, #121215 100%);
-  box-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.9);
+  background: linear-gradient(180deg, var(--rs-start-top) 0%, var(--rs-block-bottom) 100%);
+  box-shadow: var(--rs-shadow-block);
 }
 .rs-start-head {
   display: flex;
@@ -584,7 +582,7 @@ button.rs-issue[data-fixable]::after {
   border: 1px solid color-mix(in srgb, var(--rs-cyan) 30%, transparent);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--rs-cyan) 7%, transparent) 0, transparent 64px),
-    rgba(34, 184, 214, 0.022);
+    color-mix(in srgb, var(--rs-cyan) 2.2%, transparent);
 }
 .rs-container-head {
   height: 56px;
@@ -610,8 +608,8 @@ button.rs-issue[data-fixable]::after {
 
 .rs-lane {
   border-radius: 14px;
-  border: 1px dashed rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.012);
+  border: 1px dashed color-mix(in srgb, var(--rs-ink) 10%, transparent);
+  background: color-mix(in srgb, var(--rs-ink) 1.2%, transparent);
 }
 .rs-lane-head {
   display: flex;
@@ -675,7 +673,7 @@ button.rs-issue[data-fixable]::after {
   color: var(--rs-error);
 }
 .rs-edge-label-part[data-tone='cyan'] {
-  color: #7fd6e8;
+  color: var(--rs-cyan-text);
 }
 .rs-edge-label-part[data-tone='warning'] {
   color: var(--rs-warning);
@@ -721,7 +719,7 @@ button.rs-issue[data-fixable]::after {
 }
 .rs-run-chip[data-status='running'] {
   background: color-mix(in srgb, var(--rs-running) 18%, transparent);
-  color: #8fb3ff;
+  color: var(--rs-running-text);
 }
 .rs-run-chip[data-status='retrying'],
 .rs-run-chip[data-status='queued'],
@@ -774,11 +772,11 @@ button.rs-issue[data-fixable]::after {
   border-style: dashed;
 }
 .rs-process.run-stopped .rs-card {
-  border-color: rgba(255, 255, 255, 0.26);
+  border-color: color-mix(in srgb, var(--rs-ink) 26%, transparent);
 }
 .rs-process.run-unknown .rs-card {
   border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.3);
+  border-color: color-mix(in srgb, var(--rs-ink) 30%, transparent);
 }
 .rs-container.run-running {
   border-color: color-mix(in srgb, var(--rs-running) 60%, transparent);
@@ -813,12 +811,12 @@ button.rs-issue[data-fixable]::after {
     transparent 0deg,
     transparent 230deg,
     var(--rs-running) 320deg,
-    #9cbcff 350deg,
+    var(--rs-running-glow) 350deg,
     transparent 360deg
   );
   -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
+    linear-gradient(var(--rs-ink) 0 0) content-box,
+    linear-gradient(var(--rs-ink) 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   animation: rs-orbit 1.6s linear infinite;
@@ -873,7 +871,7 @@ button.rs-issue[data-fixable]::after {
   border-color: var(--rs-accent-line);
   box-shadow:
     0 0 0 1px var(--rs-accent),
-    0 18px 40px -12px rgba(0, 0, 0, 0.85);
+    var(--rs-shadow-drag);
   opacity: 0.94;
 }
 .rs-canvas[data-dragging] .rs-plus {
@@ -885,15 +883,15 @@ button.rs-issue[data-fixable]::after {
 }
 .rs-canvas .react-flow__selection {
   border: 1px solid var(--rs-accent-line);
-  background: rgba(47, 107, 255, 0.08);
+  background: color-mix(in srgb, var(--rs-accent) 8%, transparent);
   border-radius: 6px;
 }
 
 .rs-container.drop-valid,
 .rs-lane.drop-valid {
   border: 1px solid var(--rs-accent);
-  background-color: rgba(47, 107, 255, 0.07);
-  box-shadow: 0 0 0 4px rgba(47, 107, 255, 0.14);
+  background-color: color-mix(in srgb, var(--rs-accent) 7%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rs-accent) 14%, transparent);
 }
 .rs-container.drop-invalid,
 .rs-lane.drop-invalid {
@@ -908,7 +906,7 @@ button.rs-issue[data-fixable]::after {
   margin-left: -1.5px;
   border-radius: 3px;
   background: var(--rs-accent);
-  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.22);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rs-accent) 22%, transparent);
 }
 .rs-canvas .rs-drop-hint {
   margin-top: 12px;
@@ -916,7 +914,7 @@ button.rs-issue[data-fixable]::after {
   border-radius: var(--rs-radius-control);
   border: 1px solid color-mix(in srgb, var(--rs-error) 50%, transparent);
   background: var(--rs-raised);
-  color: #ff9b98;
+  color: var(--rs-error-text);
   font-size: 11.5px;
   max-width: 560px;
   box-shadow: var(--rs-shadow-float);
@@ -967,9 +965,9 @@ button.rs-issue[data-fixable]::after {
   height: 18px;
   padding: 0 2px 0 5px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, #b394ff 38%, transparent);
-  background: #141218;
-  color: #cbb6ff;
+  border: 1px solid color-mix(in srgb, var(--rs-data) 38%, transparent);
+  background: var(--rs-data-bg);
+  color: var(--rs-data-text);
 }
 .rs-data-label > svg {
   width: 10px;
@@ -979,8 +977,8 @@ button.rs-issue[data-fixable]::after {
 }
 .rs-data-label.is-warning {
   border-color: color-mix(in srgb, var(--rs-error) 55%, transparent);
-  background: #1c1213;
-  color: #ff9b98;
+  background: var(--rs-error-bg);
+  color: var(--rs-error-text);
 }
 .rs-data-label.is-warning > svg {
   opacity: 1;
@@ -1017,7 +1015,7 @@ button.rs-issue[data-fixable]::after {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #8fd8e8;
+  color: var(--rs-cyan-text);
   opacity: 0.75;
 }
 .rs-item {
@@ -1027,7 +1025,7 @@ button.rs-issue[data-fixable]::after {
   padding: 0 5px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--rs-cyan) 13%, transparent);
-  color: #8fd8e8;
+  color: var(--rs-cyan-text);
   font-family: var(--rs-font-mono);
   font-size: 10px;
   white-space: nowrap;
@@ -1055,7 +1053,7 @@ button.rs-issue[data-fixable]::after {
   width: 18px;
   height: 0;
   margin-left: 4px;
-  border-top: 1.5px dashed #b394ff;
+  border-top: 1.5px dashed var(--rs-data);
 }
 .rs-legend-line.is-warning {
   border-top-color: var(--rs-error);

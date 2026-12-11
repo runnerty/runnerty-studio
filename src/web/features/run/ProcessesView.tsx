@@ -225,7 +225,7 @@ function OutputBlock({ title, text, tone }: { title: string; text: string; tone?
       <pre
         className={cn(
           'max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-control border border-line bg-canvas px-2.5 py-2 font-mono text-[11px] leading-[16px]',
-          tone === 'error' ? 'text-[#ff9a97]' : 'text-fg-2'
+          tone === 'error' ? 'text-error-text' : 'text-fg-2'
         )}
       >
         {body}

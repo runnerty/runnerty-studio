@@ -7,7 +7,7 @@ import { defaultKeymap } from '@codemirror/commands';
 import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
 import { BookOpen, Equal, TriangleAlert } from 'lucide-react';
 import { useDocuments } from '../../store/documents.ts';
-import { cn } from '../../ui/index.ts';
+import { cn, colorScheme } from '../../ui/index.ts';
 import { completionSource, fieldProblems, fieldTheme, highlighter, setFieldData } from './editor.ts';
 import type { FieldData, FieldLanguage } from './editor.ts';
 import { useExprScope, useFunctionCatalog } from './scope.tsx';
@@ -101,6 +101,7 @@ export function ExpressionField({
         ...defaultKeymap.filter(binding => binding.key !== 'Mod-Enter')
       ]),
       fieldTheme,
+      colorScheme(),
       editable.current.of(editableExtensions(disabled)),
       EditorView.contentAttributes.of({
         role: 'textbox',

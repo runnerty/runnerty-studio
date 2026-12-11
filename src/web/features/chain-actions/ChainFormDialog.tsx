@@ -369,7 +369,14 @@ function TemplatePicture({ steps, numbered }: { steps: number; numbered?: boolea
   const width = 40 + steps * 52;
   return (
     <svg width={width} height="30" viewBox={`0 0 ${width} 30`} aria-hidden="true">
-      <circle cx="10" cy="15" r="5" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
+      <circle
+        cx="10"
+        cy="15"
+        r="5"
+        fill="none"
+        stroke="color-mix(in srgb, var(--rs-ink) 45%, transparent)"
+        strokeWidth="1.2"
+      />
       {numbered && (
         <rect
           x="27"
@@ -377,8 +384,8 @@ function TemplatePicture({ steps, numbered }: { steps: number; numbered?: boolea
           width={steps * 52 + 2}
           height="26"
           rx="5"
-          fill="rgba(255,255,255,0.03)"
-          stroke="rgba(255,255,255,0.12)"
+          fill="color-mix(in srgb, var(--rs-ink) 3%, transparent)"
+          stroke="var(--rs-line-strong)"
           strokeDasharray="2 2"
         />
       )}
@@ -391,12 +398,18 @@ function TemplatePicture({ steps, numbered }: { steps: number; numbered?: boolea
               y1="15"
               x2={x}
               y2="15"
-              stroke={numbered && i > 0 ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.4)'}
+              stroke={numbered && i > 0 ? 'color-mix(in srgb, var(--rs-ink) 70%, transparent)' : 'var(--rs-edge)'}
               strokeWidth={numbered && i > 0 ? 1.6 : 1}
             />
-            <rect x={x} y="7" width="40" height="16" rx="4" fill="#1d1d21" stroke="rgba(255,255,255,0.22)" />
+            <rect x={x} y="7" width="40" height="16" rx="4" fill="var(--rs-tile-hover)" stroke="var(--rs-line-focus)" />
             {numbered ? (
-              <text x={x + 6} y="18.5" fontSize="8" fill="rgba(255,255,255,0.6)" fontFamily="var(--rs-font-mono)">
+              <text
+                x={x + 6}
+                y="18.5"
+                fontSize="8"
+                fill="color-mix(in srgb, var(--rs-ink) 60%, transparent)"
+                fontFamily="var(--rs-font-mono)"
+              >
                 {i + 1}
               </text>
             ) : null}
@@ -406,7 +419,7 @@ function TemplatePicture({ steps, numbered }: { steps: number; numbered?: boolea
               width={numbered ? 20 : 26}
               height="3"
               rx="1.5"
-              fill="rgba(255,255,255,0.3)"
+              fill="color-mix(in srgb, var(--rs-ink) 30%, transparent)"
             />
           </g>
         );

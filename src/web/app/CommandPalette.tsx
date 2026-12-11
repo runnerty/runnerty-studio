@@ -12,6 +12,8 @@ import {
   History,
   KeyRound,
   LayoutGrid,
+  Monitor,
+  Moon,
   Network,
   Package,
   PencilLine,
@@ -21,11 +23,14 @@ import {
   Save,
   Search,
   Settings2,
+  Sun,
   Trash2,
   TriangleAlert,
   Workflow
 } from 'lucide-react';
 import { Kbd, cn } from '../ui/index.ts';
+import { THEME_LABEL, useTheme } from '../lib/theme.ts';
+import type { ThemeSetting } from '../lib/theme.ts';
 import { useDocuments, useDirtyCount } from '../store/documents.ts';
 import {
   openCreateChain,
@@ -43,10 +48,10 @@ export const useCommandPalette = create<{ open: boolean; setOpen: (open: boolean
   setOpen: open => set({ open })
 }));
 
-type Section = 'Recent' | 'Actions' | 'Go to' | 'Chains' | 'Processes' | 'Run';
-const SECTION_ORDER: Section[] = ['Recent', 'Actions', 'Go to', 'Chains', 'Processes', 'Run'];
+type Section = 'Recent' | 'Actions' | 'Go to' | 'Theme' | 'Chains' | 'Processes' | 'Run';
+const SECTION_ORDER: Section[] = ['Recent', 'Actions', 'Go to', 'Theme', 'Chains', 'Processes', 'Run'];
 /** Sections listed only once something is typed (they would bury the rest). */
-const ON_QUERY: Section[] = ['Processes', 'Run'];
+const ON_QUERY: Section[] = ['Theme', 'Processes', 'Run'];
 const LIMIT: Partial<Record<Section, number>> = { Processes: 40, Run: 12 };
 
 interface Command {
@@ -110,6 +115,7 @@ function useCommands(): Command[] {
   const chains = useAllChains();
   const route = useRoute();
   const dirty = useDirtyCount();
+  const theme = useTheme(s => s.setting);
   return useMemo<Command[]>(() => {
     const go = (href: string) => () => navigate(href);
     const current = route.name === 'chain' && chains.some(c => c.id === route.id) ? route.id : undefined;
@@ -204,6 +210,21 @@ function useCommands(): Command[] {
     ];
     for (const [id, label, icon, href] of screens)
       list.push({ id: `go:${id}`, section: 'Go to', label, icon, run: go(href) });
+    const themes: [ThemeSetting, ReactNode][] = [
+      ['system', <Monitor />],
+      ['light', <Sun />],
+      ['dark', <Moon />]
+    ];
+    for (const [setting, icon] of themes)
+      list.push({
+        id: `theme:${setting}`,
+        section: 'Theme',
+        label: `Theme: ${THEME_LABEL[setting]}`,
+        hint: setting === theme ? 'current' : setting === 'system' ? 'follows the system' : undefined,
+        keywords: 'appearance color colour scheme mode light dark system',
+        icon,
+        run: () => useTheme.getState().setTheme(setting)
+      });
     for (const chain of chains) {
       list.push({
         id: `chain:${chain.id}`,
@@ -237,7 +258,7 @@ function useCommands(): Command[] {
       }
     }
     return list;
-  }, [chains, route, dirty]);
+  }, [chains, route, dirty, theme]);
 }
 
 /** What the palette shows for a query: recent picks first, then by section, best matches first. */

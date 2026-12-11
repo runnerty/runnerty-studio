@@ -23,7 +23,18 @@ function HourMatrix({ stats, tone }: { stats: DayStats; tone: string }) {
       {stats.hours.map((n, h) => {
         const x = (h % 12) * 8;
         const y = Math.floor(h / 12) * 8;
-        if (!n) return <rect key={h} x={x} y={y} width={6} height={6} rx={1.2} fill="rgba(255,255,255,0.05)" />;
+        if (!n)
+          return (
+            <rect
+              key={h}
+              x={x}
+              y={y}
+              width={6}
+              height={6}
+              rx={1.2}
+              fill="color-mix(in srgb, var(--rs-ink) 5%, transparent)"
+            />
+          );
         return allSkipped ? (
           <rect
             key={h}

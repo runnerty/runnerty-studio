@@ -92,7 +92,7 @@ function CatalogBody({ onInsert, disabled }: { onInsert: (text: string) => void;
               {entries.map(entry => (
                 <li key={entry.name} className="group rounded-[6px] px-2 py-1.5 hover:bg-tile">
                   <div className="flex items-start gap-2">
-                    <code className="min-w-0 flex-1 font-mono text-[11.5px] text-[#7fd4e6]">{entry.signature}</code>
+                    <code className="min-w-0 flex-1 font-mono text-[11.5px] text-cyan-text">{entry.signature}</code>
                     <button
                       type="button"
                       disabled={disabled}

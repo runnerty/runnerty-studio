@@ -171,7 +171,7 @@ function QueueRow({
             <button
               type="button"
               disabled={!writable}
-              className="text-2xs font-medium text-[#9db9ff] hover:underline disabled:opacity-40"
+              className="text-2xs font-medium text-accent-text hover:underline disabled:opacity-40"
               onClick={() => set(path, 1, { label: `Limit queue ${queue}` })}
             >
               Set a limit

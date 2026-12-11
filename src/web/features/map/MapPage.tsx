@@ -129,7 +129,7 @@ function MapInner({ selected }: { selected?: string }) {
         data: {
           name: group.name,
           grouping: grouping === 'namespace' ? 'namespace' : 'queue',
-          color: colors.get(group.name) ?? '#e4e4e7',
+          color: colors.get(group.name) ?? 'var(--rs-white-series)',
           count: data.chains.filter(c => groupOf(c, grouping) === group.name).length,
           concurrency: grouping === 'queue' ? data.queues.find(q => q.name === group.name)?.concurrency : undefined
         }
@@ -303,23 +303,23 @@ function MapInner({ selected }: { selected?: string }) {
               // d3-zoom's double-click zoom stops the event before React sees it: a double-click opens the chain.
               zoomOnDoubleClick={false}
             >
-              <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="rgba(255,255,255,0.09)" />
+              <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--rs-dots)" />
               <Controls showInteractive={false} position="bottom-left" />
               <MiniMap
                 position="bottom-right"
                 pannable
                 zoomable
                 ariaLabel="Overview of the map"
-                bgColor="#0d0d0f"
-                maskColor="rgba(0,0,0,0.55)"
+                bgColor="var(--rs-map-minimap-bg)"
+                maskColor="var(--rs-map-minimap-mask)"
                 nodeColor={node =>
                   node.type === 'mapGroup'
-                    ? 'rgba(255,255,255,0.04)'
+                    ? 'color-mix(in srgb, var(--rs-ink) 4%, transparent)'
                     : node.type === 'unknown'
-                      ? 'rgba(240,82,79,0.6)'
+                      ? 'color-mix(in srgb, var(--rs-error) 60%, transparent)'
                       : node.id === selected
-                        ? '#4a7dff'
-                        : 'rgba(255,255,255,0.28)'
+                        ? 'var(--rs-edge-selected)'
+                        : 'color-mix(in srgb, var(--rs-ink) 28%, transparent)'
                 }
                 nodeStrokeWidth={0}
                 nodeBorderRadius={4}
@@ -370,12 +370,12 @@ function edgesOf(data: MapData, selected: string | undefined): Edge[] {
       ...(look.label
         ? {
             label: look.label,
-            labelStyle: { fill: edge.known ? 'rgba(255,255,255,0.78)' : 'var(--rs-error)' },
+            labelStyle: { fill: edge.known ? 'var(--rs-edge-emph)' : 'var(--rs-error)' },
             labelBgPadding: [5, 2] as [number, number],
             labelBgBorderRadius: 4,
             labelBgStyle: {
               fill: 'var(--rs-raised)',
-              stroke: edge.known ? 'rgba(255,255,255,0.12)' : 'rgba(240,82,79,0.45)'
+              stroke: edge.known ? 'var(--rs-line-strong)' : 'color-mix(in srgb, var(--rs-error) 45%, transparent)'
             }
           }
         : {})
@@ -427,7 +427,7 @@ function Legend({ open, onToggle }: { open: boolean; onToggle: () => void }) {
             <span className="size-[7px] rounded-full bg-fg" /> unsaved
           </li>
           <li className="flex items-center gap-1.5">
-            <span className="rounded-[4px] bg-accent-soft px-1 text-[10px] font-medium leading-4 text-[#9db9ff]">
+            <span className="rounded-[4px] bg-accent-soft px-1 text-[10px] font-medium leading-4 text-accent-text">
               new
             </span>
             not on disk yet

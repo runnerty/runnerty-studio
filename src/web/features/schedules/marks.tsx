@@ -10,7 +10,8 @@ import { count } from './model.ts';
 
 /** Diagonal hatching: what was not computed, or what a calendar excludes. Never the look of "nothing". */
 export const hatch: CSSProperties = {
-  backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.075) 0 1.5px, transparent 1.5px 6px)'
+  backgroundImage:
+    'repeating-linear-gradient(135deg, color-mix(in srgb, var(--rs-ink) 7.5%, transparent) 0 1.5px, transparent 1.5px 6px)'
 };
 
 export const warningHatch: CSSProperties = {

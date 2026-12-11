@@ -143,7 +143,7 @@ function Bar({
           width={dot}
           height={dot}
           rx={1}
-          fill={cell.on ? seriesFill[tone] : 'rgba(255,255,255,0.035)'}
+          fill={cell.on ? seriesFill[tone] : 'color-mix(in srgb, var(--rs-ink) 3.5%, transparent)'}
         />
       ))}
     </svg>
@@ -217,9 +217,15 @@ export function DotGrid({
                   width={dot}
                   height={dot}
                   rx={1.5}
-                  fill={lit ? seriesFill[tone] : v === null ? 'transparent' : 'rgba(255,255,255,0.05)'}
+                  fill={
+                    lit
+                      ? seriesFill[tone]
+                      : v === null
+                        ? 'transparent'
+                        : 'color-mix(in srgb, var(--rs-ink) 5%, transparent)'
+                  }
                   fillOpacity={lit ? 0.35 + 0.65 * ((v as number) / max) : 1}
-                  stroke={v === null ? 'rgba(255,255,255,0.06)' : 'none'}
+                  stroke={v === null ? 'color-mix(in srgb, var(--rs-ink) 6%, transparent)' : 'none'}
                   strokeDasharray={v === null ? '1.5 1.5' : undefined}
                 >
                   {cellTitle && <title>{cellTitle(c, r, v)}</title>}

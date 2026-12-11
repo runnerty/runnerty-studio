@@ -72,7 +72,7 @@ export function LinkButton({
       className={cn(
         'inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] border px-1.5 text-2xs font-medium transition-colors disabled:opacity-40 [&_svg]:size-3',
         tone === 'accent'
-          ? 'border-accent-line text-[#9db9ff] hover:bg-accent-soft'
+          ? 'border-accent-line text-accent-text hover:bg-accent-soft'
           : tone === 'danger'
             ? 'border-line text-fg-3 hover:border-error hover:text-error'
             : 'border-line-strong text-fg-2 hover:bg-tile-hover hover:text-fg'

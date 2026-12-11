@@ -79,13 +79,13 @@ export function Switch({ className, label, ...rest }: ComponentProps<typeof RSwi
     <RSwitch.Root
       id={id}
       className={cn(
-        'relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-line-strong bg-tile-hover transition-colors',
+        'relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-line-control bg-tile-hover transition-colors',
         'data-[state=checked]:border-accent-line data-[state=checked]:bg-accent disabled:opacity-45',
         className
       )}
       {...rest}
     >
-      <RSwitch.Thumb className="block size-3 translate-x-[2px] rounded-full bg-fg-2 transition-transform duration-(--rs-fast) data-[state=checked]:translate-x-[15px] data-[state=checked]:bg-white" />
+      <RSwitch.Thumb className="block size-3 translate-x-[2px] rounded-full bg-fg-2 transition-transform duration-(--rs-fast) data-[state=checked]:translate-x-[15px] data-[state=checked]:bg-accent-fg" />
     </RSwitch.Root>
   );
   if (!label) return sw;
@@ -105,13 +105,13 @@ export function Checkbox({ className, label, ...rest }: ComponentProps<typeof RC
     <RCheckbox.Root
       id={id}
       className={cn(
-        'flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-line-strong bg-tile transition-colors',
+        'flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-line-control bg-tile transition-colors',
         'data-[state=checked]:border-accent-line data-[state=checked]:bg-accent data-[state=indeterminate]:bg-tile-hover disabled:opacity-45',
         className
       )}
       {...rest}
     >
-      <RCheckbox.Indicator className="text-white">
+      <RCheckbox.Indicator className="text-accent-fg data-[state=indeterminate]:text-fg">
         {rest.checked === 'indeterminate' ? (
           <Minus className="size-3" strokeWidth={3} />
         ) : (

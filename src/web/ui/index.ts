@@ -43,7 +43,7 @@ export { Kbd, modKey } from './Kbd.tsx';
 export { Breadcrumbs } from './Breadcrumbs.tsx';
 export type { Crumb } from './Breadcrumbs.tsx';
 export { Skeleton, SkeletonText } from './Skeleton.tsx';
-export { CodeEditor } from './CodeEditor.tsx';
+export { CodeEditor, colorScheme } from './CodeEditor.tsx';
 export type { CodeEditorHandle, CodeEditorProps, EditorMarker } from './CodeEditor.tsx';
 export { KeyValue } from './KeyValue.tsx';
 export type { KeyValueItem } from './KeyValue.tsx';

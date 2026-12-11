@@ -2,8 +2,8 @@
 import type { MapEdge } from './model.ts';
 
 export const EDGE_COLORS = {
-  end: 'rgba(255,255,255,0.42)',
-  process: 'rgba(255,255,255,0.62)',
+  end: 'var(--rs-map-edge)',
+  process: 'var(--rs-map-edge-process)',
   rows: 'var(--rs-cyan)',
   unknown: 'var(--rs-error)'
 } as const;

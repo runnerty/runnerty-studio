@@ -16,9 +16,10 @@ export function JsonView({ value, className, open = 2 }: { value: unknown; class
 
 function Scalar({ value }: { value: unknown }) {
   if (typeof value === 'string')
-    return <span className="whitespace-pre-wrap break-all text-[#9fe1b9]">{JSON.stringify(value)}</span>;
-  if (typeof value === 'number') return <span className="text-[#9db9ff]">{String(value)}</span>;
-  if (typeof value === 'boolean' || value === null) return <span className="text-[#e7b8ff]">{String(value)}</span>;
+    return <span className="whitespace-pre-wrap break-all text-(--rs-json-string)">{JSON.stringify(value)}</span>;
+  if (typeof value === 'number') return <span className="text-(--rs-json-number)">{String(value)}</span>;
+  if (typeof value === 'boolean' || value === null)
+    return <span className="text-(--rs-json-literal)">{String(value)}</span>;
   return <span className="text-fg-3">{value === undefined ? 'undefined' : String(value)}</span>;
 }
 

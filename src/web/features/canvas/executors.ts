@@ -47,18 +47,18 @@ export const EXECUTOR_ICON: Record<ExecutorKind, LucideIcon> = {
   other: Box
 };
 
-/** Discreet hues (never the accent blue, which means selection). */
+/** Discreet hues (never the accent blue, which means selection): tokens with a value per theme. */
 export const EXECUTOR_COLOR: Record<ExecutorKind, string> = {
-  shell: '#c9c9d1',
-  sql: '#3cc3dc',
-  js: '#d9b54a',
-  http: '#a58cff',
-  wait: '#9097a3',
-  mail: '#e48bb0',
-  s3: '#e9a23b',
-  ftp: '#7cc4a4',
-  csv: '#57b58a',
-  other: '#9a9aa3'
+  shell: 'var(--rs-exec-shell)',
+  sql: 'var(--rs-exec-sql)',
+  js: 'var(--rs-exec-js)',
+  http: 'var(--rs-exec-http)',
+  wait: 'var(--rs-exec-wait)',
+  mail: 'var(--rs-exec-mail)',
+  s3: 'var(--rs-exec-s3)',
+  ftp: 'var(--rs-exec-ftp)',
+  csv: 'var(--rs-exec-csv)',
+  other: 'var(--rs-exec-other)'
 };
 
 export const EXECUTOR_LABEL: Record<ExecutorKind, string> = {

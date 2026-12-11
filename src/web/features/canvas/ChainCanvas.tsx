@@ -1047,7 +1047,7 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
                 <Kbd keys="d" className="ml-1" />
               </Panel>
             )}
-            <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="rgba(255,255,255,0.09)" />
+            <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--rs-dots)" />
             <Controls showInteractive={false} position="bottom-left" fitViewOptions={{ ...FIT, duration: 280 }} />
             <MiniMap
               style={{ width: 168, height: 104 }}
@@ -1056,19 +1056,23 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
               zoomable
               ariaLabel="Minimap of the chain"
               nodeColor={node =>
-                node.type === 'lane' ? 'transparent' : node.type === 'container' ? 'rgba(34,184,214,0.10)' : '#2a2a2f'
+                node.type === 'lane'
+                  ? 'transparent'
+                  : node.type === 'container'
+                    ? 'color-mix(in srgb, var(--rs-cyan) 10%, transparent)'
+                    : 'var(--rs-minimap-node)'
               }
               nodeStrokeColor={node =>
                 node.selected
-                  ? '#5c8cff'
+                  ? 'var(--rs-edge-selected)'
                   : node.type === 'container'
-                    ? 'rgba(34,184,214,0.5)'
-                    : 'rgba(255,255,255,0.14)'
+                    ? 'color-mix(in srgb, var(--rs-cyan) 50%, transparent)'
+                    : 'var(--rs-line-strong)'
               }
               nodeStrokeWidth={2}
               nodeBorderRadius={6}
-              maskColor="rgba(9,9,10,0.72)"
-              bgColor="#111113"
+              maskColor="var(--rs-minimap-mask)"
+              bgColor="var(--rs-card)"
             />
           </ReactFlow>
         ) : (

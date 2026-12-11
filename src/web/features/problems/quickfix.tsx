@@ -133,7 +133,7 @@ export function QuickFixButtons({
               void runFix(diagnostic, fix).finally(() => setBusy(false));
             }}
             className={cn(
-              'inline-flex max-w-full items-center gap-1 rounded-[5px] border border-accent-line font-medium text-[#9db9ff] transition-colors hover:bg-accent-soft disabled:opacity-40',
+              'inline-flex max-w-full items-center gap-1 rounded-[5px] border border-accent-line font-medium text-accent-text transition-colors hover:bg-accent-soft disabled:opacity-40',
               size === 'sm' ? 'h-5 px-1.5 text-2xs [&_svg]:size-3' : 'h-6 px-2 text-xs [&_svg]:size-3.5'
             )}
           >

@@ -109,7 +109,7 @@ function LaneLine({ item, max }: { item: LaneDay; max: number }) {
                 width={4}
                 height={4}
                 rx={0.8}
-                fill={i < lit ? tone : 'rgba(255,255,255,0.06)'}
+                fill={i < lit ? tone : 'color-mix(in srgb, var(--rs-ink) 6%, transparent)'}
               />
             ))}
           </svg>

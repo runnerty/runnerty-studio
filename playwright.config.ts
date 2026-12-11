@@ -15,6 +15,9 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     channel: 'chrome',
+    // The reference look: the Studio follows the system theme, and Playwright's default scheme is light.
+    // e2e/phase5-theme.e2e.ts switches it where it tests the themes.
+    colorScheme: 'dark',
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

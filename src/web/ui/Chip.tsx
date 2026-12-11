@@ -48,7 +48,7 @@ export function Chip({
           aria-hidden="true"
           className={cn(
             'flex size-3.5 shrink-0 items-center justify-center rounded-full',
-            selected ? 'bg-accent text-white' : 'border border-line-strong'
+            selected ? 'bg-accent text-accent-fg' : 'border border-line-strong'
           )}
         >
           {selected && <Check className="size-2.5" strokeWidth={3.5} />}

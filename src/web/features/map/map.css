@@ -8,7 +8,7 @@
   background: var(--rs-bg);
 }
 .rs-map .react-flow {
-  --xy-edge-stroke-default: rgba(255, 255, 255, 0.4);
+  --xy-edge-stroke-default: var(--rs-edge);
   background: transparent;
 }
 .rs-map .react-flow__pane {
@@ -93,7 +93,7 @@
   box-shadow: var(--rs-shadow-float);
 }
 .rs-map .react-flow__minimap-mask {
-  stroke: rgba(255, 255, 255, 0.18);
+  stroke: color-mix(in srgb, var(--rs-ink) 18%, transparent);
   stroke-width: 1;
 }
 .rs-map .react-flow__attribution {

@@ -51,7 +51,7 @@ export function SegmentedControl<T extends string>({
           className={cn(
             'inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium text-fg-2 transition-colors duration-(--rs-fast)',
             'hover:text-fg disabled:opacity-40 [&_svg]:size-3.5',
-            'data-[state=on]:bg-pill data-[state=on]:text-on-light data-[state=on]:shadow-[0_1px_2px_rgba(0,0,0,0.4)]',
+            'data-[state=on]:bg-pill data-[state=on]:text-on-light data-[state=on]:shadow-pill',
             size === 'sm' ? 'h-6 px-2.5 text-2xs' : 'h-7 px-3 text-xs',
             fill && 'flex-1'
           )}

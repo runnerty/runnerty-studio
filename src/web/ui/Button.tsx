@@ -12,7 +12,7 @@ const variants: Record<ButtonVariant, string> = {
     'bg-tile text-fg border border-line hover:bg-tile-hover hover:border-line-strong active:bg-tile data-[state=open]:bg-tile-hover',
   // The ONE saturated action of a screen
   primary:
-    'bg-accent text-accent-fg border border-accent-line shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_12px_-2px_rgba(47,107,255,0.55)] hover:bg-accent-hover active:bg-accent-press',
+    'bg-accent text-accent-fg border border-accent-line shadow-[var(--rs-accent-inset),var(--rs-shadow-primary)] hover:bg-accent-hover active:bg-accent-press',
   danger:
     'bg-error-soft text-error border border-[color-mix(in_srgb,var(--rs-error)_35%,transparent)] hover:bg-[color-mix(in_srgb,var(--rs-error)_20%,transparent)]',
   // No surface until hovered: for dense toolbars and rows

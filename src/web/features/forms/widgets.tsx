@@ -37,7 +37,7 @@ export function FxToggle({
       className={cn(
         'h-5 rounded-[5px] border px-1.5 font-mono text-[10px] font-semibold italic transition-colors',
         on
-          ? 'border-accent-line bg-accent-soft text-[#9db9ff]'
+          ? 'border-accent-line bg-accent-soft text-accent-text'
           : 'border-line text-fg-3 hover:border-line-strong hover:text-fg',
         'disabled:opacity-40'
       )}
@@ -627,7 +627,7 @@ export function ListWidget({
             <span
               className={cn(
                 'mt-[5px] w-6 shrink-0 text-right font-mono text-[11px]',
-                expected !== undefined && index >= expected ? 'text-warning' : 'text-[#7fd4e6]'
+                expected !== undefined && index >= expected ? 'text-warning' : 'text-cyan-text'
               )}
             >
               {marker(index)}
