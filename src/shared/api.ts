@@ -36,6 +36,11 @@
  *   POST /api/engine/connect      EngineConnectRequest             -> EngineWatch
  *   DELETE /api/engine/connect                                     -> 204
  *   GET  /api/engine                                               -> EngineWatch     (current state, polled by the server)
+ *   GET  /api/env                                                  -> EnvStatus       (names and states, never values)
+ *   POST /api/env/value          EnvValueRequest                   -> EnvStatus       (writes one value to the env file)
+ *   POST /api/env/from-example   EnvFromExampleRequest             -> EnvChange       (preview, or write with `write: true`)
+ *   POST /api/env/example        EnvExampleRequest                 -> EnvChange       (.env.example: names, never values)
+ *   POST /api/env/gitignore      EnvGitignoreRequest               -> EnvChange       (.gitignore: a line for the env file)
  *   GET  /api/events                                               -> text/event-stream of StudioEvent (one JSON per `data:` line)
  */
 
@@ -183,6 +188,74 @@ export interface EnvName {
   name: string;
   /** Whether it has a non-empty value. The value itself never leaves the server. */
   set: boolean;
+}
+
+/**
+ * The environment of the project as the Environment page shows it: names and whether each one has a value, never a
+ * value. The env file is the one runnerty is given (`--env-file` at start, else `.env` of the project).
+ */
+export interface EnvStatus {
+  /** The env file: a file id when it is inside the project, else its absolute path. */
+  file: string;
+  exists: boolean;
+  /** Given with `--env-file` when the Studio started. */
+  fromFlag: boolean;
+  /** Inside the project: the Studio writes it (values, names from `.env.example`). */
+  writable: boolean;
+  names: EnvName[];
+  /** `.env.example` of the project root. */
+  example: { file: string; exists: boolean; names: string[] };
+  /** Whether the `.gitignore` of the project root covers the env file; null when the env file is outside the project. */
+  gitignore: { exists: boolean; covers: boolean; line: string } | null;
+}
+
+/**
+ * One value to write in the env file (`NAME=value`): it travels once, from the browser to the server, and is never
+ * sent back. Names are `^[A-Za-z_][A-Za-z0-9_]*$`; a value with a line break or a NUL is refused.
+ */
+export interface EnvValueRequest {
+  name: string;
+  value: string;
+}
+
+/** Copy the names of `.env.example` to the env file (creating it when missing); its values only with `values`. */
+export interface EnvFromExampleRequest {
+  values?: boolean;
+  /** Write it (default: a preview). */
+  write?: boolean;
+}
+
+/**
+ * Add to `.env.example` the names the project reads (`@ENV` in its saved files, the names of the env file, and
+ * `names`, those of the draft), with empty values.
+ */
+export interface EnvExampleRequest {
+  names?: string[];
+  write?: boolean;
+}
+
+/** Add the env file to the `.gitignore` of the project root. */
+export interface EnvGitignoreRequest {
+  write?: boolean;
+}
+
+/** A line that a change of the environment adds. */
+export interface EnvPreviewLine {
+  text: string;
+  /** An entry whose value is copied from `.env.example`: `text` is `NAME=` and the value is not shown. */
+  copied?: boolean;
+}
+
+/** A change of the env file, `.env.example` or `.gitignore`: what it adds, and whether it was written. */
+export interface EnvChange {
+  /** The file it changes (a file id). */
+  file: string;
+  /** The file does not exist: the change creates it (`lines` is then all of it). */
+  create: boolean;
+  /** The lines added. None: nothing to do. */
+  lines: EnvPreviewLine[];
+  written: boolean;
+  status: EnvStatus;
 }
 
 export interface ProjectInfo {
