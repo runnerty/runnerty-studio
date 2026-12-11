@@ -131,6 +131,9 @@ describe('acceptance', () => {
     expect(stopped.status).toBe('stopped');
     const run = (await runs.settled(started.id)) as RunSnapshot;
     expect(run.status).toBe('stopped');
+    // (`stopped`, or `stopped-and` with what else is known when the engine exited before its last read)
+    expect(run.reason).toMatch(/^Stopped from the Studio\./);
+    expect(run.reasonCode).toMatch(/^stopped(-and)?$/);
     expect(processOf(run, 'NAP')?.status).toBe('stopped');
     expect(processOf(run, 'AFTER')?.status).toBe('stopped');
     await expectClosed(run.id, tree, socketDirs);
@@ -150,6 +153,12 @@ describe('acceptance', () => {
     const run = (await runs.settled(started.id)) as RunSnapshot;
     expect(run.status).toBe('unknown');
     expect(run.reason).toMatch(/exited/);
+    // The same reason, translatable: a code, and how the engine exited as a part of its own.
+    expect(run).toMatchObject({
+      reason: 'The engine exited (code 1) before the Studio read the final state.',
+      reasonCode: 'exited-before-final',
+      reasonParams: { how: { code: 'exit-code', params: { code: '1' } } }
+    });
     // The supervisor the Studio spawned reports the engine's death with code 1, not with a signal.
     expect(run.exitCode).toBe(1);
     expect(run.exitSignal).toBeNull();
@@ -283,6 +292,7 @@ describe('features', () => {
     const recorded = await sweeper.find(id);
     expect(recorded).toMatchObject({ id, chain: 'SLOW', status: 'unknown', observation: 'logs' });
     expect(recorded?.reason).toMatch(/Studio that started this run stopped/);
+    expect(recorded?.reasonCode).toBe('orphan');
     expect(existsSync(runDirOf(project, id))).toBe(false);
     for (const dir of record.socketDirs) expect(existsSync(dir)).toBe(false);
   });

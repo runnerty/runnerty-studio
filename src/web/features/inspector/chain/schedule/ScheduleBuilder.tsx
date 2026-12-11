@@ -10,14 +10,14 @@ import { CalendarClock, Clock, X } from 'lucide-react';
 import { isObject, valueAt, type JsonPath } from '../../../../../shared/jsonedit.ts';
 import {
   buildSchedule,
-  describeSchedule,
+  describeScheduleText,
   parseSchedule,
   validateCron,
   type ProjectModel,
   type ScheduleParts
 } from '../../../../../shared/model/index.ts';
 import { useExplain } from '../../../../client/queries.ts';
-import { useT } from '../../../../i18n/index.ts';
+import { getT, modelText, useT } from '../../../../i18n/index.ts';
 import { IconButton, Input, Select, Skeleton, Spinner, cn } from '../../../../ui/index.ts';
 import {
   EnumWidget,
@@ -146,7 +146,7 @@ export function ScheduleBuilder({ index, trigger }: { index: number; trigger: Re
 export function Reading({ rule, tz }: { rule: string; tz: string | undefined }) {
   const t = useT('inspector');
   const valid = rule.trim() !== '' && validateCron(rule).problems.length === 0;
-  const words = !rule.trim() ? t('reading.none') : valid ? describeSchedule(rule) : t('reading.invalid');
+  const words = !rule.trim() ? t('reading.none') : valid ? modelText(describeScheduleText(rule)) : t('reading.invalid');
   return (
     <p
       role="note"
@@ -372,7 +372,7 @@ export function Calendars({ path, value }: { path: JsonPath; value: unknown }) {
       { value: '__none', label: t('calendars.none') },
       ...[...new Set([...names, ...(typeof current === 'string' ? [current] : [])])].map(name => ({
         value: name,
-        label: names.includes(name) ? name : t('notInConfig', { id: name })
+        label: names.includes(name) ? name : getT('common')('word.notInConfig', { id: name })
       }))
     ];
     return (
@@ -525,7 +525,7 @@ function Choice({
       actions={
         value !== undefined ? (
           <LinkButton disabled={disabled} onClick={() => set(path, undefined)} title={t('durable.configDefaultHint')}>
-            {t('durable.configDefault')}
+            {getT('common')('word.byDefault')}
           </LinkButton>
         ) : undefined
       }

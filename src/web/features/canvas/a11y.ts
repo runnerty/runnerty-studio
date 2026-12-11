@@ -9,7 +9,7 @@
  */
 import { START_KEY } from '../../../shared/model/index.ts';
 import type { ChainGraph, DependencyStatus, GraphEdge, GraphNode } from '../../../shared/model/index.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, modelField } from '../../i18n/index.ts';
 import type { NodeRunState } from '../chain-editor/contracts.ts';
 import { runTitle } from './run.ts';
 import type { NodeIssues } from './state.ts';
@@ -164,7 +164,8 @@ export function describeNode(node: GraphNode, input: DescribeInput): string {
   const parts: string[] = [];
   if (node.kind === 'start') {
     parts.push(
-      node.rows.map(r => (r.kind === 'on-demand' ? t('start.onDemand') : r.text)).join('; ') || t('describe.noTrigger')
+      node.rows.map(r => (r.kind === 'on-demand' ? t('start.onDemand') : modelField(r, 'text'))).join('; ') ||
+        t('describe.noTrigger')
     );
   } else if (node.kind === 'process') {
     const executor = node.executor?.id;
@@ -181,7 +182,8 @@ export function describeNode(node: GraphNode, input: DescribeInput): string {
   if (node.kind !== 'start') {
     const incoming = graph.edges.filter(e => e.target === node.key && e.kind !== 'start');
     const fromStart = graph.edges.some(e => e.target === node.key && e.kind === 'start');
-    if (node.kind === 'process' && node.join) parts.push(t('describe.waitsForJoin', { text: node.join.text }));
+    if (node.kind === 'process' && node.join)
+      parts.push(t('describe.waitsForJoin', { text: modelField(node.join, 'text') }));
     else if (incoming.length) {
       const list = incoming
         .map(e =>

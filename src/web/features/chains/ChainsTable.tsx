@@ -1,7 +1,7 @@
 import { Clock, Hand, Link2, Webhook, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, Skeleton, StatusDot, TBody, THead, Table, Td, Th, Tr, cn } from '../../ui/index.ts';
-import { useT } from '../../i18n/index.ts';
+import { startLineText, useT } from '../../i18n/index.ts';
 import { dateTime, relative, zoneName } from '../../lib/format.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { ChainActionsButton, ChainContextMenu } from '../chain-actions/index.ts';
@@ -40,8 +40,8 @@ export function StartsCell({ starts, compact }: { starts: StartLine[]; compact?:
       {shown.map((s, i) => (
         <span key={i} className="flex min-w-0 items-center gap-2">
           <StartIcon kind={s.kind} />
-          <span className="truncate font-mono text-[11.5px] text-fg-2" title={s.text}>
-            {s.text}
+          <span className="truncate font-mono text-[11.5px] text-fg-2" title={startLineText(s.text)}>
+            {startLineText(s.text)}
           </span>
         </span>
       ))}

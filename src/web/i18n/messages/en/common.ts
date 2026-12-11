@@ -96,6 +96,8 @@ export default {
   'word.loading': 'Loading…',
   'word.current': 'current',
   'word.default': 'default',
+  'word.byDefault': 'Default',
+  'word.notInConfig': '{id} (not in config)',
   'word.local': 'Local',
   'word.empty': 'empty'
 } as const satisfies SourceCatalog;

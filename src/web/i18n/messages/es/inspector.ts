@@ -4,7 +4,6 @@ import type en from '../en/inspector.ts';
 export default {
   remove: 'Quitar {name}',
   clear: 'Borrar {name}',
-  notInConfig: '{id} (no está en config)',
   editAsJson: 'Editar como JSON',
   readOnly: 'Este fichero es de solo lectura.',
   'tabs.label': 'Secciones',
@@ -14,7 +13,7 @@ export default {
   'tab.data': 'Datos',
   'tab.notify': 'Notificar',
   'tab.json': 'JSON',
-  'tab.starts': 'Inicio',
+  'tab.starts': 'Arranque',
   'tab.defaults': 'Por defecto',
   'tab.more': 'Más',
   'problems.title': 'Problemas',
@@ -117,7 +116,6 @@ export default {
   'onFail.label': 'Acción de la cadena si falla',
   'onFail.legacyForm': 'Una forma antigua ({ "action": … }): edítala como JSON o sustitúyela.',
   'onFail.inherited': 'Heredado',
-  'onFail.default': 'Por defecto',
   'onFail.legacyValue': '«{value}» es un valor antiguo (end = abort).',
   'ignoreInFinal.label': 'Excluir del resultado',
   'ignoreInFinal.help':
@@ -129,7 +127,6 @@ export default {
   'queue.remove': 'Quitar cola',
   'queue.help':
     'Ocupa un hueco de la cola desde que empieza hasta que termina, reintentos incluidos. La prioridad más alta empieza antes.',
-  'tri.default': 'Por defecto',
   'tri.inheritedYes': 'Heredado: sí',
   'tri.inheritedNo': 'Heredado: no',
   'depends.stepFirst':
@@ -154,7 +151,7 @@ export default {
   'status.fail': 'falló',
   'status.finalized': 'finalizó',
   'status.ignored': 'se ignoró',
-  'status.running': 'en ejecución',
+  'status.running': 'está en ejecución',
   'status.stopped': 'sin empezar',
   'statusHelp.end': 'Se ejecuta cuando termina bien (por defecto).',
   'statusHelp.fail':
@@ -239,7 +236,6 @@ export default {
   'forEach.parallel': 'Filas a la vez',
   'forEach.parallelHelp': 'Vacío: una tras otra.',
   'forEach.onError': 'Si falla una fila',
-  'forEach.default': 'Por defecto',
   'forEach.onError.abort': 'Una fila fallida impide que empiecen las demás; la cadena falla (por defecto).',
   'forEach.onError.continue': 'Se ejecutan todas las filas; la cadena falla al final si falló alguna.',
   'forEach.onError.ignore': 'Se ejecutan todas las filas; la cadena sigue como si todas hubieran terminado bien.',
@@ -402,7 +398,6 @@ export default {
   'chain.concurrence': 'Si se pide mientras se ejecuta',
   'chain.concurrence.wait': 'La ejecución nueva espera y se ejecuta después, en orden.',
   'chain.concurrence.discard': 'La ejecución nueva se descarta (por defecto).',
-  'chain.concurrence.default': 'Por defecto',
   'chain.concurrence.discardOption': 'Descartar',
   'chain.concurrence.waitOption': 'Esperar',
   'chain.disabled': 'Desactivada',
@@ -495,7 +490,7 @@ export default {
   'otherForm.recurrence':
     'Un objeto de recurrencia de node-schedule: se ejecuta, pero el planificador durable no lo registra ni lo recupera. Mejor cron.',
   'otherForm.invalid': 'No es un horario que lea el motor: un texto cron o { "rule", "tz" }.',
-  'next.label': 'Próximas fechas',
+  'next.label': 'Próximas ocurrencias',
   'next.ofDraft': 'del borrador',
   'next.updating': 'actualizando',
   'next.fixRule': 'Corrige la regla para ver sus ocurrencias.',
@@ -529,7 +524,6 @@ export default {
   'durable.maxAge': 'Antigüedad máxima',
   'durable.maxAgeHelp': 'Las perdidas más antiguas nunca se ejecutan.',
   'durable.fromConfig': 'Ahora: {value}, de la configuración.',
-  'durable.configDefault': 'Por defecto',
   'durable.configDefaultHint': 'Usar el de la configuración',
 
   'cron.mode.everyMinutes': 'Minutos',

@@ -30,6 +30,7 @@ one file; unknown properties are never lost or moved, key order is never changed
 | `schedule.ts`      | `parseSchedule`, `buildSchedule`, `validateCron`, `cronFieldProblem`, presets (`presetOf` ↔ `ruleOf`), `describeSchedule`                                                                                     |
 | `tests.ts`         | `*.test.json`: `parseTestFile`, `testsOfChain`, case operations, `createTestFile`/`deleteTestFile`, `scaffoldCase`                                                                                            |
 | `test-results.ts`  | results of `runnerty test`: `expectFromOutcome`, `testCoverage`, `outcomeOverlay`                                                                                                                             |
+| `messages.ts`      | `MODEL_MESSAGES` (the English catalog of every text the model writes), `say`, `englishText`, `withText`, `textOf`                                                                                             |
 
 `kit.ts` and `project-kit.ts` are internal helpers of the operations (not exported).
 
@@ -107,6 +108,24 @@ the list of references with file and line), `invalid-document`, `invalid-value`,
 
 `renameProcess` and `deleteProcess` take the project (`ProjectModel`) to see the other chains and the tests;
 rename refuses when any reference is outside the chain's file (phase 1), delete reports them in `remaining`.
+
+## Texts
+
+Every text the model writes for people (refusals, summaries, previews, problems, fix titles, the words of
+`describeSchedule` / `describeCondition`, start rows, the for_each header…) comes from the catalog
+`MODEL_MESSAGES` of `messages.ts`, so the web can show it in the user's language (its `model` namespace).
+
+- The string fields stay in English, as before (`message`, `summary`, `title`, `description`, `text`, `reason`,
+  `what`, `name`, `starts`). Beside them, the same texts as `ModelText` (`{ key, params?, capitalize? }`) are in
+  `texts`, a **non-enumerable** property (so `toEqual` and `JSON.stringify` see the objects as before; a spread
+  loses it: use `copyTexts`). `textOf(object, 'message')` gives the text, or the English string as a literal.
+- Params are ids, paths, Runnerty syntax and data (never translated), numbers, nested `ModelText`, or lists
+  (`list(items, 'comma' | 'series' | 'and' | 'space' | …)`, joined with the `join.*` messages).
+- Functions that return a bare string have a `…Text` sibling (`describeScheduleText`, `cronFieldProblemText`,
+  `describeConditionText`, `chainIdProblemText`, `testFilePathProblemText`); the string one is
+  `englishText(sibling(…))`.
+- Not translated: what is written into files (copy names, notification messages), the diagnostics of
+  `runnerty validate` / `test`, and what the engine reports (`err_output`, `ignored_by`).
 
 ## Writing rules
 

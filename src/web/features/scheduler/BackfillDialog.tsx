@@ -24,7 +24,7 @@ import {
 import { errorMessage } from '../../client/client.ts';
 import { useChains } from '../../store/project.ts';
 import { dateTime, localTimeZone, zoneName } from '../../lib/format.ts';
-import { useT } from '../../i18n/index.ts';
+import { serverError, useT } from '../../i18n/index.ts';
 import { instantOf, isValidZone, wallClock } from '../schedules/period.ts';
 import { useBackfill } from './api.ts';
 import { CommandText, engineWhen } from './parts.tsx';
@@ -245,7 +245,9 @@ export function BackfillDialog({
                 command={preview.data.command}
                 note={current ? t('command.previewNote') : t('backfill.stale')}
               />
-              {preview.data.error && !plan?.items && <p className="mt-2 text-xs text-error">{preview.data.error}</p>}
+              {preview.data.error && !plan?.items && (
+                <p className="mt-2 text-xs text-error">{serverError('scheduler', preview.data)}</p>
+              )}
               {plan && (
                 <div className="mt-3 flex flex-col gap-2">
                   {(plan.notes ?? []).map(note => (
@@ -353,7 +355,9 @@ export function BackfillDialog({
           {apply.isError ? (
             <p className="text-xs text-error">{errorMessage(apply.error)}</p>
           ) : apply.data && !apply.data.ok ? (
-            <p className="text-xs text-error">{t('backfill.notDone', { detail: apply.data.error ?? '' })}</p>
+            <p className="text-xs text-error">
+              {t('backfill.notDone', { detail: serverError('scheduler', apply.data) ?? '' })}
+            </p>
           ) : (
             <p className="text-[13px] text-fg">
               {t('backfill.done', {

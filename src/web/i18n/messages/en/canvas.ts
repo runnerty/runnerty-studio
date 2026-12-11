@@ -185,8 +185,6 @@ export default {
   'start.iterableHint': 'Legacy iterable chain: edit as JSON',
   'container.addRow': 'Add a row process to {id}',
   'container.perRow': 'Runs its processes once per row of {from}',
-  'container.eachRowOf': 'each row of {from}',
-  'container.itemKey': 'key {key}',
   'lane.title': 'Sequence',
   'lane.steps': {
     one: '· {count} step, one after another',

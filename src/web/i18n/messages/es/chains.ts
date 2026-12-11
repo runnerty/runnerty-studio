@@ -31,7 +31,7 @@ export default {
   'start.schedule': 'Programadas',
   'start.webhook': 'Webhook',
   'start.after': 'Tras una cadena',
-  'start.manual': 'A demanda',
+  'start.manual': 'Bajo demanda',
   'start.trigger': 'Otro trigger',
 
   'table.chain': 'Cadena',
@@ -41,7 +41,7 @@ export default {
   'table.processes': 'Procesos',
   'table.state': 'Estado',
   'table.actions': 'Acciones',
-  'table.onDemand': 'a demanda',
+  'table.onDemand': 'bajo demanda',
   'table.more': '+{count} más',
   'table.noneInRange': 'ninguna en el rango',
   'table.chainZone': '{zone}, zona de la cadena',
@@ -86,7 +86,7 @@ export default {
   'problems.none': 'Sin problemas',
   'problems.noneHint': 'runnerty validate no tiene nada que decir de esta cadena.',
   'next.notScheduled': 'Sin programar',
-  'next.onDemand': 'Se ejecuta a demanda.',
+  'next.onDemand': 'Se ejecuta bajo demanda.',
 
   'layout.chain': 'Cadena',
   'layout.inspector': 'Inspector',

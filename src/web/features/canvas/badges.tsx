@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import type { InspectedProcess } from '../../../shared/api.ts';
 import type { ProcessBadges } from '../../../shared/model/index.ts';
-import { getT, useT } from '../../i18n/index.ts';
+import { getT, modelField, useT } from '../../i18n/index.ts';
 import { Tooltip, cn } from '../../ui/index.ts';
 
 export interface BadgeSpec {
@@ -43,8 +43,10 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
     out.push({
       key: 'when',
       icon: <Filter />,
-      text: badges.when.short,
-      title: t(badges.when.ignoredParts ? 'badge.whenIgnored' : 'badge.when', { text: badges.when.text }),
+      text: modelField(badges.when, 'short'),
+      title: t(badges.when.ignoredParts ? 'badge.whenIgnored' : 'badge.when', {
+        text: modelField(badges.when, 'text')
+      }),
       side: 'entry',
       tone: badges.when.ignoredParts || badges.when.opaque ? 'warning' : undefined
     });
@@ -160,8 +162,10 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
     out.push({
       key: 'expect',
       icon: <CircleCheckBig />,
-      text: badges.expect.short,
-      title: t(badges.expect.ignoredParts ? 'badge.expectIgnored' : 'badge.expect', { text: badges.expect.text }),
+      text: modelField(badges.expect, 'short'),
+      title: t(badges.expect.ignoredParts ? 'badge.expectIgnored' : 'badge.expect', {
+        text: modelField(badges.expect, 'text')
+      }),
       side: 'exit',
       tone: badges.expect.ignoredParts || badges.expect.opaque ? 'warning' : undefined
     });

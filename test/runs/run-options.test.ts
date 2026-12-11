@@ -127,6 +127,7 @@ describe('input values and dependent chains', () => {
     expect(run.observation).toBe('logs');
     expect(run.status).toBe('end');
     expect(run.reason).toMatch(/exit code/);
+    expect(run.reasonCode).toBe('iterations-ended');
     expect(run.exitCode).toBe(0);
     for (const snapshot of [started, run]) expect(snapshot.inputValues).toEqual([{ code: 'P' }, { code: 'Q' }]);
     expect(logText(run)).toContain('ITER item P ended');
@@ -134,6 +135,7 @@ describe('input values and dependent chains', () => {
     // No state is claimed for what the API does not show.
     expect(processOf(run, 'STEP')).toMatchObject({ status: 'unknown' });
     expect(processOf(run, 'STEP')?.reason).toMatch(/iterable/);
+    expect(processOf(run, 'STEP')?.reasonCode).toBe('iterations-hidden');
   });
 
   it('forceChainDependents: the chains that depend on it run, and are followed to their end', async () => {

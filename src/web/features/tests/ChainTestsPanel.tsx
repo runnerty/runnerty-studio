@@ -11,7 +11,7 @@ import { caseKey } from './model.ts';
 import { CaseStatusBadge } from './parts.tsx';
 import { useTestResults } from './store.ts';
 import { useTests } from './useTests.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 
 /** How many cases run a chain (the tab's count): only the test files are read. */
 export function useChainCaseCount(chainId: string): number {
@@ -101,7 +101,7 @@ export function ChainTestsPanel({ chainId }: { chainId: string }) {
                   className="flex min-w-0 items-center gap-2.5 px-3 py-1.5 hover:bg-tile/70"
                 >
                   <CaseStatusBadge state={state} className="shrink-0" />
-                  <span className="min-w-0 flex-1 truncate text-xs text-fg">{info.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-fg">{modelField(info, 'name')}</span>
                   <span className="shrink-0 truncate font-mono text-[10.5px] text-fg-3">
                     {info.forEach ? `${info.target} · ` : ''}
                     {file.fileId.split('/').pop()}

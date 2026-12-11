@@ -304,7 +304,7 @@ export function NumberField(props: FieldProps & { integer?: boolean; text?: bool
 
 /** true / false / not set; an expression (`@ENV(DURABLE)`) stays an expression. */
 export function SwitchField(props: FieldProps & { defaultOn?: boolean }) {
-  const t = useT('config');
+  const common = useT('common');
   const { set, config } = useConfig();
   const { disabled } = useFormEnv();
   const { path, label, help, note, noteTone, className, defaultOn } = props;
@@ -345,7 +345,7 @@ export function SwitchField(props: FieldProps & { defaultOn?: boolean }) {
       <FieldFrame label={label} path={path} help={help} note={note} noteTone={noteTone} className={className} inline>
         {ids => (
           <span className="inline-flex items-center gap-1.5">
-            <span className="text-2xs text-fg-3">{t('field.default')}</span>
+            <span className="text-2xs text-fg-3">{common('word.default')}</span>
             <Switch
               id={ids.id}
               aria-label={label}

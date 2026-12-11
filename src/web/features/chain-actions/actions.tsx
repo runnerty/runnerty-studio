@@ -16,7 +16,7 @@ import {
 } from '../../../shared/model/index.ts';
 import type { ProcessReference } from '../../../shared/model/refs.ts';
 import { navigate, parseLocation, paths } from '../../app/router.ts';
-import { getT, useT } from '../../i18n/index.ts';
+import { getT, modelField, useT } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { Button, Dialog, toast } from '../../ui/index.ts';
 import { confirmProjectChange } from '../changes/index.ts';
@@ -59,7 +59,13 @@ function undoAction(label: string): { label: string; onClick: () => void } {
 }
 
 function appliedToast(title: string, applied: Applied, label: string): void {
-  toast({ tone: 'success', title, description: applied.summary, action: undoAction(label), duration: 7000 });
+  toast({
+    tone: 'success',
+    title,
+    description: modelField(applied, 'summary'),
+    action: undoAction(label),
+    duration: 7000
+  });
 }
 
 /**
@@ -181,7 +187,12 @@ export async function openDeleteChain(chainId: string, options: ChainActionOptio
   const result = deleteChain(project, chainId);
   if (!result.ok && result.reason === 'in-use') {
     await mountDialog<void>(done => (
-      <InUseDialog chainId={chainId} message={result.message} references={result.references ?? []} onDone={done} />
+      <InUseDialog
+        chainId={chainId}
+        message={modelField(result, 'message')}
+        references={result.references ?? []}
+        onDone={done}
+      />
     ));
     return false;
   }

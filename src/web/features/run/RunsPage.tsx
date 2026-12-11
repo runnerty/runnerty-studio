@@ -5,7 +5,7 @@ import type { ChainRunStatus, ProcessRunStatus, RunSnapshot } from '../../../sha
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths, useRoute } from '../../app/router.ts';
 import { useChains } from '../../store/project.ts';
-import { useT } from '../../i18n/index.ts';
+import { serverReason, useT } from '../../i18n/index.ts';
 import {
   Badge,
   Button,
@@ -186,8 +186,8 @@ function RunRow({ item, now }: { item: HistoryRun; now: number }) {
         <div className="flex min-w-0 items-center gap-2">
           <RunStatusPill run={run} />
           {showsReason(run) && (
-            <span className="truncate text-2xs text-fg-3" title={run.reason}>
-              {run.reason}
+            <span className="truncate text-2xs text-fg-3" title={serverReason('run', run)}>
+              {serverReason('run', run)}
             </span>
           )}
           {run.observation === 'logs' && <Badge tone="warning">{t('logOnly.short')}</Badge>}

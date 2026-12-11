@@ -15,7 +15,7 @@ import { typing, type CaseContext } from './context.ts';
 import { JsonField, KvEditor, LevelToggle, Row, TextValue } from './fields.tsx';
 import { renameKeyAt, renameSimulation } from './fixes.ts';
 import { answerKind, answerLabel, answerOf, answerSummary, simulatedProcesses, type AnswerKind } from './model.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 
 const TOP_KINDS: AnswerKind[] = ['none', 'ok', 'output', 'fail', 'list'];
 const ITEM_KINDS: AnswerKind[] = ['ok', 'output', 'fail'];
@@ -328,7 +328,7 @@ function ProcessAnswer({
               className="flex items-start gap-2 rounded-control bg-warning-soft px-2.5 py-1.5 text-2xs text-warning"
             >
               <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1">{problem.message}</span>
+              <span className="min-w-0 flex-1">{modelField(problem, 'message')}</span>
               {problem.suggestion && (
                 <Button
                   size="sm"

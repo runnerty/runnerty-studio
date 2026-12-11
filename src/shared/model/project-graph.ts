@@ -5,17 +5,21 @@
  */
 import { isObject, type JsonPath } from '../jsonedit.ts';
 import { indexChain } from './chain.ts';
-import { describeTrigger } from './graph.ts';
+import { afterChainText, describeTriggerText } from './graph.ts';
+import { addTexts, englishText, say, type ModelText, type Texted } from './messages.ts';
 import type { ProjectModel } from './project.ts';
 
-export interface ProjectGraphNode {
+export interface ProjectGraphNode extends Texted {
   /** The chain id (`#<plan index>` when it has none). */
   id: string;
   name?: string;
   fileId: string;
   /** Path of the chain in its file. */
   path: JsonPath;
-  /** How it starts, one line each: `schedule 0 7 * * 1-5 (Europe/Madrid)`, `POST /hooks/orders`, `after A › P`, `on demand`. */
+  /**
+   * How it starts, one line each: `schedule 0 7 * * 1-5 (Europe/Madrid)`, `POST /hooks/orders`, `after A › P`,
+   * `on demand` (`texts.starts`: the same lines as texts of the model).
+   */
   starts: string[];
   queue?: string;
   namespace?: string;
@@ -58,11 +62,11 @@ export function deriveProjectGraph(project: ProjectModel): ProjectGraph {
     const id = chain.id ?? `#${chain.planIndex}`;
     const value = chain.value ?? {};
     const index = indexChain(value);
-    const starts: string[] = [];
+    const starts: ModelText[] = [];
     for (const trigger of Array.isArray(value.triggers) ? value.triggers : []) {
       const object = isObject(trigger) ? trigger : {};
       const type = project.config.triggers.find(item => item.id === object.id)?.type ?? null;
-      starts.push(describeTrigger(object, type, project.config).text);
+      starts.push(describeTriggerText(object, type, project.config).text);
     }
     const depends = value.depends_chains;
     const list = Array.isArray(depends) ? depends : depends !== undefined ? [depends] : [];
@@ -78,21 +82,23 @@ export function deriveProjectGraph(project: ProjectModel): ProjectGraph {
         (process === undefined ||
           (source.value !== null && indexChain(source.value).main.some(entry => entry.id === process)));
       edges.push({ from, to: id, ...(process ? { process } : {}), fileId: chain.fileId, path, known });
-      starts.push(`after ${from}${process ? ` › ${process}` : ''}`);
+      starts.push(afterChainText(from, process));
     });
-    if (starts.length === 0) starts.push('on demand');
-    nodes.push({
+    if (starts.length === 0) starts.push(say('start.onDemand'));
+    const lines = value.disable === true ? [say('start.disabled'), ...starts] : starts;
+    const node: ProjectGraphNode = {
       id,
       ...(chain.name !== undefined ? { name: chain.name } : {}),
       fileId: chain.fileId,
       path: chain.path,
-      starts: value.disable === true ? ['disabled: never', ...starts] : starts,
+      starts: lines.map(englishText),
       ...(typeof value.queue === 'string' && value.queue !== '' ? { queue: value.queue } : {}),
       ...(typeof value.namespace === 'string' && value.namespace !== '' ? { namespace: value.namespace } : {}),
       disabled: value.disable === true,
       processes: [...index.byKey.values()].filter(entry => entry.forEach !== 'container').length,
       tests: chain.id ? project.tests.filter(test => test.chains.includes(chain.id!)).map(test => test.fileId) : []
-    });
+    };
+    nodes.push(addTexts(node, { starts: lines }));
   }
 
   const queues = project.config.queues.map(queue => {

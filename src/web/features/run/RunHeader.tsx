@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Copy, OctagonX, Square, TriangleAlert } from 'lucide-react';
 import type { RunSnapshot } from '../../../shared/api.ts';
 import { errorMessage } from '../../client/client.ts';
-import { useT } from '../../i18n/index.ts';
+import { serverReason, useT } from '../../i18n/index.ts';
 import { Badge, Button, Dialog, IconButton, StatusDot, Tooltip, cn, toast } from '../../ui/index.ts';
 import {
   chainStatusDot,
@@ -127,9 +127,9 @@ export function RunHeader({ run, extra, size = 'sm', className }: RunHeaderProps
       {showsReason(run) && (
         <span
           className={cn('min-w-0 max-w-[520px] truncate text-xs', run.status === 'stopped' ? 'text-fg-3' : 'text-fg-2')}
-          title={run.reason}
+          title={serverReason('run', run)}
         >
-          {run.reason}
+          {serverReason('run', run)}
         </span>
       )}
       <Fact label={t('fact.started')}>{clock(run.startedAt)}</Fact>

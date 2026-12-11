@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Repeat, TriangleAlert } from 'lucide-react';
 import { allIds, indexChain, makeForEach, wrapInForEach, type OperationResult } from '../../../shared/model/index.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 import { Button, Dialog, Field, Input, Select } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { runOperation } from './actions.ts';
@@ -184,10 +184,10 @@ export function ForEachDialog({
             className="flex items-start gap-2 rounded-control border border-line bg-tile px-3 py-2 text-xs leading-5 text-warning"
           >
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-            <span>{result.message}</span>
+            <span>{modelField(result, 'message')}</span>
           </p>
         )}
-        {result?.ok && <p className="text-2xs leading-4 text-fg-3">{result.summary}</p>}
+        {result?.ok && <p className="text-2xs leading-4 text-fg-3">{modelField(result, 'summary')}</p>}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
     </Dialog>

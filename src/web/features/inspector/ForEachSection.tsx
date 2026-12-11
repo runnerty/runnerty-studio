@@ -1,6 +1,7 @@
 import { isObject, pathToString } from '../../../shared/jsonedit.ts';
 import { editForEach, type ForEachChange, type GraphNode } from '../../../shared/model/index.ts';
-import { useT } from '../../i18n/index.ts';
+import { getT, useT } from '../../i18n/index.ts';
+
 import { SegmentedControl } from '../../ui/index.ts';
 import { FieldFrame, JsonWidget, KeyValueWidget, Note, NumberWidget, PlainInput, useFormEnv } from '../forms/index.ts';
 import { ProcessSelect } from './conditions/ConditionBuilder.tsx';
@@ -98,7 +99,7 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
               options={['abort', 'continue', 'ignore'].map(item => ({ value: item, label: item, disabled }))}
             />
             <Muted>
-              {onError === undefined && <span className="text-fg-3">{t('forEach.default')} · </span>}
+              {onError === undefined && <span className="text-fg-3">{getT('common')('word.byDefault')} · </span>}
               {Object.hasOwn(ON_ERROR, onError ?? 'abort')
                 ? t(ON_ERROR[(onError ?? 'abort') as keyof typeof ON_ERROR])
                 : t('forEach.onError.unknown', { value: String(onError) })}

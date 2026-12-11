@@ -13,7 +13,7 @@ import type { EngineWatch, ProcessRunState, WatchedChain } from '../../../shared
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
 import { errorMessage } from '../../client/client.ts';
-import { useT } from '../../i18n/index.ts';
+import { serverError, useT } from '../../i18n/index.ts';
 import {
   Badge,
   Button,
@@ -263,7 +263,7 @@ function LostBanner({ watch }: { watch: EngineWatch }) {
           <strong className="font-medium text-fg">
             {watch.target ? t('lost.titleTo', { target: watch.target }) : t('lost.title')}
           </strong>{' '}
-          {watch.error}
+          {serverError('watch', watch)}
         </span>
         <span className="text-fg-3">
           {[

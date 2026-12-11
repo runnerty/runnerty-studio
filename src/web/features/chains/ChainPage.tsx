@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   CalendarClock,
   CopyPlus,
@@ -41,7 +42,8 @@ import {
 } from '../../ui/index.ts';
 import type { CodeEditorHandle } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
-import { useT } from '../../i18n/index.ts';
+import { startLineText, useLanguage, useT } from '../../i18n/index.ts';
+import { useCompactToolbar } from '../../lib/compact.ts';
 import { useExplain } from '../../client/queries.ts';
 import { currentText, useDirtyCount, useDocuments, useFileDoc, useIsDirty } from '../../store/documents.ts';
 import { diagnosticChain, useChain, useChains, useDiagnostics } from '../../store/project.ts';
@@ -78,6 +80,8 @@ function nodeOfProcess(graph: ChainGraph, process: string): string | undefined {
 export function ChainPage({ id, focus }: { id: string; focus: { process?: string; path?: string } }) {
   const t = useT('chains');
   const common = useT('common');
+  const [toolbarElement, toolbarRef] = useState<HTMLDivElement | null>(null);
+  const compact = useCompactToolbar(toolbarElement, useLanguage());
   const status = useDocuments(s => s.status);
   const chain = useChain(id);
   const editor = useChainEditor(id);
@@ -259,42 +263,50 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
     </div>
   );
 
+  // Below the width its labels need (Spanish needs more), the secondary buttons show their icon only: their name
+  // stays as hidden text and in their tooltip.
+  const label = (text: string) => <span className={compact ? 'sr-only' : undefined}>{text}</span>;
+  const iconOnly = compact ? 'px-2' : undefined;
+  const compactTip = (content: string, node: ReactNode) =>
+    compact ? <Tooltip content={content}>{node}</Tooltip> : node;
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div ref={toolbarRef} className="flex flex-wrap items-center gap-2">
       <Tooltip content={common('action.undo')} keys="mod+z">
-        <Button icon={<Undo2 />} disabled={!canUndo} onClick={() => undo()}>
-          {common('action.undo')}
+        <Button icon={<Undo2 />} className={iconOnly} disabled={!canUndo} onClick={() => undo()}>
+          {label(common('action.undo'))}
         </Button>
       </Tooltip>
       <Tooltip content={common('action.redo')} keys="mod+shift+z">
-        <Button icon={<Redo2 />} disabled={!canRedo} onClick={() => redo()}>
-          {common('action.redo')}
+        <Button icon={<Redo2 />} className={iconOnly} disabled={!canRedo} onClick={() => redo()}>
+          {label(common('action.redo'))}
         </Button>
       </Tooltip>
       <Tooltip content={t('toolbar.fitHint')} keys="f">
-        <Button icon={<Maximize />} disabled={showJson} onClick={() => canvasCommands(id).fit()}>
-          {t('toolbar.fit')}
+        <Button icon={<Maximize />} className={iconOnly} disabled={showJson} onClick={() => canvasCommands(id).fit()}>
+          {label(t('toolbar.fit'))}
         </Button>
       </Tooltip>
       <Tooltip content={outlineOpen ? t('toolbar.hideOutline') : t('toolbar.showOutline')}>
         <Button
           variant="subtle"
           icon={<PanelLeft />}
+          className={iconOnly}
           aria-pressed={outlineOpen}
           onClick={() => setOutlineOpen(!outlineOpen)}
         >
-          {t('toolbar.outline')}
+          {label(t('toolbar.outline'))}
         </Button>
       </Tooltip>
       <Tooltip content={t('toolbar.dataFlowHint')} keys="d">
         <Button
           variant="subtle"
           icon={<Waypoints />}
+          className={iconOnly}
           aria-pressed={dataFlow}
           disabled={showJson}
           onClick={() => setDataFlow(!dataFlow)}
         >
-          {t('toolbar.dataFlow')}
+          {label(t('toolbar.dataFlow'))}
         </Button>
       </Tooltip>
       <SegmentedControl<'canvas' | 'json'>
@@ -306,15 +318,23 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
           { value: 'json', label: 'JSON' }
         ]}
       />
-      {scheduled && (
-        <Button variant="subtle" icon={<CalendarClock />} onClick={() => navigate(paths.schedules(chain.id))}>
-          {t('toolbar.schedule')}
-        </Button>
-      )}
+      {scheduled &&
+        compactTip(
+          t('toolbar.schedule'),
+          <Button
+            variant="subtle"
+            icon={<CalendarClock />}
+            className={iconOnly}
+            onClick={() => navigate(paths.schedules(chain.id))}
+          >
+            {label(t('toolbar.schedule'))}
+          </Button>
+        )}
       <Tooltip content={t('toolbar.settingsHint')}>
         <Button
           variant="subtle"
           icon={<SlidersHorizontal />}
+          className={iconOnly}
           aria-pressed={settingsOpen && selection.kind === 'chain'}
           onClick={() => {
             if (selection.kind !== 'chain') {
@@ -323,10 +343,10 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
             } else setSettingsOpen(!settingsOpen);
           }}
         >
-          {t('toolbar.settings')}
+          {label(t('toolbar.settings'))}
         </Button>
       </Tooltip>
-      <div className="flex-1" />
+      <div className="flex-1" data-toolbar-spacer />
       <Button
         icon={<Save />}
         disabled={!anyDirty}
@@ -336,9 +356,12 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
       >
         {common('action.save')}
       </Button>
-      <Button icon={<Eye />} onClick={() => setPreviewOpen(true)}>
-        {common('action.preview')}
-      </Button>
+      {compactTip(
+        common('action.preview'),
+        <Button icon={<Eye />} className={iconOnly} onClick={() => setPreviewOpen(true)}>
+          {label(common('action.preview'))}
+        </Button>
+      )}
       <Button variant="primary" icon={<Play />} onClick={() => openRunDialog(chain.id)}>
         {common('action.runChain')}
       </Button>
@@ -440,7 +463,9 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
                   compact
                   icon={<CalendarClock />}
                   title={t('next.notScheduled')}
-                  description={row?.starts.length ? row.starts.map(s => s.text).join(' · ') : t('next.onDemand')}
+                  description={
+                    row?.starts.length ? row.starts.map(s => startLineText(s.text)).join(' · ') : t('next.onDemand')
+                  }
                 />
               )
             }

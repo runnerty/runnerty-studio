@@ -8,6 +8,7 @@ import { studioDirOf, type ProjectContext } from './context.ts';
 import { unwrapConfig } from './config-paths.ts';
 import { isInside, resolvePlanPath, toId } from './documents.ts';
 import { engineSchemas, scanModules } from './modules.ts';
+import { reasonFields, said } from './text.ts';
 import type { Recovery } from './txsave.ts';
 import { checkEngineVersion, type EngineVersionCheck } from './version.ts';
 
@@ -215,8 +216,12 @@ export function runSupport(configText: string): ProjectInfo['run'] {
     if (store && typeof store === 'object' && store.type === 'postgres') {
       return {
         supported: false,
-        reason:
-          'The project uses the PostgreSQL scheduler store (general.scheduler.store.type: "postgres"), and runnerty refuses a forced run (-f) with it.'
+        ...reasonFields(
+          said(
+            'The project uses the PostgreSQL scheduler store (general.scheduler.store.type: "postgres"), and runnerty refuses a forced run (-f) with it.',
+            'postgres-store'
+          )
+        )
       };
     }
   } catch {

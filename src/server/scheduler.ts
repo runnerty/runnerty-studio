@@ -15,6 +15,7 @@ import type {
 import { unwrapConfig } from './config-paths.ts';
 import type { ProjectContext } from './context.ts';
 import { HttpError } from './router.ts';
+import { errorFields, said, type Said } from './text.ts';
 import { opt, runRunnerty, type CliResult } from './runnerty-cli.ts';
 
 /**
@@ -43,8 +44,47 @@ export interface SchedulerConfig {
   /** Absolute path of the registry, when it can be known. */
   registry?: string;
   /** Why the registry cannot be located (an expression in `general.scheduler.path`, an unreadable config). */
-  problem?: string;
+  problem?: Said;
 }
+
+/**
+ * Why the Studio cannot read the registry, in its own words (the web translates them: `error.<code>` of its
+ * `scheduler` namespace). What the CLI answers is shown as it comes.
+ */
+export const RegistryError = {
+  configUnreadable: (detail: string): Said =>
+    said(`The config cannot be read: ${detail}`, 'config-unreadable', { detail }),
+  pathNotAPath: (): Said => said('general.scheduler.path is not a path.', 'path-not-a-path'),
+  pathExpression: (file: string): Said =>
+    said(`general.scheduler.path uses an expression (${file}): the Studio cannot locate it.`, 'path-expression', {
+      path: file
+    }),
+  inMemory: (): Said => said('The registry is in memory: there is no file to read.', 'registry-in-memory'),
+  postgres: (): Said =>
+    said(
+      'The registry of this project is in PostgreSQL (general.scheduler.store.type): the Studio only reads a SQLite registry. Use runnerty scheduler or the API of the engine.',
+      'registry-postgres'
+    ),
+  notDurable: (): Said =>
+    said(
+      'The durable scheduler is not enabled: set "durable": true in general.scheduler of config.json and start runnerty; it creates the registry and registers there what it schedules.',
+      'scheduler-off'
+    ),
+  unreachable: (registry: string): Said =>
+    said(`The registry ${registry} cannot be reached by this user.`, 'registry-unreachable', { registry }),
+  missing: (registry: string): Said =>
+    said(
+      `There is no registry yet (${registry}): runnerty creates it when it starts with the durable scheduler.`,
+      'registry-missing',
+      { registry }
+    ),
+  unreadable: (registry: string): Said =>
+    said(
+      `The registry ${registry} cannot be read by this user: it is only for the user of runnerty.`,
+      'registry-unreadable',
+      { registry }
+    )
+};
 
 /** What the config on disk says about the durable scheduler (as the engine reads it). */
 export async function schedulerConfigOf(project: ProjectContext): Promise<SchedulerConfig> {
@@ -52,7 +92,7 @@ export async function schedulerConfigOf(project: ProjectContext): Promise<Schedu
   try {
     config = unwrapConfig(JSON.parse(await readFile(project.configPath, 'utf8'))).config;
   } catch (error) {
-    return { durable: false, postgres: false, problem: `The config cannot be read: ${(error as Error).message}` };
+    return { durable: false, postgres: false, problem: RegistryError.configUnreadable((error as Error).message) };
   }
   const general = isObject(config.general) ? config.general : {};
   const scheduler = isObject(general.scheduler) ? general.scheduler : {};
@@ -60,16 +100,9 @@ export async function schedulerConfigOf(project: ProjectContext): Promise<Schedu
   const durable = scheduler.durable === true || typeof scheduler.durable === 'string';
   const postgres = isObject(scheduler.store) && scheduler.store.type === 'postgres';
   const file = scheduler.path === undefined || scheduler.path === null ? DEFAULT_REGISTRY : scheduler.path;
-  if (typeof file !== 'string' || file === '')
-    return { durable, postgres, problem: 'general.scheduler.path is not a path.' };
-  if (file.includes('@'))
-    return {
-      durable,
-      postgres,
-      problem: `general.scheduler.path uses an expression (${file}): the Studio cannot locate it.`
-    };
-  if (file === ':memory:')
-    return { durable, postgres, problem: 'The registry is in memory: there is no file to read.' };
+  if (typeof file !== 'string' || file === '') return { durable, postgres, problem: RegistryError.pathNotAPath() };
+  if (file.includes('@')) return { durable, postgres, problem: RegistryError.pathExpression(file) };
+  if (file === ':memory:') return { durable, postgres, problem: RegistryError.inMemory() };
   // Relative to the config's folder, as the engine resolves it.
   const registry = path.isAbsolute(file) ? file : path.join(path.dirname(project.configPath), file);
   return { durable, postgres, registry };
@@ -207,24 +240,10 @@ export class SchedulerService {
   }
 
   /** Why the registry cannot be read before calling the CLI, or undefined. */
-  async #precheck(): Promise<{ config: SchedulerConfig; error?: string; code?: SchedulerCode; exists?: boolean }> {
+  async #precheck(): Promise<{ config: SchedulerConfig; error?: Said; code?: SchedulerCode; exists?: boolean }> {
     const config = await schedulerConfigOf(this.project);
-    if (config.postgres) {
-      return {
-        config,
-        code: 'postgres',
-        error:
-          'The registry of this project is in PostgreSQL (general.scheduler.store.type): the Studio only reads a SQLite registry. Use runnerty scheduler or the API of the engine.'
-      };
-    }
-    if (!config.durable) {
-      return {
-        config,
-        code: 'not-durable',
-        error:
-          'The durable scheduler is not enabled: set "durable": true in general.scheduler of config.json and start runnerty; it creates the registry and registers there what it schedules.'
-      };
-    }
+    if (config.postgres) return { config, code: 'postgres', error: RegistryError.postgres() };
+    if (!config.durable) return { config, code: 'not-durable', error: RegistryError.notDurable() };
     if (!config.registry) return { config, code: 'unreadable', error: config.problem };
     let exists = true;
     try {
@@ -235,7 +254,7 @@ export class SchedulerService {
           config,
           exists: undefined,
           code: 'unreadable',
-          error: `The registry ${config.registry} cannot be reached by this user.`
+          error: RegistryError.unreachable(config.registry)
         };
       exists = false;
     }
@@ -244,7 +263,7 @@ export class SchedulerService {
         config,
         exists,
         code: 'no-registry',
-        error: `There is no registry yet (${config.registry}): runnerty creates it when it starts with the durable scheduler.`
+        error: RegistryError.missing(config.registry)
       };
     }
     try {
@@ -254,7 +273,7 @@ export class SchedulerService {
         config,
         exists,
         code: 'unreadable',
-        error: `The registry ${config.registry} cannot be read by this user: it is only for the user of runnerty.`
+        error: RegistryError.unreadable(config.registry)
       };
     }
     return { config, exists };
@@ -265,7 +284,7 @@ export class SchedulerService {
     const result: SchedulerStatusResult = { durable: check.config.durable };
     if (check.config.registry) result.registry = check.config.registry;
     if (check.exists !== undefined) result.exists = check.exists;
-    if (check.error) return { ...result, error: check.error, code: check.code };
+    if (check.error) return { ...result, ...errorFields(check.error), code: check.code };
     const answer = this.#parse(await this.#cli('status', []));
     if (answer.error !== undefined) return { ...result, error: answer.error, code: answer.code };
     if (isObject(answer.data)) result.status = answer.data;
@@ -275,7 +294,7 @@ export class SchedulerService {
 
   async #list<T>(action: string, options: string[]): Promise<SchedulerList<T>> {
     const check = await this.#precheck();
-    if (check.error) return { items: [], error: check.error, code: check.code };
+    if (check.error) return { items: [], ...errorFields(check.error), code: check.code };
     const answer = this.#parse(await this.#cli(action, options));
     if (answer.error !== undefined) return { items: [], error: answer.error, code: answer.code };
     if (!Array.isArray(answer.data))
@@ -322,7 +341,7 @@ export class SchedulerService {
     const check = await this.#precheck();
     // (a registry that does not exist yet can take a backfill: the engine creates it, the CLI too)
     if (check.error && !(check.code === 'no-registry' && action === 'backfill'))
-      return { ok: false, command, error: check.error };
+      return { ok: false, command, ...errorFields(check.error) };
     const result = await this.#cli(action, options, true);
     const answer = this.#parse(result);
     if (answer.error !== undefined)

@@ -4,10 +4,15 @@
 // toast, an announcement, the document title); dates of the Overview in Spanish; a page that is not translated
 // yet working in English inside the Spanish shell; and axe on a few states in Spanish. The other suites pin
 // `locale: 'en-US'` (playwright.config.ts) and test English.
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/fixtures.ts';
 import { openApp, saveState } from './support/app.ts';
+import { engineTime } from './support/engine.ts';
+import { engineStrings, englishLeftovers, projectStrings, registryDetails } from './support/english.ts';
+import { validate } from './support/studio.ts';
 import projectMessages from '../src/web/i18n/messages/en/project.ts';
 
 function sidebar(page: Page): Locator {
@@ -235,4 +240,194 @@ test('an English browser gets English, and the setting to Spanish applies at onc
   await expect(saveStateEs(page)).toHaveText('Todo guardado');
   await expect(announcer(page)).toHaveText('Idioma: Español');
   expect(await stored(page)).toBe('es');
+});
+
+// ───────────────────────────── One screen of every area, in Spanish ─────────────────────────────
+// No English left in the visible text and the accessible names (e2e/support/english.ts says what is not checked,
+// and why), and axe in both themes. I18N_SHOTS=<dir> also saves a screenshot of each state (I18N_WIDTH sets the
+// width of the window: 1440 by default), to read the pages in Spanish.
+
+const WIDTH = Number(process.env.I18N_WIDTH ?? 1440);
+const SHOTS = process.env.I18N_SHOTS;
+
+/** Checks the states of one test: leftovers of English and axe, collected and asserted at the end. */
+function spanishWalk(allowed: string[]) {
+  const leftovers: string[] = [];
+  const violations: string[] = [];
+  return {
+    async check(page: Page, state: string): Promise<void> {
+      // Transitions, the canvas's view animation and late answers settle first.
+      await page.waitForLoadState('networkidle').catch(() => undefined);
+      await page.waitForTimeout(400);
+      for (const left of await englishLeftovers(page, allowed))
+        leftovers.push(`${state} · ${left.where}: «${left.text}» (${left.words.join(', ')})`);
+      for (const theme of ['dark', 'light'] as const) {
+        await page.emulateMedia({ colorScheme: theme });
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await page.waitForTimeout(150);
+        const result = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+          .analyze();
+        for (const v of result.violations) {
+          // Open menus and popovers are portalled outside the landmarks (as in e2e/phase5-a11y.e2e.ts).
+          const nodes = v.nodes.filter(
+            n => !(v.id === 'region' && n.target.join(' ').includes('data-radix-popper-content-wrapper'))
+          );
+          if (nodes.length)
+            violations.push(
+              `${theme} · ${state} · ${v.id}: ${v.help}\n    ${nodes.map(n => n.target.join(' ')).join('\n    ')}`
+            );
+        }
+        if (SHOTS)
+          await page.screenshot({
+            path: `${SHOTS}/${theme}-${WIDTH}-${state.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.png`,
+            animations: 'disabled',
+            caret: 'hide'
+          });
+      }
+      await page.emulateMedia({ colorScheme: 'dark' });
+    },
+    done(): void {
+      expect(leftovers, 'English on a Spanish screen').toEqual([]);
+      expect(violations, 'axe violations').toEqual([]);
+    }
+  };
+}
+
+/** A page of the app by its address, once its h1 is there. */
+async function goEs(page: Page, studio: { base: string }, path: string): Promise<void> {
+  await page.goto(`${studio.base}${path}`);
+  await expect(saveStateEs(page)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 }).first()).toBeVisible();
+}
+
+/** Every tab of the inspector, one after the other. */
+async function eachInspectorTab(page: Page, walk: ReturnType<typeof spanishWalk>, state: string): Promise<void> {
+  const tabs = page.getByRole('complementary', { name: 'Inspector' }).getByRole('tab');
+  const names = await tabs.allTextContents();
+  expect(names.length).toBeGreaterThan(1);
+  for (const name of names) {
+    await page.getByRole('complementary', { name: 'Inspector' }).getByRole('tab', { name, exact: true }).click();
+    await walk.check(page, `${state} · ${name}`);
+  }
+}
+
+test.describe('every area in Spanish', () => {
+  test.use({ locale: 'es-ES', studioArgs: ['--offline'], viewport: { width: WIDTH, height: 900 } });
+
+  test('no English left, and axe finds nothing, on one screen of every area', async ({ page, studio }) => {
+    test.setTimeout(600_000);
+    // Two problems, so that the Problems page (and the Overview's count) has something to say: a dependency on a
+    // process that does not exist and an executor that is not declared.
+    const file = path.join(studio.dir, 'chains', 'stock-alerts.json');
+    const chain = JSON.parse(readFileSync(file, 'utf8')) as { processes: Record<string, unknown>[] };
+    chain.processes[0].depends_process = ['NOT_THERE'];
+    (chain.processes[1].exec as { id: string }).id = 'mysql_nowhere';
+    writeFileSync(file, `${JSON.stringify(chain, null, 2)}\n`);
+    const { diagnostics } = await validate(studio.dir);
+    expect(diagnostics.length).toBeGreaterThan(0);
+    const walk = spanishWalk([...projectStrings(studio.dir), ...engineStrings(diagnostics)]);
+    await openAppEs(page, studio);
+    await walk.check(page, 'Resumen');
+
+    await goEs(page, studio, '/chains');
+    await walk.check(page, 'Cadenas');
+
+    await goEs(page, studio, '/chains/ORDERS_PIPELINE');
+    await expect(page.getByRole('group', { name: 'Inicio de la cadena' })).toBeVisible();
+    await walk.check(page, 'Cadena');
+    await page.getByRole('group', { name: 'Proceso GET_PENDING', exact: true }).click({ position: { x: 60, y: 14 } });
+    await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
+    await eachInspectorTab(page, walk, 'Proceso');
+    await page.getByRole('main').getByRole('button', { name: 'Ajustes', exact: true }).click();
+    await expect(page.getByRole('complementary', { name: 'Inspector' }).getByRole('tab').first()).toBeVisible();
+    await eachInspectorTab(page, walk, 'Ajustes de la cadena');
+
+    await goEs(page, studio, '/map');
+    await walk.check(page, 'Mapa');
+    await goEs(page, studio, '/schedules?view=week&date=2026-12-14');
+    await expect(page.getByRole('table', { name: 'Ocurrencias por día de la semana' })).toBeVisible({
+      timeout: 60_000
+    });
+    await walk.check(page, 'Programación, semana');
+    await goEs(page, studio, '/scheduler');
+    await walk.check(page, 'Planificador');
+    await goEs(page, studio, '/runs');
+    await walk.check(page, 'Ejecuciones');
+    await goEs(page, studio, '/tests');
+    await walk.check(page, 'Tests');
+    await goEs(page, studio, `/tests?file=${encodeURIComponent('tests/retries-and-timeouts.test.json')}&case=0`);
+    await expect(page.getByRole('region', { name: 'Grafo del caso' })).toBeVisible();
+    await walk.check(page, 'Caso de test');
+    await goEs(page, studio, '/config');
+    const sections = page.getByRole('navigation', { name: 'Secciones de la configuración' }).getByRole('link');
+    const count = await sections.count();
+    expect(count).toBeGreaterThan(1);
+    for (let i = 0; i < count; i++) {
+      // A section's link also shows how many entries it has: its name is taken from the page.
+      const name = (await sections.nth(i).innerText()).split('\n')[0].trim();
+      await sections.nth(i).click();
+      await walk.check(page, `Configuración · ${name}`);
+    }
+    await goEs(page, studio, '/modules');
+    await walk.check(page, 'Módulos');
+    await goEs(page, studio, '/environment');
+    await walk.check(page, 'Entorno');
+    await goEs(page, studio, '/problems');
+    await expect(page.getByRole('main').getByText('NOT_THERE').first()).toBeVisible();
+    await walk.check(page, 'Problemas');
+    await goEs(page, studio, '/chains/STOCK_ALERTS');
+    await page.getByRole('group', { name: 'Proceso GET_LOW_STOCK', exact: true }).click({ position: { x: 60, y: 14 } });
+    await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
+    await walk.check(page, 'Proceso con problemas');
+    walk.done();
+  });
+});
+
+test.describe('the scheduler in Spanish', () => {
+  test.use({
+    locale: 'es-ES',
+    project: 'scheduler-project',
+    studioArgs: ['--offline'],
+    viewport: { width: WIDTH, height: 900 }
+  });
+
+  test('no English left, and axe finds nothing, on the registry and a firing', async ({ page, studio, engines }) => {
+    test.setTimeout(300_000);
+    const engine = engines.start(studio.dir);
+    await engineTime(12_000);
+    await engine.stop();
+    const { diagnostics } = await validate(studio.dir);
+    const allowed = [...projectStrings(studio.dir), ...engineStrings(diagnostics)];
+    // The details of the registry's deadline checks are written by the engine: shown as they come.
+    page.on('response', response => {
+      if (!response.url().includes('/api/scheduler/')) return;
+      response
+        .json()
+        .then((body: unknown) => allowed.push(...registryDetails(body)))
+        .catch(() => undefined);
+    });
+    const walk = spanishWalk(allowed);
+    await openAppEs(page, studio, '/scheduler');
+    for (const [tab, name] of [
+      ['status', 'Estado'],
+      ['firings', 'Disparos'],
+      ['deadlines', 'Plazos']
+    ]) {
+      await goEs(page, studio, `/scheduler?tab=${tab}`);
+      await walk.check(page, `Planificador · ${name}`);
+    }
+    await goEs(page, studio, '/scheduler?tab=firings');
+    await page
+      .getByRole('table', { name: 'Disparos' })
+      .getByRole('link', { name: /^#\d+$/ })
+      .first()
+      .click();
+    await expect(page.getByRole('heading', { level: 1, name: /^Disparo #/ })).toBeVisible();
+    await walk.check(page, 'Disparo');
+    // The page asks the CLI for the firings while it is open: leave it before the fixture checks the processes.
+    await page.goto('about:blank');
+    await page.waitForTimeout(3_000);
+    walk.done();
+  });
 });

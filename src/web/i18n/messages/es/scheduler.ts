@@ -248,6 +248,27 @@ export default {
   'step.interrupted': 'interrumpido: estaba en ejecución cuando se detuvo el motor, su resultado es desconocido',
   'step.other': 'estado {state}',
 
+  'firingState.pending': 'pendiente',
+  'firingState.claimed': 'reservado',
+  'firingState.running': 'en ejecución',
+  'firingState.end': 'terminado',
+  'firingState.error': 'fallido',
+  'firingState.skipped': 'omitido',
+  'firingState.interrupted': 'interrumpido',
+  'firingOrigin.live': 'en vivo',
+  'firingOrigin.recovered': 'recuperado',
+  'firingOrigin.backfill': 'backfill',
+  'firingOrigin.event': 'evento',
+  'stepState.waiting': 'en espera',
+  'stepState.running': 'en ejecución',
+  'stepState.end': 'terminado',
+  'stepState.failed': 'intento fallido',
+  'stepState.error': 'fallido',
+  'stepState.notStarted': 'sin empezar',
+  'stepState.interrupted': 'interrumpido',
+  'stepState.kept': 'conservado',
+  'stepState.stopped': 'detenido',
+
   'detail.title': 'Disparo #{id}',
   'detail.description': '<mono>{chain}</mono> programada para {at} ({relative}) · {help}',
   'detail.descriptionNone': 'Un disparo del registro durable.',
@@ -411,5 +432,18 @@ export default {
   'backfill.done':
     '✔ Registradas: {created}; con nueva ejecución pedida: {retried}; sin cambios: {unchanged}; excluidas por calendarios: {excluded}.',
   'backfill.done.now': 'El motor las ejecuta ahora, una a una.',
-  'backfill.done.whenStarts': 'El motor las ejecuta cuando arranque.'
+  'backfill.done.whenStarts': 'El motor las ejecuta cuando arranque.',
+
+  'error.config-unreadable': 'No se puede leer la configuración: {detail}',
+  'error.path-not-a-path': 'general.scheduler.path no es una ruta.',
+  'error.path-expression': 'general.scheduler.path usa una expresión ({path}): el Studio no puede localizarlo.',
+  'error.registry-in-memory': 'El registro está en memoria: no hay ningún fichero que leer.',
+  'error.registry-postgres':
+    'El registro de este proyecto está en PostgreSQL (general.scheduler.store.type): el Studio solo lee un registro SQLite. Usa runnerty scheduler o la API del motor.',
+  'error.scheduler-off':
+    'El planificador durable no está activado: pon "durable": true en general.scheduler de config.json e inicia runnerty; crea el registro y anota en él lo que planifica.',
+  'error.registry-unreachable': 'Este usuario no tiene acceso al registro {registry}.',
+  'error.registry-missing':
+    'Aún no hay registro ({registry}): runnerty lo crea cuando arranca con el planificador durable.',
+  'error.registry-unreadable': 'Este usuario no puede leer el registro {registry}: es solo del usuario de runnerty.'
 } satisfies Translation<typeof en>;

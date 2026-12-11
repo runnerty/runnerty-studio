@@ -4,6 +4,7 @@ import https from 'node:https';
 import path from 'node:path';
 import type { EngineConnectRequest, EngineWatch, WatchedChain } from '../shared/api.ts';
 import { HttpError } from './router.ts';
+import { errorFields, said, type Said } from './text.ts';
 
 /**
  * A read-only watch of an engine of the project that is already running with its HTTP API (`general.api`, ws-api of
@@ -165,7 +166,27 @@ function mapChain(raw: Json, detail: Json | undefined): WatchedChain {
   return chain;
 }
 
-class LoginError extends Error {}
+class LoginError extends Error {
+  readonly said: Said;
+  constructor(said: Said) {
+    super(said.text);
+    this.said = said;
+  }
+}
+
+/** The errors of a watch the Studio writes (the web translates them: `error.<code>` of its `watch` namespace). */
+export const WatchError = {
+  unreachable: (target: string, detail: string): Said =>
+    said(`The engine at ${target} cannot be reached: ${detail}`, 'engine-unreachable', { target, detail }),
+  loginRefused: (detail: string): Said => said(`The engine refused the login: ${detail}`, 'login-refused', { detail }),
+  sessionExpired: (): Said =>
+    said(
+      'The engine no longer accepts the session (the token expired, or the engine restarted): connect again.',
+      'session-expired'
+    ),
+  notAnswering: (detail: string): Said =>
+    said(`The engine does not answer: ${detail}`, 'engine-not-answering', { detail })
+};
 
 export interface EngineWatchOptions {
   pollMs?: number;
@@ -228,11 +249,9 @@ export class EngineWatcher {
     } catch (error) {
       if (generation !== this.#generation) return this.get();
       this.#target = undefined;
-      const message =
-        error instanceof LoginError
-          ? error.message
-          : `The engine at ${target.label} cannot be reached: ${(error as Error).message}`;
-      this.#set({ connected: false, target: target.label, chains: [], error: message });
+      const why =
+        error instanceof LoginError ? error.said : WatchError.unreachable(target.label, (error as Error).message);
+      this.#set({ connected: false, target: target.label, chains: [], ...errorFields(why) });
       return this.get();
     } finally {
       password = undefined;
@@ -250,7 +269,7 @@ export class EngineWatcher {
     const token = isObject(parsed) ? parsed.token : undefined;
     if (answer.status === 200 && isObject(parsed) && parsed.success === true && typeof token === 'string') return token;
     const message = isObject(parsed) && typeof parsed.message === 'string' ? parsed.message : `status ${answer.status}`;
-    throw new LoginError(`The engine refused the login: ${message.slice(0, 200)}`);
+    throw new LoginError(WatchError.loginRefused(message.slice(0, 200)));
   }
 
   async #poll(generation: number): Promise<void> {
@@ -269,7 +288,7 @@ export class EngineWatcher {
           connected: false,
           target: target.label,
           chains: this.#watch.chains,
-          error: 'The engine no longer accepts the session (the token expired, or the engine restarted): connect again.'
+          ...errorFields(WatchError.sessionExpired())
         });
         return;
       }
@@ -278,7 +297,7 @@ export class EngineWatcher {
         target: target.label,
         chains: this.#watch.chains,
         ...(this.#watch.readAt ? { readAt: this.#watch.readAt } : {}),
-        error: `The engine does not answer: ${(error as Error).message}`
+        ...errorFields(WatchError.notAnswering((error as Error).message))
       });
     }
     if (generation !== this.#generation) return;

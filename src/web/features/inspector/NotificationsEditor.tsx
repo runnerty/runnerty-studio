@@ -346,7 +346,7 @@ function NotificationCard({
     hint: notifier.type?.replace('@runnerty-notifier-', '')
   }));
   if (id && !notifiers.some(notifier => notifier.id === id))
-    options.push({ value: id, label: t('notInConfig', { id }), hint: undefined });
+    options.push({ value: id, label: getT('common')('word.notInConfig', { id }), hint: undefined });
   return (
     <div className={cn('flex flex-col gap-2.5 rounded-control border border-line bg-tile/40 p-2.5')}>
       <div className="flex items-center gap-1">

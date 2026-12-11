@@ -308,6 +308,13 @@ function MapInner({ selected }: { selected?: string }) {
               onPaneClick={() => selected && select(undefined)}
               // d3-zoom's double-click zoom stops the event before React sees it: a double-click opens the chain.
               zoomOnDoubleClick={false}
+              ariaLabelConfig={{
+                'controls.ariaLabel': t('page.controls'),
+                'controls.zoomIn.ariaLabel': t('page.zoomIn'),
+                'controls.zoomOut.ariaLabel': t('page.zoomOut'),
+                'controls.fitView.ariaLabel': t('page.fitView'),
+                'minimap.ariaLabel': t('page.minimap')
+              }}
             >
               <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--rs-dots)" />
               <Controls showInteractive={false} position="bottom-left" />

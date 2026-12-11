@@ -18,7 +18,7 @@
  */
 import { isObject, type JsonPath } from '../jsonedit.ts';
 import {
-  describeCondition,
+  describeConditionText,
   hasIgnoredParts,
   hasOpaqueParts,
   parseCondition,
@@ -37,13 +37,14 @@ import {
   type ViolationCode
 } from './chain.ts';
 import type { ConfigSummary } from './project.ts';
+import { copyTexts, list, literal, say, withText, type ModelText, type Texted } from './messages.ts';
 
 export const START_KEY = '@start';
 
 // ───────────────────────────── Types ─────────────────────────────
 
 /** A condition (`when`, `expect`, `output_filter`) summarised for a badge. */
-export interface ConditionSummary {
+export interface ConditionSummary extends Texted {
   /** In the words of the engine: `@OUT(GET_PENDING, count) = 0`. */
   text: string;
   /** For the badge: `count = 0`. */
@@ -57,7 +58,7 @@ export interface ConditionSummary {
 }
 
 /** The for_each header (`for_each` without its `processes`). */
-export interface ForEachHeader {
+export interface ForEachHeader extends Texted {
   from?: string;
   itemKey?: string;
   maxParallel?: unknown;
@@ -98,7 +99,7 @@ export interface ProcessBadges {
 }
 
 /** How a process waits when its `depends_process` is more than a list of edges. */
-export interface JoinInfo {
+export interface JoinInfo extends Texted {
   /** `all`: every part (top `$and`); `any`: top `$or` of statuses; `condition`: values, nesting, `$true`… */
   mode: 'all' | 'any' | 'condition';
   /** The condition as the engine evaluates it: `FLAKY and (FALLBACK finished or @GV(FORCE) is true)`. */
@@ -107,7 +108,7 @@ export interface JoinInfo {
 }
 
 /** The `depends_process` of a process, read. */
-export interface DependencyInfo {
+export interface DependencyInfo extends Texted {
   /**
    * `simple`: a string, a list, one status, or a `$and` of statuses — each edge is edited on its own.
    * `complex`: `$or`, nesting, comparisons, keys the engine does not read: see `join`.
@@ -128,7 +129,7 @@ interface NodeBase {
 }
 
 /** One row of the Start node. */
-export type StartRow =
+export type StartRow = (
   | {
       kind: 'trigger';
       index: number;
@@ -139,7 +140,9 @@ export type StartRow =
       path: JsonPath;
     }
   | { kind: 'after-chain'; chain: string; process?: string; text: string; path: JsonPath }
-  | { kind: 'on-demand'; text: string };
+  | { kind: 'on-demand'; text: string }
+) &
+  Texted;
 
 /** Header of the chain (the Start node and the chain inspector). */
 export interface ChainHeader {
@@ -157,7 +160,7 @@ export interface ChainHeader {
   customValues: number;
   defaultsProcesses: string[];
   notifications: Record<string, number>;
-  deadlines: { text: string; path: JsonPath }[];
+  deadlines: ({ text: string; path: JsonPath } & Texted)[];
   meta?: unknown;
   /** Legacy iterable chain (`iterable`, `input`, `max_parallel`, `abort_iteration_serie_on_error`). */
   iterable?: { mode: unknown; maxParallel?: unknown; input?: unknown };
@@ -237,7 +240,7 @@ export interface GraphEdge {
   editable: boolean;
 }
 
-export interface GraphProblem {
+export interface GraphProblem extends Texted {
   code: ViolationCode | 'unknown-trigger' | 'unknown-executor';
   level: 'error' | 'warning';
   message: string;
@@ -476,12 +479,12 @@ export function deriveChainGraph(chain: unknown, options: DeriveOptions = {}): C
 
   // Problems: the rules of the engine, unknown executors and triggers
   for (const violation of chainViolations(index)) {
-    const problem: GraphProblem = {
+    const problem: GraphProblem = copyTexts(violation, {
       code: violation.code,
       level: violation.level,
       message: violation.message,
       path: at(violation.path)
-    };
+    });
     if (violation.process) problem.node = violation.process;
     problems.push(problem);
   }
@@ -490,25 +493,28 @@ export function deriveChainGraph(chain: unknown, options: DeriveOptions = {}): C
     for (const entry of index.byKey.values()) {
       const exec = entry.value.exec;
       if (isObject(exec) && typeof exec.id === 'string' && !exec.id.includes('@') && !executors.has(exec.id)) {
-        problems.push({
-          code: 'unknown-executor',
-          level: 'error',
-          node: entry.key,
-          path: at([...entry.path, 'exec', 'id']),
-          message: `The executor "${exec.id}" is not declared in the config.`
-        });
+        problems.push(
+          withText(
+            {
+              code: 'unknown-executor' as const,
+              level: 'error' as const,
+              node: entry.key,
+              path: at([...entry.path, 'exec', 'id'])
+            },
+            { message: say('graph.unknownExecutor', { id: exec.id }) }
+          )
+        );
       }
     }
     const triggers = new Set(options.config.triggers.map(module => module.id));
     for (const row of start.rows) {
       if (row.kind === 'trigger' && row.triggerId && !triggers.has(row.triggerId)) {
-        problems.push({
-          code: 'unknown-trigger',
-          level: 'error',
-          node: START_KEY,
-          path: row.path,
-          message: `The trigger "${row.triggerId}" is not declared in the config.`
-        });
+        problems.push(
+          withText(
+            { code: 'unknown-trigger' as const, level: 'error' as const, node: START_KEY, path: row.path },
+            { message: say('graph.unknownTrigger', { id: row.triggerId }) }
+          )
+        );
       }
     }
   }
@@ -534,8 +540,12 @@ function dependencyInfo(entry: ProcessEntry, at: (path: JsonPath) => JsonPath): 
   if (value === undefined) return undefined;
   const path = at([...entry.path, 'depends_process']);
   const tree = parseCondition(value, 'depends_process', path);
-  const form = simpleTerms(value) ? 'simple' : hasOpaqueParts(tree) && !hasComplexParts(tree) ? 'opaque' : 'complex';
-  return { form, text: describeCondition(tree), tree, path };
+  const form: DependencyInfo['form'] = simpleTerms(value)
+    ? 'simple'
+    : hasOpaqueParts(tree) && !hasComplexParts(tree)
+      ? 'opaque'
+      : 'complex';
+  return withText({ form, tree, path }, { text: describeConditionText(tree) });
 }
 
 function hasComplexParts(node: ConditionNode): boolean {
@@ -547,23 +557,23 @@ function hasComplexParts(node: ConditionNode): boolean {
 }
 
 function joinOf(tree: ConditionNode): JoinInfo {
-  const text = describeCondition(tree);
+  const text = describeConditionText(tree);
   const isStatus = (node: ConditionNode): boolean => node.kind === 'status' && node.extra.length === 0;
-  if (tree.kind === 'or' && tree.extra.length === 0 && tree.items.every(isStatus)) return { mode: 'any', text, tree };
-  if (tree.kind === 'and' && tree.extra.length === 0) return { mode: 'all', text, tree };
-  return { mode: 'condition', text, tree };
+  const mode: JoinInfo['mode'] =
+    tree.kind === 'or' && tree.extra.length === 0 && tree.items.every(isStatus)
+      ? 'any'
+      : tree.kind === 'and' && tree.extra.length === 0
+        ? 'all'
+        : 'condition';
+  return withText({ mode, tree }, { text });
 }
 
 function summary(value: unknown, context: ConditionContext, path: JsonPath): ConditionSummary {
   const tree = parseCondition(value, context, path);
-  return {
-    text: describeCondition(tree),
-    short: describeCondition(tree, { short: true }),
-    tree,
-    ignoredParts: hasIgnoredParts(tree),
-    opaque: hasOpaqueParts(tree),
-    path
-  };
+  return withText(
+    { tree, ignoredParts: hasIgnoredParts(tree), opaque: hasOpaqueParts(tree), path },
+    { text: describeConditionText(tree), short: describeConditionText(tree, { short: true }) }
+  );
 }
 
 function badgesOf(entry: ProcessEntry, at: (path: JsonPath) => JsonPath): ProcessBadges {
@@ -643,12 +653,21 @@ function forEachHeader(entry: ProcessEntry, at: (path: JsonPath) => JsonPath): F
   if (forEach.max_parallel !== undefined) header.maxParallel = forEach.max_parallel;
   if (forEach.on_error !== undefined) header.onError = forEach.on_error;
   if (isObject(forEach.alias)) header.alias = forEach.alias;
-  const parts = [`each row of ${header.from ?? '?'}`];
-  if (header.maxParallel !== undefined) parts.push(`×${String(header.maxParallel)}`);
-  if (header.onError !== undefined) parts.push(`on_error ${String(header.onError)}`);
-  if (header.itemKey) parts.push(`key ${header.itemKey}`);
-  header.text = parts.join(' · ');
-  return header;
+  return withText(header, { text: forEachHeaderText(header) });
+}
+
+/**
+ * The text of a for_each header: `each row of GET_PENDING · ×3 · on_error continue · key id` (the parts after the
+ * first are the header's values as written).
+ */
+export function forEachHeaderText(
+  header: Pick<ForEachHeader, 'from' | 'maxParallel' | 'onError' | 'itemKey'>
+): ModelText {
+  const parts: ModelText[] = [say('forEach.eachRow', { from: header.from ?? '?' })];
+  if (header.maxParallel !== undefined) parts.push(literal(`×${String(header.maxParallel)}`));
+  if (header.onError !== undefined) parts.push(literal(`on_error ${String(header.onError)}`));
+  if (header.itemKey) parts.push(say('forEach.key', { key: header.itemKey }));
+  return say('common.text', { text: list(parts, 'dot') });
 }
 
 function startRows(
@@ -661,33 +680,37 @@ function startRows(
     const object = isObject(trigger) ? trigger : {};
     const triggerId = typeof object.id === 'string' ? object.id : null;
     const type = triggerId && config ? (config.triggers.find(module => module.id === triggerId)?.type ?? null) : null;
-    rows.push({
-      kind: 'trigger',
-      index,
-      triggerId,
-      type,
-      ...describeTrigger(object, type, config),
-      path: at(['triggers', index])
-    });
+    const described = describeTriggerText(object, type, config);
+    rows.push(
+      withText(
+        { kind: 'trigger' as const, index, triggerId, type, details: described.details, path: at(['triggers', index]) },
+        { text: described.text }
+      )
+    );
   });
   const depends = chain.depends_chains;
   const list = Array.isArray(depends) ? depends : depends !== undefined ? [depends] : [];
   list.forEach((item, index) => {
     const path = at(Array.isArray(depends) ? ['depends_chains', index] : ['depends_chains']);
-    if (typeof item === 'string') rows.push({ kind: 'after-chain', chain: item, text: `after ${item}`, path });
+    if (typeof item === 'string')
+      rows.push(withText({ kind: 'after-chain' as const, chain: item, path }, { text: afterChainText(item) }));
     else if (isObject(item) && typeof item.chain_id === 'string') {
       const process = typeof item.process_id === 'string' ? item.process_id : undefined;
-      rows.push({
-        kind: 'after-chain',
-        chain: item.chain_id,
-        ...(process ? { process } : {}),
-        text: `after ${item.chain_id}${process ? ` › ${process}` : ''}`,
-        path
-      });
+      rows.push(
+        withText(
+          { kind: 'after-chain' as const, chain: item.chain_id, ...(process ? { process } : {}), path },
+          { text: afterChainText(item.chain_id, process) }
+        )
+      );
     }
   });
-  if (rows.length === 0) rows.push({ kind: 'on-demand', text: 'on demand' });
+  if (rows.length === 0) rows.push(withText({ kind: 'on-demand' as const }, { text: say('start.onDemand') }));
   return rows;
+}
+
+/** `after CHAIN` / `after CHAIN › PROCESS`: a chain that starts after another. */
+export function afterChainText(chain: string, process?: string): ModelText {
+  return process ? say('start.afterProcess', { chain, process }) : say('start.after', { chain });
 }
 
 /** A trigger as one line: `schedule 0 7 * * 1-5 (Europe/Madrid)`, `POST /hooks/orders`, `immediate`. */
@@ -695,7 +718,17 @@ export function describeTrigger(
   trigger: Record<string, unknown>,
   type: string | null,
   config?: ConfigSummary
-): { text: string; details: string[] } {
+): { text: string; details: string[] } & Texted {
+  const described = describeTriggerText(trigger, type, config);
+  return withText({ details: described.details }, { text: described.text });
+}
+
+/** `describeTrigger`, with its text as a text of the model (`details` are keys and values as written). */
+export function describeTriggerText(
+  trigger: Record<string, unknown>,
+  type: string | null,
+  config?: ConfigSummary
+): { text: ModelText; details: string[] } {
   const details: string[] = [];
   for (const key of ['deadline', 'missed', 'interrupted', 'missed_max_age', 'start_date', 'end_date']) {
     if (trigger[key] !== undefined)
@@ -706,24 +739,27 @@ export function describeTrigger(
   }
   const interval = trigger.schedule_interval;
   if (interval !== undefined) {
-    if (typeof interval === 'string') return { text: `schedule ${interval}`, details };
+    if (typeof interval === 'string') return { text: say('start.schedule', { rule: interval }), details };
     if (isObject(interval) && typeof interval.rule === 'string') {
       return {
-        text: `schedule ${interval.rule}${typeof interval.tz === 'string' ? ` (${interval.tz})` : ''}`,
+        text:
+          typeof interval.tz === 'string'
+            ? say('start.scheduleTz', { rule: interval.rule, tz: interval.tz })
+            : say('start.schedule', { rule: interval.rule }),
         details
       };
     }
-    return { text: `schedule ${JSON.stringify(interval)}`, details };
+    return { text: say('start.schedule', { rule: JSON.stringify(interval) }), details };
   }
   if (isObject(trigger.server)) {
     const server = trigger.server;
     const method = typeof server.method === 'string' ? server.method.toUpperCase() : 'POST';
     const declared = config?.servers.find(item => item.id === server.id);
     const route = `${declared?.endpoint ?? (typeof server.id === 'string' ? `${server.id}:` : '')}${typeof server.path === 'string' ? server.path : ''}`;
-    return { text: `${method} ${route}`, details };
+    return { text: literal(`${method} ${route}`), details };
   }
-  if (type === '@runnerty-trigger-immediate') return { text: 'immediate', details };
-  return { text: typeof trigger.id === 'string' ? trigger.id : 'trigger', details };
+  if (type === '@runnerty-trigger-immediate') return { text: say('start.immediate'), details };
+  return { text: typeof trigger.id === 'string' ? literal(trigger.id) : say('start.trigger'), details };
 }
 
 function chainHeader(chain: Record<string, unknown>, at: (path: JsonPath) => JsonPath): ChainHeader {
@@ -732,10 +768,9 @@ function chainHeader(chain: Record<string, unknown>, at: (path: JsonPath) => Jso
     customValues: isObject(chain.custom_values) ? Object.keys(chain.custom_values).length : 0,
     defaultsProcesses: isObject(chain.defaults_processes) ? Object.keys(chain.defaults_processes) : [],
     notifications: notificationCounts(chain.notifications),
-    deadlines: (Array.isArray(chain.deadlines) ? chain.deadlines : []).map((deadline, index) => ({
-      text: deadlineText(deadline),
-      path: at(['deadlines', index])
-    })),
+    deadlines: (Array.isArray(chain.deadlines) ? chain.deadlines : []).map((deadline, index) =>
+      withText({ path: at(['deadlines', index]) }, { text: deadlineText(deadline) })
+    ),
     otherKeys: Object.keys(chain).filter(key => !CHAIN_VISUAL_KEYS.has(key))
   };
   if (typeof chain.name === 'string') header.name = chain.name;
@@ -762,12 +797,12 @@ function chainHeader(chain: Record<string, unknown>, at: (path: JsonPath) => Jso
   return header;
 }
 
-function deadlineText(deadline: unknown): string {
-  if (!isObject(deadline)) return JSON.stringify(deadline);
-  const parts = [`at ${String(deadline.at)}`];
-  if (deadline.tz !== undefined) parts.push(`(${String(deadline.tz)})`);
-  if (deadline.within !== undefined) parts.push(`within ${String(deadline.within)}`);
-  return parts.join(' ');
+function deadlineText(deadline: unknown): ModelText {
+  if (!isObject(deadline)) return literal(String(JSON.stringify(deadline)));
+  const parts: ModelText[] = [say('deadline.at', { at: String(deadline.at) })];
+  if (deadline.tz !== undefined) parts.push(literal(`(${String(deadline.tz)})`));
+  if (deadline.within !== undefined) parts.push(say('deadline.within', { within: String(deadline.within) }));
+  return say('common.text', { text: list(parts, 'space') });
 }
 
 /** A graph element by key. */

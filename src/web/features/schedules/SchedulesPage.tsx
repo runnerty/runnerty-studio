@@ -34,7 +34,7 @@ import { navigate, paths } from '../../app/router.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { useChains } from '../../store/project.ts';
 import { localTimeZone, zoneName } from '../../lib/format.ts';
-import { useT } from '../../i18n/index.ts';
+import { serverError, useLanguage, useT } from '../../i18n/index.ts';
 import { useChainRows } from '../chains/model.ts';
 import { StartsCell } from '../chains/ChainsTable.tsx';
 import { useHasDrafts, useOccurrences } from './api.ts';
@@ -148,9 +148,11 @@ export function SchedulesPage({
   }, [view, covered, choice.kind, baseZone, chainZones]);
   const occurrences = useOccurrences(span, effectiveSource);
   const result = occurrences.data;
+  const language = useLanguage();
   const lanes = useMemo(
     () => (result ? lanesOf(result, c => zoneOfChoice(choice, chainZone(c))) : []),
-    [result, choice]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [result, choice, language]
   );
   const visible = lanes.filter(l => !hidden.has(l.chain));
 
@@ -404,7 +406,7 @@ export function SchedulesPage({
               title={t('period.error.title')}
               description={
                 <>
-                  {occurrences.error?.message ?? result?.error}
+                  {occurrences.error?.message ?? serverError('schedules', result)}
                   <br />
                   {t('period.error.description')}
                 </>

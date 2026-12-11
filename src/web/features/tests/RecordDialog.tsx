@@ -12,7 +12,7 @@ import { Badge, Button, Checkbox, Dialog, SegmentedControl, StatusDot } from '..
 import type { CaseContext } from './context.ts';
 import { JsonView } from './JsonView.tsx';
 import { short } from './model.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 
 /** The processes of an outcome in order: main ones, then those of the rows (once each). */
 function processesOf(outcome: TestCaseOutcome): { id: string; status: string; inRows?: string }[] {
@@ -94,7 +94,7 @@ export function RecordDialog({
   };
   const apply = () => {
     const result = context.run(doc => setExpectation(doc, context.info.index, [], expect), {
-      label: t('undo.record', { name: context.info.name })
+      label: t('undo.record', { name: modelField(context.info, 'name') })
     });
     if (!result.ok) return;
     onClose();
@@ -107,7 +107,7 @@ export function RecordDialog({
       size="lg"
       icon={<ClipboardCheck />}
       title={t('record.title')}
-      description={t('record.description', { name: context.info.name })}
+      description={t('record.description', { name: modelField(context.info, 'name') })}
       footer={
         <>
           <span className="mr-auto text-2xs text-fg-3">{shared ? t('record.shared') : t('record.replaces')}</span>

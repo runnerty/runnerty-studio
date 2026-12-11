@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { isObject, parsePathString, type JsonPath } from '../../../../shared/jsonedit.ts';
 import type { StartNode, StartRow } from '../../../../shared/model/index.ts';
 import { PenLine } from 'lucide-react';
-import { getT, useT } from '../../../i18n/index.ts';
+import { getT, modelField, useT } from '../../../i18n/index.ts';
 import { Badge, Button, SegmentedControl, Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/index.ts';
 import { openRenameChain } from '../../chain-actions/actions.tsx';
 import type { ChainEditor } from '../../chain-editor/useChainEditor.ts';
@@ -73,7 +73,7 @@ function startRowText(row: StartRow): string {
     return row.process
       ? t('chain.afterProcess', { chain: row.chain, process: row.process })
       : t('chain.after', { chain: row.chain });
-  return row.text;
+  return modelField(row, 'text');
 }
 
 /** The chain itself (selection `chain` or the Start node). */
@@ -131,7 +131,7 @@ export function ChainInspector({
             <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
               <TabsList
                 variant="line"
-                className="sticky top-0 z-10 shrink-0 gap-3 bg-card px-3.5"
+                className="sticky top-0 z-10 shrink-0 gap-3 bg-card px-3.5 [&:lang(es)]:gap-2.5"
                 aria-label={t('tabs.label')}
               >
                 <TabsTrigger value="general">{t('tab.general')}</TabsTrigger>
@@ -348,7 +348,7 @@ function GeneralSection() {
             }
             onValueChange={next => set(['ignore_on_concurrence'], next === 'default' ? undefined : next === 'discard')}
             options={[
-              { value: 'default', label: t('chain.concurrence.default'), disabled },
+              { value: 'default', label: getT('common')('word.byDefault'), disabled },
               { value: 'discard', label: t('chain.concurrence.discardOption'), disabled },
               { value: 'wait', label: t('chain.concurrence.waitOption'), disabled }
             ]}
@@ -363,7 +363,7 @@ function GeneralSection() {
             value={value.disable === true ? 'yes' : value.disable === false ? 'no' : 'default'}
             onValueChange={next => set(['disable'], next === 'default' ? undefined : next === 'yes')}
             options={[
-              { value: 'default', label: t('tri.default'), disabled },
+              { value: 'default', label: getT('common')('word.byDefault'), disabled },
               { value: 'yes', label: common('word.yes'), disabled },
               { value: 'no', label: common('word.no'), disabled }
             ]}

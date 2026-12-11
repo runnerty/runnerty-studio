@@ -25,11 +25,10 @@ import {
   Zap
 } from 'lucide-react';
 import type { ProcessRunStatus } from '../../../shared/api.ts';
-import type { ForEachHeader, StartRow } from '../../../shared/model/index.ts';
+import { forEachHeaderText, type ForEachHeader, type StartRow } from '../../../shared/model/index.ts';
 import { Button, StatusDot, Tooltip, cn } from '../../ui/index.ts';
 import type { DotStatus } from '../../ui/index.ts';
-import { useT } from '../../i18n/index.ts';
-import type { Translator } from '../../i18n/index.ts';
+import { modelField, modelText, useT } from '../../i18n/index.ts';
 import { fullDateTime, relative, time } from '../../lib/format.ts';
 import type { NodeRunState } from '../chain-editor/contracts.ts';
 import { AddProcessMenu } from './AddProcessMenu.tsx';
@@ -38,6 +37,7 @@ import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, executorLabel } from './ex
 import { SIZES, cardHeight, startCounters } from './layout.ts';
 import { RUN_ORDER, runLabel, runText, runTitle } from './run.ts';
 import { useCanvas } from './state.ts';
+import { triggerKind } from './start-rows.ts';
 import type { ContainerNodeData, LaneNodeData, NodeIssues, ProcessNodeData, StartNodeData } from './state.ts';
 
 export type StartFlowNode = Node<StartNodeData, 'start'>;
@@ -47,12 +47,8 @@ export type LaneFlowNode = Node<LaneNodeData, 'lane'>;
 
 const W = SIZES.process.width;
 /** The header line of a for_each: `each row of GET_PENDING · ×3 · on_error continue · key id` (keys as written). */
-function forEachText(t: Translator<'canvas'>, header: ForEachHeader): string {
-  const parts = [t('container.eachRowOf', { from: header.from ?? '?' })];
-  if (header.maxParallel !== undefined) parts.push(`×${String(header.maxParallel)}`);
-  if (header.onError !== undefined) parts.push(`on_error ${String(header.onError)}`);
-  if (header.itemKey) parts.push(t('container.itemKey', { key: header.itemKey }));
-  return parts.join(' · ');
+function forEachText(header: ForEachHeader): string {
+  return modelText(forEachHeaderText(header));
 }
 
 /** Where the handles of a container are: the middle of its header. */
@@ -126,11 +122,11 @@ function IssuesDot({ issues, label, active }: { issues?: NodeIssues; label: stri
                           variant="subtle"
                           icon={<Wand2 className="size-3.5" />}
                           className="h-auto min-h-7 max-w-full justify-start py-1 text-left whitespace-normal"
-                          title={fix.description}
-                          aria-label={t('issues.fix', { title: fix.title })}
+                          title={modelField(fix, 'description')}
+                          aria-label={t('issues.fix', { title: modelField(fix, 'title') })}
                           onClick={() => ctx.applyFix(m.diagnostic!, fix)}
                         >
-                          {fix.title}
+                          {modelField(fix, 'title')}
                         </Button>
                       </Popover.Close>
                     ))}
@@ -287,20 +283,21 @@ function useLinkState(key: string): { state: 'source' | 'valid' | 'invalid' | nu
 function StartRowView({ row, next, tz }: { row: StartRow; next?: string; tz?: string }) {
   const t = useT('canvas');
   if (row.kind === 'trigger') {
-    const schedule = row.text.startsWith('schedule');
-    const Icon = schedule ? CalendarClock : row.text.startsWith('immediate') ? Zap : Webhook;
+    const kind = triggerKind(row);
+    const text = modelField(row, 'text');
+    const Icon = kind === 'schedule' ? CalendarClock : kind === 'immediate' ? Zap : Webhook;
     const sub = [...row.details];
     if (next) sub.push(t('start.next', { time: time(next, tz), relative: relative(next) }));
     return (
       <Tooltip
-        content={[row.text, ...row.details, next ? t('start.nextFull', { date: fullDateTime(next) }) : '']
+        content={[text, ...row.details, next ? t('start.nextFull', { date: fullDateTime(next) }) : '']
           .filter(Boolean)
           .join(' · ')}
       >
         <li tabIndex={-1} className="rs-start-row is-trigger">
           <Icon aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-mono text-[11.5px] text-fg">{row.text}</span>
+            <span className="block truncate font-mono text-[11.5px] text-fg">{text}</span>
             <span className="block truncate text-[11px] text-fg-3">{sub.join(' · ') || row.triggerId}</span>
           </span>
         </li>
@@ -318,7 +315,7 @@ function StartRowView({ row, next, tz }: { row: StartRow; next?: string; tz?: st
       >
         <li tabIndex={-1} className="rs-start-row">
           <Link2 aria-hidden="true" />
-          <span className="truncate font-mono text-[11.5px] text-fg-2">{row.text}</span>
+          <span className="truncate font-mono text-[11.5px] text-fg-2">{modelField(row, 'text')}</span>
         </li>
       </Tooltip>
     );
@@ -447,7 +444,7 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
           <div className="rs-row2">
             <span className="min-w-0 flex-1 truncate">{node.name}</span>
             {node.perRow && (
-              <Tooltip content={t('block.perRowHint', { text: forEachText(t, node.perRow) })}>
+              <Tooltip content={t('block.perRowHint', { text: forEachText(node.perRow) })}>
                 <span tabIndex={-1} className="rs-mini-tag is-cyan">
                   <Repeat />
                   {t('block.perRow')}
@@ -472,7 +469,7 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         </Tooltip>
       )}
       {node.join && (
-        <Tooltip content={t('block.waitsFor', { text: node.join.text })}>
+        <Tooltip content={t('block.waitsFor', { text: modelField(node.join, 'text') })}>
           <span tabIndex={-1} className="rs-join" style={{ top: H / 2 - 30 }} data-mode={node.join.mode}>
             {node.join.mode === 'any' ? 'ANY' : node.join.mode === 'all' ? 'ALL' : 'IF'}
           </span>
@@ -571,7 +568,7 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
         </div>
         <Tooltip content={t('container.perRow', { from: node.forEach.from ?? '?' })}>
           <div tabIndex={-1} className="mt-1 truncate font-mono text-[11px] text-fg-3">
-            {forEachText(t, node.forEach)}
+            {forEachText(node.forEach)}
           </div>
         </Tooltip>
       </div>

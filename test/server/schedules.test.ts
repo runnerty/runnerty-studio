@@ -214,6 +214,17 @@ describe('drafts, errors, limits', () => {
     expect(schedules[2].error).toMatch(/expression/);
     expect(schedules[3].error).toMatch(/Invalid schedule/);
     expect(schedules[4].error).toBeUndefined();
+    // The Studio's own sentences carry a code (the web translates them); what the engine says does not.
+    expect(schedules[0].errorCode).toBeUndefined();
+    expect(schedules[1]).toMatchObject({ errorCode: 'recurrence-object' });
+    expect(schedules[1].errorParams).toBeUndefined();
+    expect(schedules[2]).toMatchObject({
+      error:
+        '"@ENV(STOCK_SCHEDULE)" is an expression: its value is only known when the engine runs, so its occurrences cannot be computed here.',
+      errorCode: 'interval-expression',
+      errorParams: { value: '@ENV(STOCK_SCHEDULE)' }
+    });
+    expect(schedules[3].errorCode).toBeUndefined();
     expect(schedules[4].occurrences.map(item => item.at)).toEqual(['2027-01-15T06:00:00.000Z']);
   });
 
@@ -236,7 +247,8 @@ describe('drafts, errors, limits', () => {
       to: '2027-01-16T00:00:00.000Z',
       chains: [],
       source: 'engine',
-      error: UNSUPPORTED_ENGINE
+      error: UNSUPPORTED_ENGINE,
+      errorCode: 'unsupported-engine'
     });
     const other = path.join(demo.dir, 'other-shape.cjs');
     writeFileSync(other, 'exports.parseSchedule = () => ({});\n');

@@ -11,6 +11,7 @@
  */
 import { isObject, lineColumn, nodeAt, type JsonPath } from '../jsonedit.ts';
 import { indexChain, resolveReference, termsOf, type ChainIndex, type ProcessEntry } from './chain.ts';
+import type { Texted } from './messages.ts';
 import type { ProjectChain, ProjectModel } from './project.ts';
 
 /** `@OUT(P, name)`, `@OUTQ(P, name)`, `@FILE(P, name)`, `@FILEQ(…)`, `@FILESIZE(…)`, `@FILESIZEQ(…)` (two arguments). */
@@ -28,7 +29,8 @@ export type ReferenceKind =
   | 'test-chain'
   | 'test-notification';
 
-export interface ProcessReference {
+/** `texts.text`: set only when `text` is words of the Studio rather than what is written (a read-only file). */
+export interface ProcessReference extends Texted {
   kind: ReferenceKind;
   fileId: string;
   /** Path in the file of the string (value or key) that holds the reference. */

@@ -16,15 +16,20 @@ import type { ChangePreview, FileCreate, FileEdits, ProjectOperationResult, Proj
 import { isWritable, type ProjectModel } from './project.ts';
 import { STABLE, stringEdit } from './kit.ts';
 import type { ProcessReference, ReferenceKind } from './refs.ts';
+import { list, literal, say, textOf, withText, type ModelText } from './messages.ts';
 
 export type ProjectRefusal = Extract<ProjectOperationResult, { ok: false }>;
 export type ProjectDone = Extract<ProjectOperationResult, { ok: true }>;
 
 export const refuseProject = (
   reason: ProjectRefusalReason,
-  message: string,
+  message: ModelText,
   extra: Partial<ProjectRefusal> = {}
-): ProjectRefusal => ({ ok: false, reason, message, ...extra });
+): ProjectRefusal => Object.assign(withText({ ok: false as const, reason }, { message }), extra);
+
+/** A successful result that changes nothing (`Nothing to rename.`). */
+export const unchangedProject = (summary: ModelText, extra: { chain?: string; key?: string } = {}): ProjectDone =>
+  Object.assign(withText({ ok: true as const }, { summary }), { changes: [], preview: [], ...extra });
 
 export const isProjectRefusal = (value: unknown): value is ProjectRefusal => isObject(value) && value.ok === false;
 
@@ -69,16 +74,23 @@ export function addEdits(set: ChangeSet, fileId: string, edits: JsonEdit[], prev
   set.files.set(fileId, entry);
 }
 
-/** A preview line at a path of a document (as it is now). */
+/**
+ * A preview line at a path of a document (as it is now). `what` is a key or a path as written
+ * (`depends_process`, `exec.command`: the same in every language) or a text of the model (`simulate key`).
+ */
 export function previewAt(
   project: ProjectModel,
   fileId: string,
   path: JsonPath,
-  what: string,
+  what: string | ModelText,
   before: string,
   after: string
 ): ChangePreview {
-  return { fileId, line: lineOf(project, fileId, path), what, before, after };
+  const preview = withText(
+    { fileId, line: lineOf(project, fileId, path) },
+    { what: typeof what === 'string' ? literal(what) : what }
+  );
+  return Object.assign(preview, { before, after });
 }
 
 /**
@@ -87,28 +99,30 @@ export function previewAt(
  */
 export function finishProject(
   set: ChangeSet,
-  summary: string,
+  summary: ModelText,
   extra: { remaining?: ProcessReference[]; chain?: string; key?: string } = {}
 ): ProjectOperationResult {
   const changed = [...set.files.keys()].filter(fileId => (set.files.get(fileId)?.edits.length ?? 0) > 0);
   const blocked = [...changed, ...set.remove].filter(fileId => !isWritable(set.project, fileId));
   if (blocked.length > 0) {
     const references = blocked.flatMap(fileId =>
-      (set.files.get(fileId)?.preview ?? [{ fileId, line: 0, what: 'file', before: fileId, after: '' }]).map(
-        preview => ({
-          kind: 'expression' as const,
-          fileId,
-          path: [],
-          inKey: false,
-          line: preview.line,
-          column: 1,
-          text: `${preview.what}: ${preview.before}`
-        })
+      (set.files.get(fileId)?.preview ?? [filePreview(fileId, say('preview.file'), fileId, '')]).map(preview =>
+        withText(
+          {
+            kind: 'expression' as const,
+            fileId,
+            path: [],
+            inKey: false,
+            line: preview.line,
+            column: 1
+          },
+          { text: say('preview.blocked', { what: textOf(preview, 'what'), before: preview.before }) }
+        )
       )
     );
     return refuseProject(
       'read-only',
-      `${[...new Set(blocked)].join(', ')} ${blocked.length > 1 ? 'have' : 'has'} to change, and the Studio cannot write ${blocked.length > 1 ? 'them' : 'it'}: nothing was changed.`,
+      say('preview.readOnly', { count: blocked.length, files: list([...new Set(blocked)], 'comma') }),
       { references }
     );
   }
@@ -120,7 +134,10 @@ export function finishProject(
       const text = applyEdits(document.text, edits, STABLE);
       if (!parseDocument(text).ok) throw new Error('the result is not valid JSON');
     } catch (error) {
-      return refuseProject('invalid-value', `The edits of ${fileId} do not fit the file: ${(error as Error).message}`);
+      return refuseProject(
+        'invalid-value',
+        say('preview.editsDoNotFit', { file: fileId, error: (error as Error).message })
+      );
     }
     changes.push({ fileId, edits });
   }
@@ -128,17 +145,22 @@ export function finishProject(
   const preview = [...set.files.values()]
     .flatMap(entry => entry.preview)
     .concat(
-      set.create.map(file => ({ fileId: file.fileId, line: 0, what: 'new file', before: '', after: file.fileId })),
-      set.remove.map(fileId => ({ fileId, line: 0, what: 'file deleted', before: fileId, after: '' }))
+      set.create.map(file => filePreview(file.fileId, say('preview.newFile'), '', file.fileId)),
+      set.remove.map(fileId => filePreview(fileId, say('preview.fileDeleted'), fileId, ''))
     )
     .sort((a, b) => order.indexOf(a.fileId) - order.indexOf(b.fileId) || a.line - b.line);
-  const result: ProjectDone = { ok: true, summary, changes, preview };
+  const result: ProjectDone = Object.assign(withText({ ok: true as const }, { summary }), { changes, preview });
   if (set.create.length > 0) result.create = set.create;
   if (set.remove.length > 0) result.remove = set.remove;
   if (extra.remaining && extra.remaining.length > 0) result.remaining = extra.remaining;
   if (extra.chain !== undefined) result.chain = extra.chain;
   if (extra.key !== undefined) result.key = extra.key;
   return result;
+}
+
+/** A preview line of a whole file (line 0): created, deleted, or that cannot be written. */
+function filePreview(fileId: string, what: ModelText, before: string, after: string): ChangePreview {
+  return Object.assign(withText({ fileId, line: 0 }, { what }), { before, after });
 }
 
 /** One string of a document to change: a key renamed in place, or a value replaced. */

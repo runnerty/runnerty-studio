@@ -16,7 +16,7 @@ import {
 import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Tooltip, cn } from '../../ui/index.ts';
 import { EnumWidget, FieldFrame, JsonWidget, Note, PlainInput, TextWidget, useFormEnv } from '../forms/index.ts';
 import { useConfig } from './model.tsx';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 import { CopyText, Explain, SectionHeader } from './parts.tsx';
 
 const NAME = /^[A-Za-z0-9_-]+$/;
@@ -83,7 +83,7 @@ export function GlobalValuesSection() {
       return;
     }
     const result = apply(addGlobalGroup(doc(), name), { silent: true });
-    if (!result.ok) setGroupError(result.message);
+    if (!result.ok) setGroupError(modelField(result, 'message'));
     else {
       setNewGroup('');
       setGroupError(null);

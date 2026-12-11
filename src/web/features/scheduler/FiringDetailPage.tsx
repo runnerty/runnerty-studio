@@ -27,7 +27,7 @@ import {
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
 import { number, relative } from '../../lib/format.ts';
-import { useT } from '../../i18n/index.ts';
+import { serverError, useT } from '../../i18n/index.ts';
 import { ChainCanvas } from '../canvas/index.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
 import { buildOverlay } from '../run/overlay.ts';
@@ -42,6 +42,7 @@ import {
   helpOf,
   isMissed,
   originText,
+  stepStateLabel,
   readFile,
   seconds,
   snapshotOfFiring,
@@ -65,7 +66,7 @@ function StepState({ state }: { state: string }) {
     status === 'end' ? 'success' : status === 'error' ? 'error' : status === 'unknown' ? 'warning' : 'neutral';
   return (
     <Badge tone={tone} icon={<StatusDot status={status === 'retrying' ? 'warning' : status} size="xs" label={null} />}>
-      {state}
+      {stepStateLabel(state)}
     </Badge>
   );
 }
@@ -190,7 +191,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
         {header}
         <RegistryUnavailable
           code={firings.data?.code ?? status.data?.code}
-          error={firings.data?.error ?? status.data?.error}
+          error={serverError('scheduler', firings.data) ?? serverError('scheduler', status.data)}
           registry={status.data?.registry}
         />
       </Page>
@@ -298,7 +299,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
             tone="error"
             icon={<CircleAlert />}
             title={t('steps.unreadable')}
-            description={steps.data.error}
+            description={serverError('scheduler', steps.data)}
           />
         ) : !rows.length ? (
           <EmptyState

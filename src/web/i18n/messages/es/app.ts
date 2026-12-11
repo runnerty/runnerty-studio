@@ -204,7 +204,7 @@ export default {
   'shortcut.canvas.move-down': 'Mover el paso después (sequence) o el proceso hacia abajo en el fichero',
   'shortcut.canvas.delete': 'Eliminar el bloque o el enlace (pide confirmación)',
   'shortcut.canvas.escape': 'Quitar la selección; salir del selector de enlace',
-  'shortcut.canvas.fit': 'Ajustar el grafo a la vista',
+  'shortcut.canvas.fit': 'Encajar el grafo en la vista',
   'shortcut.canvas.dataflow': 'Mostrar u ocultar el flujo de datos',
   'shortcut.editor.leave': 'Salir de un editor de código: Escape y luego Tab (Tab solo sangra)',
   'shortcut.editor.inspector-back': 'Desde el inspector, volver al bloque'

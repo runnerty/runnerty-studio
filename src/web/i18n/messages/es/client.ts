@@ -43,6 +43,8 @@ export default {
     'El módulo no está en la lista de módulos oficiales: el Studio solo añade esos. Instala los demás con npm.',
   'code.unsupported-module': 'El módulo aún no tiene versión para el Runnerty de este proyecto.',
   'code.closing': 'El Studio se está cerrando.',
+  'code.cli-failed': 'Falló un comando de runnerty: {detail}',
+  'code.internal': 'Error interno del servidor del Studio: {detail}',
   'code.bad-target': 'El motor que observar no es válido: {detail}',
   'code.not-local':
     'Solo se puede observar un motor local: http(s)://127.0.0.1, localhost o [::1], con puerto y ruta base opcionales.'

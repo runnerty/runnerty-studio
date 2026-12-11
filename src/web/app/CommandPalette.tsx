@@ -485,7 +485,7 @@ export function CommandPalette() {
               aria-activedescendant={shown[active] ? `palette-${active}` : undefined}
               className="h-12 flex-1 bg-transparent text-sm text-fg outline-none focus-visible:shadow-none"
             />
-            <Kbd>esc</Kbd>
+            <Kbd keys="esc" />
           </div>
           <ul
             id="palette-list"

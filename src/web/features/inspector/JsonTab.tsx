@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { deepEqual, existingPrefix, locationOf, parseDocument, type JsonPath } from '../../../shared/jsonedit.ts';
 import { setField } from '../../../shared/model/index.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { CodeEditor, type CodeEditorHandle } from '../../ui/index.ts';
 import { useFormEnv } from '../forms/index.ts';
@@ -69,7 +69,7 @@ export function JsonTab({ focus }: { focus?: { path: JsonPath; tick: number } | 
             }
             const result = setField(editor.doc, base, parsed);
             if (!result.ok) {
-              setError(result.message);
+              setError(modelField(result, 'message'));
               return;
             }
             setError(null);

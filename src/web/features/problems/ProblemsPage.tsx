@@ -268,9 +268,13 @@ export function ProblemsPage({ level }: { level?: string }) {
                 {group.parts.map(({ title, link, items }) => (
                   <section key={title ?? '-'} className="border-t border-line">
                     {(title || group.parts.length > 1) && (
-                      <h3 className="flex items-center gap-2 bg-tile/40 px-4 py-1.5 text-2xs font-medium text-fg-3">
+                      // The link is a 24 px target (WCAG 2.5.8): the header keeps its height with less padding.
+                      <h3 className="flex items-center gap-2 bg-tile/40 px-4 py-px text-2xs font-medium text-fg-3">
                         {link ? (
-                          <a href={paths.chain(link)} className="font-semibold text-fg-2 hover:text-fg">
+                          <a
+                            href={paths.chain(link)}
+                            className="inline-flex min-h-[24px] items-center font-semibold text-fg-2 hover:text-fg"
+                          >
                             {title}
                           </a>
                         ) : (

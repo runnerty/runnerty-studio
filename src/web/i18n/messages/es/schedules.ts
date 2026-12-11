@@ -38,6 +38,7 @@ export default {
 
   'legend.runs': 'se ejecuta',
   'legend.skipped': 'omitida (calendario, cadena desactivada)',
+  'reason.chainDisabled': 'la cadena está desactivada',
   'legend.deadlineDue': 'vence un plazo',
   'legend.triggerDeadline': 'plazo del trigger',
   'legend.now': 'ahora',
@@ -252,5 +253,25 @@ export default {
   'month.day': '{date}: {day}',
   'month.dayToday': '{date}: {day}, hoy',
   'month.dayOutside': '{date}: {day}, fuera del mes',
-  'month.outsideTitle': 'Fuera del mes: abre el día para verlo'
+  'month.outsideTitle': 'Fuera del mes: abre el día para verlo',
+
+  'error.unsupported-engine':
+    'Esta versión de runnerty no expone el módulo de horarios que usa el Studio: solo están disponibles las próximas ocurrencias (explain).',
+  'error.no-interval': 'El trigger no tiene schedule_interval.',
+  'error.interval-expression':
+    '«{value}» es una expresión: su valor solo se conoce cuando se ejecuta el motor, así que aquí no se pueden calcular sus ocurrencias.',
+  'error.recurrence-object':
+    'schedule_interval es un objeto de recurrencia: solo lo lee el módulo del trigger, así que aquí no se pueden calcular sus ocurrencias.',
+  'error.rule-expression':
+    '«{rule}» usa una expresión: su valor solo se conoce cuando se ejecuta el motor, así que aquí no se pueden calcular sus ocurrencias.',
+  'error.not-a-schedule': 'schedule_interval {value} no es un horario.',
+  'error.deadline-no-at': 'El plazo no tiene «at».',
+  'error.deadline-expression': '«{at}» usa una expresión: su valor solo se conoce cuando se ejecuta el motor.',
+  'error.compute-timeout': 'No se pudieron calcular las ocurrencias a tiempo ({signal}).',
+  'error.compute-failed': 'No se pudieron calcular las ocurrencias (código {code}): {detail}',
+  'error.too-many-checks': 'Habría que comprobar los calendarios de más de {max} días: pide un periodo más corto.',
+  'error.calendars-failed': 'No se pudieron comprobar los calendarios: {detail}',
+  'error.calendars-incomplete': 'No se pudieron comprobar los calendarios de todos los días: vuelve a pedirlo.',
+  'error.calendars-unchecked':
+    'El Studio no comprueba sus calendarios ({calendars}): los vencimientos se muestran sin ellos.'
 } satisfies Translation<typeof en>;

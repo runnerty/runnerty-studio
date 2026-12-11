@@ -24,7 +24,8 @@ import {
 } from '../jsonedit.ts';
 import { indexChain } from './chain.ts';
 import type { ProjectOperationResult } from './changes.ts';
-import { refuse, STABLE, type Done, type OperationResult, type Refusal } from './kit.ts';
+import { done, refuse, STABLE, type OperationResult, type Refusal } from './kit.ts';
+import { say, textOf, type ModelText } from './messages.ts';
 import {
   addEdits,
   changeSet,
@@ -33,6 +34,7 @@ import {
   refuseProject,
   stringChangeEdits,
   textMentions,
+  unchangedProject,
   type StringChange
 } from './project-kit.ts';
 import type { ProjectModel } from './project.ts';
@@ -124,10 +126,9 @@ interface LoadedConfig {
 
 function loadConfig(doc: ConfigDocument): LoadedConfig | Refusal {
   const parsed = parseDocument(doc.text);
-  if (!parsed.ok)
-    return refuse('invalid-document', 'The config is not valid JSON (or has duplicate keys): edit it as text first.');
+  if (!parsed.ok) return refuse('invalid-document', say('config.invalidJson'));
   const config = valueAt(parsed.value, doc.path);
-  if (!isObject(config)) return refuse('invalid-document', 'There is no config object at that place of the file.');
+  if (!isObject(config)) return refuse('invalid-document', say('config.noConfigThere'));
   return { doc, config, at: path => [...doc.path, ...path] };
 }
 
@@ -171,7 +172,7 @@ function configSetEdits(loaded: LoadedConfig, path: JsonPath, value: unknown): J
 function finishConfig(
   loaded: LoadedConfig,
   edits: JsonEdit[],
-  summary: string,
+  summary: ModelText,
   extra: { remaining?: ProcessReference[]; key?: string } = {}
 ): OperationResult {
   if (edits.length > 0) {
@@ -179,11 +180,10 @@ function finishConfig(
       if (!parseDocument(applyEdits(loaded.doc.text, edits, STABLE)).ok)
         throw new Error('the result is not valid JSON');
     } catch (error) {
-      return refuse('invalid-value', `The edit does not fit the config: ${(error as Error).message}`);
+      return refuse('invalid-value', say('config.editDoesNotFit', { error: (error as Error).message }));
     }
   }
-  const result: Done = { ok: true, edits, summary, ...extra };
-  return result;
+  return done(edits, summary, extra);
 }
 
 /** Ids cannot have spaces, quotes or `@` (they are written as they are in the plan). */
@@ -213,22 +213,21 @@ export function addConfigDeclaration(
 ): OperationResult {
   const loaded = loadConfig(doc);
   if (isRefusal(loaded)) return loaded;
-  if (!isObject(declaration)) return refuse('invalid-value', 'A declaration must be an object.');
+  if (!isObject(declaration)) return refuse('invalid-value', say('config.declarationNotObject'));
   const { id, type } = declaration;
-  if (typeof id !== 'string' || !CONFIG_ID.test(id))
-    return refuse('invalid-id', `An ${kind} needs an "id" without spaces, quotes, "(", ")" or "@".`);
+  if (typeof id !== 'string' || !CONFIG_ID.test(id)) return refuse('invalid-id', say('config.needsId', { kind }));
   if (declarations(loaded, kind).some(item => item.id === id))
-    return refuse('duplicate-id', `The config already declares the ${kind} "${id}".`);
+    return refuse('duplicate-id', say('config.alreadyDeclared', { kind, id }));
   if (typeof type !== 'string' || type === '')
-    return refuse('invalid-value', `An ${kind} needs its "type" (the module: @runnerty-${kind}-<name>).`);
+    return refuse('invalid-value', say('config.needsTypeModule', { kind, module: `@runnerty-${kind}-<name>` }));
   const list = loaded.config[SECTION[kind]];
   if (list !== undefined && !Array.isArray(list))
-    return refuse('invalid-value', `"${SECTION[kind]}" of the config is not a list.`);
+    return refuse('invalid-value', say('config.sectionNotList', { section: SECTION[kind] }));
   const value = canonical(declaration);
   const edits: JsonEdit[] = Array.isArray(list)
     ? [{ op: 'insert', path: loaded.at([SECTION[kind]]), index: list.length, value }]
     : configSetEdits(loaded, [SECTION[kind]], [value]);
-  return finishConfig(loaded, edits, `Declared the ${kind} ${id} (${type}).`, { key: id });
+  return finishConfig(loaded, edits, say('config.declared', { kind, id, type }), { key: id });
 }
 
 /**
@@ -244,14 +243,14 @@ export function updateConfigDeclaration(
   const loaded = loadConfig(doc);
   if (isRefusal(loaded)) return loaded;
   const found = declarations(loaded, kind).find(item => item.id === id);
-  if (!found) return refuse('not-found', `The config does not declare the ${kind} "${id}".`);
-  if (!isObject(declaration)) return refuse('invalid-value', 'A declaration must be an object.');
+  if (!found) return refuse('not-found', say('config.notDeclared', { kind, id }));
+  if (!isObject(declaration)) return refuse('invalid-value', say('config.declarationNotObject'));
   if (declaration.id !== undefined && declaration.id !== id)
-    return refuse('protected-field', `The id of ${id} is changed with Rename: it updates every chain that uses it.`);
+    return refuse('protected-field', say('config.protectedId', { id }));
   if (typeof declaration.type !== 'string' || declaration.type === '')
-    return refuse('invalid-value', `An ${kind} needs its "type".`);
+    return refuse('invalid-value', say('config.needsType', { kind }));
   const edits = configSetEdits(loaded, [SECTION[kind], found.index], canonical({ ...declaration, id }));
-  return finishConfig(loaded, edits, `Changed the ${kind} ${id}.`, { key: id });
+  return finishConfig(loaded, edits, say('config.changedDeclaration', { kind, id }), { key: id });
 }
 
 /**
@@ -260,11 +259,11 @@ export function updateConfigDeclaration(
  */
 export function removeConfigDeclaration(project: ProjectModel, kind: ConfigKind, id: string): OperationResult {
   const doc = configDocument(project);
-  if (!doc) return refuse('not-found', 'The project has no config file.');
+  if (!doc) return refuse('not-found', say('config.noConfigFile'));
   const loaded = loadConfig(doc);
   if (isRefusal(loaded)) return loaded;
   const found = declarations(loaded, kind).find(item => item.id === id);
-  if (!found) return refuse('not-found', `The config does not declare the ${kind} "${id}".`);
+  if (!found) return refuse('not-found', say('config.notDeclared', { kind, id }));
   const uses = configReferences(project, kind, id);
   if (uses.length > 0) {
     const list = uses
@@ -273,14 +272,14 @@ export function removeConfigDeclaration(project: ProjectModel, kind: ConfigKind,
       .join(', ');
     return refuse(
       'in-use',
-      `${id} is used in ${uses.length} place${uses.length > 1 ? 's' : ''}: ${list}${uses.length > 5 ? '…' : ''}. Change them first.`,
+      say('config.inUse', { id, count: uses.length, places: `${list}${uses.length > 5 ? '…' : ''}` }),
       { uses }
     );
   }
   return finishConfig(
     loaded,
     [{ op: 'removeItem', path: loaded.at([SECTION[kind]]), index: found.index }],
-    `Removed the ${kind} ${id}.`
+    say('config.removedDeclaration', { kind, id })
   );
 }
 
@@ -401,16 +400,15 @@ export function renameConfigId(
   newId: string
 ): ProjectOperationResult {
   const doc = configDocument(project);
-  if (!doc) return refuseProject('not-found', 'The project has no config file.');
+  if (!doc) return refuseProject('not-found', say('config.noConfigFile'));
   const loaded = loadConfig(doc);
-  if (isRefusal(loaded)) return refuseProject('invalid-document', loaded.message);
+  if (isRefusal(loaded)) return refuseProject('invalid-document', textOf(loaded, 'message'));
   const found = declarations(loaded, kind).filter(item => item.id === oldId);
-  if (found.length === 0) return refuseProject('not-found', `The config does not declare the ${kind} "${oldId}".`);
-  if (newId === oldId) return { ok: true, summary: 'Nothing to rename.', changes: [], preview: [], key: oldId };
-  if (!CONFIG_ID.test(newId))
-    return refuseProject('invalid-id', `"${newId}" cannot be an id: no spaces, quotes, "(", ")" or "@".`);
+  if (found.length === 0) return refuseProject('not-found', say('config.notDeclared', { kind, id: oldId }));
+  if (newId === oldId) return unchangedProject(say('op.nothingToRename'), { key: oldId });
+  if (!CONFIG_ID.test(newId)) return refuseProject('invalid-id', say('config.badId', { id: newId }));
   if (declarations(loaded, kind).some(item => item.id === newId))
-    return refuseProject('duplicate-id', `The config already declares the ${kind} "${newId}".`);
+    return refuseProject('duplicate-id', say('config.alreadyDeclared', { kind, id: newId }));
 
   const set = changeSet(project);
   const strings = new Map<string, StringChange[]>();
@@ -437,7 +435,9 @@ export function renameConfigId(
   const remaining = textMentions(project, oldId, files, (fileId, path) => changed.has(JSON.stringify([fileId, path])));
   return finishProject(
     set,
-    `Renamed the ${kind} ${oldId} to ${newId}${uses.length ? ` and its ${uses.length} use${uses.length > 1 ? 's' : ''}` : ''}.`,
+    uses.length
+      ? say('config.renamedWithUses', { kind, from: oldId, to: newId, count: uses.length })
+      : say('config.renamed', { kind, from: oldId, to: newId }),
     { remaining, key: newId }
   );
 }
@@ -463,10 +463,7 @@ export function setConfigField(doc: ConfigDocument, path: JsonPath, value: unkno
     const list = isObject(updated) ? updated[section] : undefined;
     const after = (Array.isArray(list) ? list : []).map(item => (isObject(item) ? item.id : undefined));
     if (!deepEqual(before, after.slice(0, before.length)) || after.length < before.length) {
-      return refuse(
-        'protected-field',
-        `The declarations of "${section}" are renamed with Rename and removed with Remove: they update or check what uses them.`
-      );
+      return refuse('protected-field', say('config.protectedSection', { section }));
     }
   }
   const edits =
@@ -476,7 +473,11 @@ export function setConfigField(doc: ConfigDocument, path: JsonPath, value: unkno
   return finishConfig(
     loaded,
     edits,
-    value === undefined ? `Removed ${pathToString(path)}.` : `Changed ${pathToString(path) || 'the config'}.`
+    value === undefined
+      ? say('config.removedPath', { path: pathToString(path) })
+      : pathToString(path) === ''
+        ? say('config.changedConfig')
+        : say('config.changedPath', { path: pathToString(path) })
   );
 }
 
@@ -599,26 +600,22 @@ function globalValueUses(project: ProjectModel | undefined, name: string): Proce
 export function setGlobalValue(doc: ConfigDocument, group: string, key: string, value: unknown): OperationResult {
   const loaded = loadConfig(doc);
   if (isRefusal(loaded)) return loaded;
-  if (!GROUP_NAME.test(group) || !GROUP_NAME.test(key))
-    return refuse(
-      'invalid-id',
-      'A group and a value are named with letters, digits, "_" and "-" (read as @GV(group_key)).'
-    );
+  if (!GROUP_NAME.test(group) || !GROUP_NAME.test(key)) return refuse('invalid-id', say('globals.badNames'));
   const found = groupsOf(loaded).find(item => item.group === group);
-  if (found && !isObject(found.value))
-    return refuse('invalid-value', `"${group}" is a value, not a group: it has no values inside.`);
+  if (found && !isObject(found.value)) return refuse('invalid-value', say('globals.notGroup', { group }));
+  const summary = say('globals.set', { value: `@GV(${group}_${key})` });
   if (found)
-    return finishConfig(loaded, configSetEdits(loaded, [...found.path, key], value), `Set @GV(${group}_${key}).`, {
+    return finishConfig(loaded, configSetEdits(loaded, [...found.path, key], value), summary, {
       key: `${group}_${key}`
     });
-  return addGroup(loaded, group, { [key]: value }, `Set @GV(${group}_${key}).`);
+  return addGroup(loaded, group, { [key]: value }, summary);
 }
 
 function addGroup(
   loaded: LoadedConfig,
   group: string,
   values: Record<string, unknown>,
-  summary: string
+  summary: ModelText
 ): OperationResult {
   const raw = loaded.config.global_values;
   if (raw === undefined)
@@ -633,17 +630,17 @@ function addGroup(
     return finishConfig(loaded, configSetEdits(loaded, ['global_values', 0, group], values), summary);
   }
   if (isObject(raw)) return finishConfig(loaded, configSetEdits(loaded, ['global_values', group], values), summary);
-  return refuse('invalid-value', '"global_values" of the config is neither a list nor an object.');
+  return refuse('invalid-value', say('globals.notListOrObject'));
 }
 
 /** Adds an empty group of global values. */
 export function addGlobalGroup(doc: ConfigDocument, group: string): OperationResult {
   const loaded = loadConfig(doc);
   if (isRefusal(loaded)) return loaded;
-  if (!GROUP_NAME.test(group)) return refuse('invalid-id', 'A group is named with letters, digits, "_" and "-".');
+  if (!GROUP_NAME.test(group)) return refuse('invalid-id', say('globals.badGroup'));
   if (groupsOf(loaded).some(item => item.group === group))
-    return refuse('duplicate-id', `There is already a group "${group}".`);
-  return addGroup(loaded, group, {}, `Added the group ${group}.`);
+    return refuse('duplicate-id', say('globals.groupExists', { group }));
+  return addGroup(loaded, group, {}, say('globals.groupAdded', { group }));
 }
 
 /**
@@ -661,14 +658,14 @@ export function renameGlobalValue(
   if (isRefusal(loaded)) return loaded;
   const found = groupsOf(loaded).find(item => item.group === group);
   if (!found || !isObject(found.value) || !Object.hasOwn(found.value, key))
-    return refuse('not-found', `There is no global value ${group}_${key}.`);
-  if (!GROUP_NAME.test(newKey)) return refuse('invalid-id', 'A value is named with letters, digits, "_" and "-".');
+    return refuse('not-found', say('globals.noValue', { name: `${group}_${key}` }));
+  if (!GROUP_NAME.test(newKey)) return refuse('invalid-id', say('globals.badValue'));
   if (newKey !== key && Object.hasOwn(found.value, newKey))
-    return refuse('duplicate-id', `The group ${group} already has "${newKey}".`);
+    return refuse('duplicate-id', say('globals.valueExists', { group, key: newKey }));
   return finishConfig(
     loaded,
     newKey === key ? [] : [{ op: 'renameKey', path: loaded.at([...found.path, key]), key: newKey }],
-    `Renamed @GV(${group}_${key}) to @GV(${group}_${newKey}).`,
+    say('globals.valueRenamed', { from: `@GV(${group}_${key})`, to: `@GV(${group}_${newKey})` }),
     { remaining: globalValueUses(project, `${group}_${key}`), key: `${group}_${newKey}` }
   );
 }
@@ -684,11 +681,11 @@ export function removeGlobalValue(
   if (isRefusal(loaded)) return loaded;
   const found = groupsOf(loaded).find(item => item.group === group);
   if (!found || !isObject(found.value) || !Object.hasOwn(found.value, key))
-    return refuse('not-found', `There is no global value ${group}_${key}.`);
+    return refuse('not-found', say('globals.noValue', { name: `${group}_${key}` }));
   return finishConfig(
     loaded,
     [{ op: 'remove', path: loaded.at([...found.path, key]) }],
-    `Removed @GV(${group}_${key}).`,
+    say('globals.valueRemoved', { value: `@GV(${group}_${key})` }),
     {
       remaining: globalValueUses(project, `${group}_${key}`)
     }
@@ -706,15 +703,15 @@ export function renameGlobalGroup(
   if (isRefusal(loaded)) return loaded;
   const groups = groupsOf(loaded);
   const found = groups.find(item => item.group === group);
-  if (!found) return refuse('not-found', `There is no group "${group}".`);
-  if (!GROUP_NAME.test(newGroup)) return refuse('invalid-id', 'A group is named with letters, digits, "_" and "-".');
+  if (!found) return refuse('not-found', say('globals.noGroup', { group }));
+  if (!GROUP_NAME.test(newGroup)) return refuse('invalid-id', say('globals.badGroup'));
   if (newGroup !== group && groups.some(item => item.group === newGroup))
-    return refuse('duplicate-id', `There is already a group "${newGroup}".`);
+    return refuse('duplicate-id', say('globals.groupExists', { group: newGroup }));
   const names = isObject(found.value) ? Object.keys(found.value).map(key => `${group}_${key}`) : [group];
   return finishConfig(
     loaded,
     newGroup === group ? [] : [{ op: 'renameKey', path: loaded.at(found.path), key: newGroup }],
-    `Renamed the group ${group} to ${newGroup}.`,
+    say('globals.groupRenamed', { from: group, to: newGroup }),
     { remaining: names.flatMap(name => globalValueUses(project, name)) }
   );
 }
@@ -724,9 +721,9 @@ export function removeGlobalGroup(doc: ConfigDocument, group: string, project?: 
   const loaded = loadConfig(doc);
   if (isRefusal(loaded)) return loaded;
   const found = groupsOf(loaded).find(item => item.group === group);
-  if (!found) return refuse('not-found', `There is no group "${group}".`);
+  if (!found) return refuse('not-found', say('globals.noGroup', { group }));
   const names = isObject(found.value) ? Object.keys(found.value).map(key => `${group}_${key}`) : [group];
-  return finishConfig(loaded, [{ op: 'remove', path: loaded.at(found.path) }], `Removed the group ${group}.`, {
+  return finishConfig(loaded, [{ op: 'remove', path: loaded.at(found.path) }], say('globals.groupRemoved', { group }), {
     remaining: names.flatMap(name => globalValueUses(project, name))
   });
 }

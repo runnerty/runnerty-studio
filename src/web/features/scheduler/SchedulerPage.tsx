@@ -33,7 +33,7 @@ import type { BarPart, SeriesTone } from '../../ui/index.ts';
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
 import { dateTime, number, relative, zoneName } from '../../lib/format.ts';
-import { formatSpan, getT, useT } from '../../i18n/index.ts';
+import { formatSpan, getT, serverError, useT } from '../../i18n/index.ts';
 import { useChains } from '../../store/project.ts';
 import { useDeadlineChecks, useFirings, useSchedulerEvents, useSchedulerStatus } from './api.ts';
 import { BackfillDialog } from './BackfillDialog.tsx';
@@ -46,9 +46,11 @@ import {
   isInterrupted,
   isMissed,
   originKind,
+  originLabel,
   originText,
   readCheck,
-  seconds
+  seconds,
+  stateLabel
 } from './model.ts';
 import type { Check } from './model.ts';
 
@@ -108,8 +110,10 @@ export function engineState(status: Record<string, unknown> | undefined): {
 function FiringTime({ iso, tz }: { iso: string | null | undefined; tz?: string | null }) {
   if (!iso) return <span className="text-fg-3">—</span>;
   return (
-    <span className="tabular whitespace-nowrap" title={`${iso} · ${relative(iso)}`}>
-      {stamp(iso, tz ?? undefined)} <span className="text-2xs text-fg-3">{zoneName(iso, tz ?? undefined)}</span>
+    // The zone may go under the time when the column is narrow (a table of several times at 1280 px).
+    <span className="tabular" title={`${iso} · ${relative(iso)}`}>
+      <span className="whitespace-nowrap">{stamp(iso, tz ?? undefined)}</span>{' '}
+      <span className="whitespace-nowrap text-2xs text-fg-3">{zoneName(iso, tz ?? undefined)}</span>
     </span>
   );
 }
@@ -139,7 +143,7 @@ function StatusTab({ onRecover }: { onRecover: (f: Firing) => void }) {
   const parts: BarPart[] = Object.keys(STATE_TONES).map(k => ({
     value: counts[k] ?? 0,
     tone: STATE_TONES[k],
-    label: k
+    label: stateLabel(k)
   }));
   const schedules = (s.schedules ?? []) as {
     schedule_key: string;
@@ -292,7 +296,8 @@ function StatusTab({ onRecover }: { onRecover: (f: Firing) => void }) {
         )}
       </Card>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+      {/* Side by side only where the table of unfinished firings fits its card (its Recover button included). */}
+      <div className="grid grid-cols-1 gap-3 min-[1440px]:grid-cols-2">
         <Card>
           <CardHeader
             title={t('unfinished.title')}
@@ -324,7 +329,9 @@ function StatusTab({ onRecover }: { onRecover: (f: Firing) => void }) {
                         #{f.id}
                       </a>
                     </Td>
-                    <Td mono>{f.chain_id}</Td>
+                    <Td mono className="[overflow-wrap:anywhere]">
+                      {f.chain_id}
+                    </Td>
                     <Td>
                       <FiringTime iso={f.scheduled_at} tz={f.tz} />
                     </Td>
@@ -580,7 +587,10 @@ function FiringsTab({
             className="w-44"
             value={state ?? '*'}
             onValueChange={v => setFilter({ state: all(v) })}
-            options={[{ value: '*', label: t('filter.allStates') }, ...STATES.map(s => ({ value: s, label: s }))]}
+            options={[
+              { value: '*', label: t('filter.allStates') },
+              ...STATES.map(s => ({ value: s, label: stateLabel(s) }))
+            ]}
           />
           <Select
             size="sm"
@@ -588,7 +598,10 @@ function FiringsTab({
             className="w-44"
             value={origin ?? '*'}
             onValueChange={v => setFilter({ origin: all(v) })}
-            options={[{ value: '*', label: t('filter.allOrigins') }, ...ORIGINS.map(s => ({ value: s, label: s }))]}
+            options={[
+              { value: '*', label: t('filter.allOrigins') },
+              ...ORIGINS.map(s => ({ value: s, label: originLabel(s) }))
+            ]}
           />
           <span className="ml-auto flex items-center gap-1.5 text-2xs text-fg-3">
             <StatusDot status={firings.isFetching ? 'running' : 'end'} size="xs" label={null} />
@@ -607,7 +620,7 @@ function FiringsTab({
             tone="error"
             icon={<CircleAlert />}
             title={t('firings.unreadable')}
-            description={firings.data.error}
+            description={serverError('scheduler', firings.data)}
           />
         ) : firings.isError ? (
           <EmptyState
@@ -717,7 +730,7 @@ function DeadlinesTab() {
         tone="error"
         icon={<CircleAlert />}
         title={t('deadlines.unreadable')}
-        description={deadlines.data.error}
+        description={serverError('scheduler', deadlines.data)}
       />
     );
   const row = (c: Check) => (
@@ -909,7 +922,7 @@ export function SchedulerPage({
       ) : data && (data.code || !data.status) ? (
         <RegistryUnavailable
           code={data.code ?? (data.durable ? (data.exists === false ? 'no-registry' : undefined) : 'not-durable')}
-          error={data.error}
+          error={serverError('scheduler', data)}
           registry={data.registry}
         />
       ) : (

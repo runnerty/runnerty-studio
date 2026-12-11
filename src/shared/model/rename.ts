@@ -17,21 +17,23 @@ import {
   refuseProject,
   stringChangeEdits,
   textMentions,
+  unchangedProject,
   type StringChange
 } from './project-kit.ts';
+import { englishText, say, textOf, type ModelText } from './messages.ts';
 import { findChain, type ProjectModel } from './project.ts';
 import { expressionReferences, findProcessReferences, replaceIds, type ProcessReference } from './refs.ts';
 
-const KIND_WORDS: Record<string, string> = {
+const KIND_WORDS: Record<string, string | ModelText> = {
   depends_process: 'depends_process',
   'for_each.from': 'for_each.from',
   depends_chains: 'depends_chains',
-  'test-simulate': 'simulate key',
-  'test-expect-process': 'expect.processes key',
-  'test-expect-rows': 'expect.rows key',
-  'test-row-process': 'row processes key',
-  'test-chain': 'chain of the test',
-  'test-notification': 'notification process'
+  'test-simulate': say('rename.simulateKey'),
+  'test-expect-process': say('rename.expectProcessesKey'),
+  'test-expect-rows': say('rename.expectRowsKey'),
+  'test-row-process': say('rename.rowProcessesKey'),
+  'test-chain': say('rename.testChain'),
+  'test-notification': say('rename.notificationProcess')
 };
 
 /** Collects string changes per file, with their preview. */
@@ -72,15 +74,15 @@ export function renameProcessEverywhere(
   newId: string
 ): ProjectOperationResult {
   const chain = findChain(project, chainId);
-  if (!chain) return refuseProject('not-found', `There is no chain "${chainId}".`);
-  if (!chain.value)
-    return refuseProject('invalid-document', `The chain ${chainId} cannot be read: edit it as text first.`);
+  if (!chain) return refuseProject('not-found', say('rename.noChain', { id: chainId }));
+  if (!chain.value) return refuseProject('invalid-document', say('rename.unreadableChain', { id: chainId }));
   const index = indexChain(chain.value);
   const entry = index.byKey.get(key);
-  if (!entry || !entry.id) return refuseProject('not-found', `There is no process "${key}" in ${chainId}.`);
-  if (newId === entry.id) return { ok: true, summary: 'Nothing to rename.', changes: [], preview: [], key };
+  if (!entry || !entry.id) return refuseProject('not-found', say('rename.noProcess', { key, chain: chainId }));
+  if (newId === entry.id) return unchangedProject(say('op.nothingToRename'), { key });
   const problem = checkNewId(index, newId, entry.id);
-  if (problem) return refuseProject(problem.reason === 'duplicate-id' ? 'duplicate-id' : 'invalid-id', problem.message);
+  if (problem)
+    return refuseProject(problem.reason === 'duplicate-id' ? 'duplicate-id' : 'invalid-id', textOf(problem, 'message'));
 
   const twins = [...index.byKey.values()].filter(other => other.key !== entry.key && other.id === entry.id);
   const shadowed = twins.length > 0;
@@ -90,7 +92,14 @@ export function renameProcessEverywhere(
   const remaining: ProcessReference[] = [];
   const at = (path: JsonPath): JsonPath => [...chain.path, ...path];
   const changed = new Map<string, string>();
-  const value = (fileId: string, path: JsonPath, text: string, what: string, before: string, after = newId): void => {
+  const value = (
+    fileId: string,
+    path: JsonPath,
+    text: string,
+    what: string | ModelText,
+    before: string,
+    after = newId
+  ): void => {
     change(work, fileId, { path, inKey: false, value: text }, previewAt(project, fileId, path, what, before, after));
     changed.set(pathKey(fileId, path), text);
   };
@@ -131,14 +140,7 @@ export function renameProcessEverywhere(
             { op: 'set', path: [...parent, newId], value: copy }
           ]);
           work.preview.push(
-            previewAt(
-              project,
-              reference.fileId,
-              reference.path,
-              'simulate key (copied: the id is shared)',
-              entry.id,
-              newId
-            )
+            previewAt(project, reference.fileId, reference.path, say('rename.simulateKeyCopied'), entry.id, newId)
           );
         } else {
           change(
@@ -181,12 +183,14 @@ export function renameProcessEverywhere(
       work,
       chain.fileId,
       { path: at(path), inKey, value: text },
-      {
-        ...previewAt(project, chain.fileId, at(path), '', '', ''),
-        what: group.map(found => found.text.replace(/\(.*$/, '(…)')).join(', '),
-        before: group.map(found => found.text).join(', '),
-        after: group.map(found => found.text.replace(/^(@\w+\(\s*)[^(),@\s]+/, `$1${newId}`)).join(', ')
-      }
+      previewAt(
+        project,
+        chain.fileId,
+        at(path),
+        group.map(found => found.text.replace(/\(.*$/, '(…)')).join(', '),
+        group.map(found => found.text).join(', '),
+        group.map(found => found.text.replace(/^(@\w+\(\s*)[^(),@\s]+/, `$1${newId}`)).join(', ')
+      )
     );
     if (!inKey) changed.set(pathKey(chain.fileId, at(path)), text);
   }
@@ -223,9 +227,9 @@ export function renameProcessEverywhere(
   const scope = entry.scope;
   return finishProject(
     set,
-    `Renamed ${entry.id} to ${newId} in ${chainId}` +
-      (set.files.size > 1 ? ` and ${set.files.size - 1} other file${set.files.size > 2 ? 's' : ''}` : '') +
-      '.',
+    set.files.size > 1
+      ? say('rename.processRenamedFiles', { from: entry.id, to: newId, chain: chainId, count: set.files.size - 1 })
+      : say('rename.processRenamed', { from: entry.id, to: newId, chain: chainId }),
     { remaining, chain: chainId, key: scope ? `${scope}/${newId}` : newId }
   );
 }
@@ -243,19 +247,30 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\
 
 /** Whether a text can be a chain id (it is written in `CHAIN/PROCESS` of tests and `CHAIN__PROCESS` of rows). */
 export function chainIdProblem(project: ProjectModel, id: unknown, except?: string): string | null {
-  if (typeof id !== 'string' || id === '') return 'A chain needs an "id".';
-  if (!ID_PATTERN.test(id) || id.includes('/'))
-    return `"${id}" cannot be a chain id: no spaces, quotes, "(", ")", ",", "/" or "@".`;
+  const problem = chainIdProblemText(project, id, except);
+  return problem ? englishText(problem) : null;
+}
+
+/** `chainIdProblem`, as a text of the model. */
+export function chainIdProblemText(project: ProjectModel, id: unknown, except?: string): ModelText | null {
+  if (typeof id !== 'string' || id === '') return say('rename.chainNeedsId');
+  if (!ID_PATTERN.test(id) || id.includes('/')) return say('rename.badChainId', { id });
   if (id === except) return null;
-  if (project.chains.some(chain => chain.id === id)) return `The plan already has a chain "${id}".`;
+  if (project.chains.some(chain => chain.id === id)) return say('rename.duplicateChain', { id });
   for (const chain of project.chains) {
     if (!chain.value || !chain.id) continue;
     for (const entry of indexChain(chain.value).main) {
       if (entry.forEach && `${chain.id}__${entry.id}` === id)
-        return `"${id}" is the name of the rows of ${chain.id} › ${entry.id} (the engine runs them as that chain).`;
+        return say('rename.rowsName', { id, chain: chain.id, process: entry.id });
     }
   }
   return null;
+}
+
+/** The refusal of a chain id problem: `duplicate-id` (a chain, or the rows of a for_each, has it) or `invalid-id`. */
+export function chainIdRefusal(problem: ModelText): ReturnType<typeof refuseProject> {
+  const duplicate = problem.key === 'rename.duplicateChain' || problem.key === 'rename.rowsName';
+  return refuseProject(duplicate ? 'duplicate-id' : 'invalid-id', problem);
 }
 
 /**
@@ -269,21 +284,16 @@ export function chainIdProblem(project: ProjectModel, id: unknown, except?: stri
  */
 export function renameChainEverywhere(project: ProjectModel, chainId: string, newId: string): ProjectOperationResult {
   const chain = findChain(project, chainId);
-  if (!chain) return refuseProject('not-found', `There is no chain "${chainId}".`);
-  if (!chain.value)
-    return refuseProject('invalid-document', `The chain ${chainId} cannot be read: edit it as text first.`);
-  if (newId === chainId) return { ok: true, summary: 'Nothing to rename.', changes: [], preview: [], chain: chainId };
-  const problem = chainIdProblem(project, newId, chainId);
-  if (problem)
-    return refuseProject(
-      problem.startsWith('The plan') || problem.includes('rows of') ? 'duplicate-id' : 'invalid-id',
-      problem
-    );
+  if (!chain) return refuseProject('not-found', say('rename.noChain', { id: chainId }));
+  if (!chain.value) return refuseProject('invalid-document', say('rename.unreadableChain', { id: chainId }));
+  if (newId === chainId) return unchangedProject(say('op.nothingToRename'), { chain: chainId });
+  const problem = chainIdProblemText(project, newId, chainId);
+  if (problem) return chainIdRefusal(problem);
 
   const set = changeSet(project);
   const work = pending();
   const changed = new Set<string>();
-  const value = (fileId: string, path: JsonPath, text: string, what: string, before: string): void => {
+  const value = (fileId: string, path: JsonPath, text: string, what: string | ModelText, before: string): void => {
     change(work, fileId, { path, inKey: false, value: text }, previewAt(project, fileId, path, what, before, text));
     changed.add(pathKey(fileId, path));
   };
@@ -317,7 +327,7 @@ export function renameChainEverywhere(project: ProjectModel, chainId: string, ne
     for (const [item, path] of cases) {
       if (typeof item.chain === 'string') {
         const text = renamed(item.chain, '/');
-        if (text !== null) value(test.fileId, [...path, 'chain'], text, 'chain of the test', item.chain);
+        if (text !== null) value(test.fileId, [...path, 'chain'], text, say('rename.testChain'), item.chain);
       }
       const expect = isObject(item.expect) ? item.expect : undefined;
       (Array.isArray(expect?.notifications) ? expect.notifications : []).forEach((notification, position) => {
@@ -328,7 +338,7 @@ export function renameChainEverywhere(project: ProjectModel, chainId: string, ne
             test.fileId,
             [...path, 'expect', 'notifications', position, 'chain'],
             text,
-            'notification chain',
+            say('rename.notificationChain'),
             notification.chain
           );
       });
@@ -350,7 +360,7 @@ export function renameChainEverywhere(project: ProjectModel, chainId: string, ne
     (fileId, path) => changed.has(pathKey(fileId, path)),
     chainId
   );
-  return finishProject(set, `Renamed the chain ${chainId} to ${newId}.`, { remaining, chain: newId });
+  return finishProject(set, say('rename.chainRenamed', { from: chainId, to: newId }), { remaining, chain: newId });
 }
 
 /** Where a chain is named by other chains (`depends_chains`), with file and line. */

@@ -15,6 +15,7 @@ import {
 import { useExplain, useInspect } from '../../client/queries.ts';
 import { diagnosticChain, useChains, useDiagnostics } from '../../store/project.ts';
 import type { NodeIssue, NodeIssues } from './state.ts';
+import { modelField, useLanguage } from '../../i18n/index.ts';
 
 /** `availableFixes`, never throwing (a diagnostic the model cannot place has none). */
 function fixesOf(project: ProjectModel, diagnostic: Diagnostic): QuickFix[] {
@@ -37,6 +38,7 @@ export function useNodeIssues(
 ) {
   const diagnostics = useDiagnostics();
   const chains = useChains();
+  const language = useLanguage();
   return useMemo(() => {
     const map = new Map<string, NodeIssues>();
     if (!graph || !project) return map;
@@ -48,7 +50,7 @@ export function useNodeIssues(
       map.set(key, entry);
     };
     for (const problem of graph.problems)
-      if (problem.node) add(problem.node, { level: problem.level, text: problem.message });
+      if (problem.node) add(problem.node, { level: problem.level, text: modelField(problem, 'message', language) });
     for (const d of diagnostics) {
       if (d.level === 'info') continue;
       if (diagnosticChain(d, chains) !== chainId) continue;
@@ -66,10 +68,10 @@ export function useNodeIssues(
     for (const problem of flow?.problems ?? []) {
       if (problem.kind === 'not-waiting') continue; // (drawn on its data edge)
       if (!graph.nodes.some(n => n.key === problem.node)) continue;
-      add(problem.node, { level: 'warning', text: problem.message });
+      add(problem.node, { level: 'warning', text: modelField(problem, 'message', language) });
     }
     return map;
-  }, [diagnostics, chains, chainId, graph, project, flow]);
+  }, [diagnostics, chains, chainId, graph, project, flow, language]);
 }
 
 /** Effective values of each process as `inspect` reads them from disk, by node key. */

@@ -23,7 +23,7 @@ import {
   useEditorDocuments
 } from '../../store/documents.ts';
 import type { DocumentsState, FileChange, FileState } from '../../store/documents.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, modelField } from '../../i18n/index.ts';
 import { toast } from '../../ui/Toast.tsx';
 
 const t = getT('chain-editor');
@@ -75,7 +75,7 @@ type StoreFiles = Pick<DocumentsState, 'docs' | 'drafts' | 'created' | 'removed'
  * edits do not apply. Files the operation leaves as they are are left out.
  */
 export function resolveProjectChanges(state: StoreFiles, result: ProjectOperationResult): ProjectPreview {
-  if (!result.ok) return { ok: false, message: result.message };
+  if (!result.ok) return { ok: false, message: modelField(result, 'message') };
   const files = new Map<string, ProjectFileChange>();
   const writableOf = (id: string) => state.docs[id]?.writable ?? state.created[id] !== undefined;
   const kindOf = (id: string) => (state.docs[id]?.kind ?? state.created[id]) as FileKind;
@@ -120,7 +120,8 @@ export function resolveProjectChanges(state: StoreFiles, result: ProjectOperatio
  */
 export function applyProjectResult(result: ProjectOperationResult, options: ApplyOptions = {}): ProjectOperationResult {
   const refuse = (refusal: ProjectRefusal): ProjectOperationResult => {
-    if (!options.silent) toast({ tone: 'warning', title: t('refused.title'), description: refusal.message });
+    if (!options.silent)
+      toast({ tone: 'warning', title: t('refused.title'), description: modelField(refusal, 'message') });
     return refusal;
   };
   if (!result.ok) return refuse(result);
@@ -130,7 +131,7 @@ export function applyProjectResult(result: ProjectOperationResult, options: Appl
   if (!preview.files.length) return result;
   const changes: FileChange[] = preview.files.map(f => ({ fileId: f.fileId, text: f.after, kind: f.kind }));
   const applied = state.applyChanges(changes, {
-    label: options.label ?? result.summary,
+    label: options.label ?? modelField(result, 'summary'),
     coalesceKey: options.coalesceKey
   });
   if (!applied) return refuse({ ok: false, reason: 'read-only', message: t('refused.someReadOnly') });
@@ -168,7 +169,7 @@ function applyToFile(fileId: string, result: OperationResult, options: ApplyOpti
     if (!options.silent) toast({ tone: 'warning', title: t('refused.title'), description: message });
   };
   if (!result.ok) {
-    refuse(result.message);
+    refuse(modelField(result, 'message'));
     return result;
   }
   const state = useDocuments.getState();
@@ -182,7 +183,10 @@ function applyToFile(fileId: string, result: OperationResult, options: ApplyOpti
     refuse(message);
     return { ok: false, reason: 'invalid-document', message };
   }
-  state.applyChange(fileId, after, { label: options.label ?? result.summary, coalesceKey: options.coalesceKey });
+  state.applyChange(fileId, after, {
+    label: options.label ?? modelField(result, 'summary'),
+    coalesceKey: options.coalesceKey
+  });
   return result;
 }
 

@@ -10,6 +10,7 @@
  * otherwise left as written (`"A"`, `["A"]` and `{"$end":"A"}` mean the same to the engine).
  */
 import { isObject, type JsonPath } from '../jsonedit.ts';
+import { englishText, list, literal, say, withText, type ModelText, type Texted } from './messages.ts';
 
 export type DependencyStatus = 'end' | 'fail' | 'finalized' | 'ignored' | 'running' | 'stopped';
 export const DEPENDENCY_STATUSES: readonly DependencyStatus[] = [
@@ -65,7 +66,11 @@ export type ConditionNode =
   /** `{ "$true": "@GV(FORCE)" }` / `{ "$false": ... }`. */
   | { kind: 'truth'; truth: boolean; expression: unknown; path: JsonPath; extra: ConditionEntry[] }
   /** Something the engine does not read as a condition (legacy shapes, wrong types): kept as written. */
-  | { kind: 'opaque'; value: unknown; reason: string; path: JsonPath };
+  | ({ kind: 'opaque'; value: unknown; reason: string; path: JsonPath } & Texted);
+
+/** An opaque node: its reason in English, and as a text of the model in `texts.reason`. */
+const opaque = (value: unknown, reason: ModelText, path: JsonPath): ConditionNode =>
+  withText({ kind: 'opaque' as const, value, path }, { reason });
 
 /**
  * Reads a condition. `path` is where it is (its paths are built from it). Never throws: anything unexpected
@@ -74,7 +79,7 @@ export type ConditionNode =
 export function parseCondition(value: unknown, context: ConditionContext, path: JsonPath = []): ConditionNode {
   if (typeof value === 'string') {
     if (context === 'depends_process') return { kind: 'ref', process: value, path };
-    return { kind: 'opaque', value, reason: 'A condition over values must be an object.', path };
+    return opaque(value, say('condition.valuesNeedObject'), path);
   }
   if (Array.isArray(value)) {
     if (context === 'depends_process' && value.every(item => typeof item === 'string')) {
@@ -84,15 +89,11 @@ export function parseCondition(value: unknown, context: ConditionContext, path: 
         path
       };
     }
-    return {
-      kind: 'opaque',
+    return opaque(
       value,
-      reason:
-        context === 'depends_process'
-          ? 'A list in "depends_process" must hold process ids: the engine refuses anything else.'
-          : 'A condition over values must be an object.',
+      context === 'depends_process' ? say('condition.listOfIds') : say('condition.valuesNeedObject'),
       path
-    };
+    );
   }
   return parseObject(value, context, path, true);
 }
@@ -100,35 +101,23 @@ export function parseCondition(value: unknown, context: ConditionContext, path: 
 function parseObject(value: unknown, context: ConditionContext, path: JsonPath, top: boolean): ConditionNode {
   if (!isObject(value)) {
     const reason =
-      typeof value === 'string' && context === 'depends_process'
-        ? 'A bare id inside $and/$or is not read by the engine: write { "$end": "ID" }.'
-        : 'Not a condition object.';
-    return { kind: 'opaque', value, reason, path };
+      typeof value === 'string' && context === 'depends_process' ? say('condition.bareId') : say('condition.notObject');
+    return opaque(value, reason, path);
   }
   const entries = Object.entries(value);
-  if (entries.length === 0) return { kind: 'opaque', value, reason: 'An empty condition.', path };
+  if (entries.length === 0) return opaque(value, say('condition.empty'), path);
   const [[key, inner], ...extra] = entries;
   if (context === 'depends_process' && top && (key === 'id' || Object.hasOwn(value, 'ignore_fail'))) {
-    return {
-      kind: 'opaque',
-      value,
-      reason: 'A dependency in the 3.x form { "id", "ignore_fail" }: edit it as JSON.',
-      path
-    };
+    return opaque(value, say('condition.legacyDependency'), path);
   }
   if (STATUS_OPERATORS.includes(key)) {
     if (typeof inner === 'string') {
       return { kind: 'status', status: key.slice(1) as DependencyStatus, process: inner, path, extra };
     }
-    return {
-      kind: 'opaque',
-      value,
-      reason: `"${key}" takes one process id; a list here is a 3.x form the engine does not read.`,
-      path
-    };
+    return opaque(value, say('condition.statusTakesId', { key }), path);
   }
   if (key === '$and' || key === '$or') {
-    if (!Array.isArray(inner)) return { kind: 'opaque', value, reason: `"${key}" takes a list of conditions.`, path };
+    if (!Array.isArray(inner)) return opaque(value, say('condition.takesList', { key }), path);
     return {
       kind: key === '$and' ? 'and' : 'or',
       items: inner.map((item, index) => parseObject(item, context, [...path, key, index], false)),
@@ -140,7 +129,7 @@ function parseObject(value: unknown, context: ConditionContext, path: JsonPath, 
     return { kind: 'truth', truth: key === '$true', expression: inner, path, extra };
   if (isObject(inner)) {
     const [first, ...extraOperators] = Object.entries(inner);
-    if (!first) return { kind: 'opaque', value, reason: `The comparison of "${key}" has no operator.`, path };
+    if (!first) return opaque(value, say('condition.noOperator', { key }), path);
     return {
       kind: 'compare',
       expression: key,
@@ -153,7 +142,7 @@ function parseObject(value: unknown, context: ConditionContext, path: JsonPath, 
     };
   }
   if (Array.isArray(inner) || context === 'depends_process' || key.startsWith('$')) {
-    return { kind: 'opaque', value, reason: `"${key}" is not an operator the engine reads here.`, path };
+    return opaque(value, say('condition.notOperator', { key }), path);
   }
   return {
     kind: 'compare',
@@ -384,24 +373,26 @@ export function normalizeDependency(terms: readonly SimpleTerm[]): unknown {
 
 // ───────────────────────────── Text ─────────────────────────────
 
-const STATUS_WORDS: Record<DependencyStatus, string> = {
-  end: '',
-  fail: ' failed',
-  finalized: ' finished',
-  ignored: ' ignored',
-  running: ' running',
-  stopped: ' stopped'
+const STATUS_WORDS: Record<DependencyStatus, `condition.status.${DependencyStatus}`> = {
+  end: 'condition.status.end',
+  fail: 'condition.status.fail',
+  finalized: 'condition.status.finalized',
+  ignored: 'condition.status.ignored',
+  running: 'condition.status.running',
+  stopped: 'condition.status.stopped'
 };
-const COMPARISON_WORDS: Record<string, string> = {
+const COMPARISON_SYMBOLS: Record<string, string> = {
   $eq: '=',
   $ne: '≠',
   $gt: '>',
   $gte: '≥',
   $lt: '<',
-  $lte: '≤',
-  $match: 'matches',
-  $in: 'in',
-  $nin: 'not in'
+  $lte: '≤'
+};
+const COMPARISON_WORDS: Record<string, 'condition.op.match' | 'condition.op.in' | 'condition.op.nin'> = {
+  $match: 'condition.op.match',
+  $in: 'condition.op.in',
+  $nin: 'condition.op.nin'
 };
 
 export interface DescribeOptions {
@@ -414,33 +405,58 @@ export interface DescribeOptions {
  * @GV(FORCE) is true)`, `@OUT(GET_PENDING, count) = 0`. What the engine does not read is named as ignored.
  */
 export function describeCondition(node: ConditionNode, options: DescribeOptions = {}, nested = false): string {
+  return englishText(describeConditionText(node, options, nested));
+}
+
+/** `describeCondition`, as a text of the model (process ids, expressions and values are parameters). */
+export function describeConditionText(node: ConditionNode, options: DescribeOptions = {}, nested = false): ModelText {
   const expression = (text: unknown): string =>
-    typeof text === 'string' ? (options.short ? shortExpression(text) : text) : JSON.stringify(text);
-  const ignored = (entries: ConditionEntry[]): string =>
-    entries.length ? ` (ignored: ${entries.map(([key]) => key).join(', ')})` : '';
+    typeof text === 'string' ? (options.short ? shortExpression(text) : text) : String(JSON.stringify(text));
+  const ignored = (text: ModelText, entries: ConditionEntry[]): ModelText =>
+    entries.length
+      ? say('condition.ignored', {
+          text,
+          keys: list(
+            entries.map(([key]) => key),
+            'comma'
+          )
+        })
+      : text;
+  const joined = (items: ConditionNode[], join: 'and' | 'or'): ModelText => {
+    const text = say('common.text', {
+      text: list(
+        items.map(item => describeConditionText(item, options, true)),
+        join
+      )
+    });
+    return nested && items.length > 1 ? say('condition.group', { text }) : text;
+  };
   switch (node.kind) {
     case 'ref':
-      return node.process;
+      return literal(node.process);
     case 'status':
-      return `${node.process}${STATUS_WORDS[node.status]}${ignored(node.extra)}`;
-    case 'list': {
-      const joined = node.items.map(item => describeCondition(item, options, true)).join(' and ');
-      return nested && node.items.length > 1 ? `(${joined})` : joined;
-    }
+      return ignored(say(STATUS_WORDS[node.status], { process: node.process }), node.extra);
+    case 'list':
+      return joined(node.items, 'and');
     case 'and':
-    case 'or': {
-      const joined = node.items.map(item => describeCondition(item, options, true)).join(` ${node.kind} `);
-      return `${nested && node.items.length > 1 ? `(${joined})` : joined}${ignored(node.extra)}`;
+    case 'or':
+      return ignored(joined(node.items, node.kind), node.extra);
+    case 'compare': {
+      const word = COMPARISON_WORDS[node.operator];
+      const compared = say('condition.compare', {
+        expression: expression(node.expression),
+        operator: word ? say(word) : (COMPARISON_SYMBOLS[node.operator] ?? node.operator),
+        operand: String(JSON.stringify(node.operand))
+      });
+      return ignored(ignored(compared, node.extraOperators), node.extra);
     }
-    case 'compare':
-      return (
-        `${expression(node.expression)} ${COMPARISON_WORDS[node.operator] ?? node.operator} ${JSON.stringify(node.operand)}` +
-        `${ignored(node.extraOperators)}${ignored(node.extra)}`
-      );
     case 'truth':
-      return `${expression(node.expression)} is ${node.truth ? 'true' : 'false'}${ignored(node.extra)}`;
+      return ignored(
+        say(node.truth ? 'condition.isTrue' : 'condition.isFalse', { expression: expression(node.expression) }),
+        node.extra
+      );
     case 'opaque':
-      return JSON.stringify(node.value);
+      return literal(JSON.stringify(node.value) ?? '');
   }
 }
 

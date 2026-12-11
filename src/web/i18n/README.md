@@ -94,6 +94,13 @@ One namespace per folder: `common` (shared words), `format` (the words of the fo
 `messages/en/<ns>.ts` and `messages/es/<ns>.ts` of your folder, nothing else. (`features/kit` is a development page and
 is not translated.) A new namespace is two new files plus one line in each list of `catalogs.ts`.
 
+`model` is the one namespace that is not a folder of the web app: the texts that `src/shared/model` builds
+(refusals, summaries, previews, problems, fix titles, schedules and conditions in words, start rows). Its English
+file re-exports the model's catalog (`MODEL_MESSAGES`, written next to the code that uses it); the Spanish one is
+written here. The model gives a `ModelText` (`{ key, params }`) beside each English string, in the non-enumerable
+`texts` of its objects; show it with `modelText(text, fallback)` or `modelField(object, 'message')` (from
+`index.ts`), never with `t()`.
+
 ```ts
 // messages/en/run.ts
 import type { SourceCatalog } from '../../types.ts';
@@ -187,6 +194,15 @@ error with a known code is its translation (`code.<code>` in `messages/*/client.
 it does not know, the server's own text (more precise: it names the file). `error.serverMessage` is always the
 server's text. A feature that shows `error.message` or `errorMessage(error)` needs nothing more.
 
+The server's own sentences inside an answer (the reason of a run or process state, the error of a watch, of the
+scheduler's registry or of a schedule) come in English with a code beside them: `reason` + `reasonCode` /
+`reasonParams`, `error` + `errorCode` / `errorParams` (`ServerText` in `src/shared/api.ts`). The namespace of the
+feature that shows them has `reason.<code>` or `error.<code>`; show them with `serverReason(ns, item)`,
+`serverError(ns, item)` or `serverText(...)` (`i18n/server.ts`). A text without a code, or with a code the catalog
+does not have, is shown as it came. The reason of an occurrence of a disabled chain is a fixed value
+(`DISABLED_OCCURRENCE_REASON`) that the schedules feature translates; the other reasons of an occurrence are the
+engine's (its calendars) and stay as it writes them.
+
 ## What is translated, and what is not
 
 Translated: every text the web app writes itself: visible text, `aria-label`, `aria-description`, `title`,
@@ -207,15 +223,16 @@ Not translated:
 
 Edge cases:
 
-| Case                                                                                | How                                                                                                                 |
-| :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
-| A message that embeds a process id                                                  | `'process.deleted': 'Process {id} deleted'` → `'Proceso {id} eliminado'`: the id is a parameter, never translated   |
-| A diagnostic from runnerty in a translated list                                     | the frame is translated (`'{count} problemas'`, `Aviso`), `d.message` and `d.suggestion` are shown as they are      |
-| An aria-label that includes a state                                                 | one message with the state as a parameter, the state from `statusLabel()`: `'block.label': 'Process {id}, {state}'` |
-| A Runnerty keyword inside a sentence                                                | keep it in the message, in a tag: `'Wrap in <code>for_each</code>'` → `'Envolver en <code>for_each</code>'`         |
-| A value the engine names (`$end`, `missed_max_age`)                                 | as written, never in the catalog                                                                                    |
-| A term that is a key and a concept (`trigger`, `executor`, `notifier`, `namespace`) | the key spelling in Spanish too: "el trigger", "el executor"                                                        |
-| Text the server writes (`runs` reasons, `error` of a save)                          | as it comes; translate only the sentence around it                                                                  |
+| Case                                                                                 | How                                                                                                                 |
+| :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
+| A message that embeds a process id                                                   | `'process.deleted': 'Process {id} deleted'` → `'Proceso {id} eliminado'`: the id is a parameter, never translated   |
+| A diagnostic from runnerty in a translated list                                      | the frame is translated (`'{count} problemas'`, `Aviso`), `d.message` and `d.suggestion` are shown as they are      |
+| An aria-label that includes a state                                                  | one message with the state as a parameter, the state from `statusLabel()`: `'block.label': 'Process {id}, {state}'` |
+| A Runnerty keyword inside a sentence                                                 | keep it in the message, in a tag: `'Wrap in <code>for_each</code>'` → `'Envolver en <code>for_each</code>'`         |
+| A value the engine names (`$end`, `missed_max_age`)                                  | as written, never in the catalog                                                                                    |
+| A term that is a key and a concept (`trigger`, `executor`, `notifier`, `namespace`)  | the key spelling in Spanish too: "el trigger", "el executor"                                                        |
+| Text the server writes (`runs` reasons, errors of a watch, the scheduler, schedules) | its code: `serverReason` / `serverError`; the engine's own text (`reason` without a code) as it comes               |
+| Text the shared model writes (refusals, summaries, fix titles, schedules in words)   | its `ModelText`: `modelText` / `modelField` and the `model` namespace                                               |
 
 ## Spanish glossary
 
@@ -263,11 +280,12 @@ docs do too.
 | block (on the canvas)                     | bloque                              |                                                                   |
 | canvas                                    | lienzo                              |                                                                   |
 | inspector                                 | inspector                           |                                                                   |
-| Outline                                   | Esquema                             |                                                                   |
+| Outline                                   | Esquema                             | a JSON schema stays "schema"                                      |
 | data flow                                 | flujo de datos                      |                                                                   |
 | row (of a for_each)                       | fila                                | "proceso de fila", "por fila"                                     |
 | sequence step                             | paso                                | "paso 2 del sequence"                                             |
-| Start (of a chain)                        | Inicio                              |                                                                   |
+| Start (the node of a chain)               | Inicio                              | the block and the key; "Ir a Inicio"                              |
+| Starts (how a chain starts)               | Arranque                            | tab, column, section: "Arranque"; "arranca tras X"                |
 | retries / retry                           | reintentos / reintento              | state: reintentando                                               |
 | timeout                                   | timeout (m.)                        | a key; "se agotó el timeout"                                      |
 | outputs                                   | salidas                             | `@OUT` stays                                                      |
@@ -318,10 +336,83 @@ docs do too.
 | shortcut                                  | atajo                               | "Atajos de teclado"                                               |
 | command palette                           | paleta de comandos                  |                                                                   |
 | sidebar / top bar                         | barra lateral / barra superior      |                                                                   |
-| setting                                   | ajuste                              |                                                                   |
+| setting / settings                        | ajuste / Ajustes                    | "Ajustes de la cadena"; never "Configuración" (that is config)    |
 | theme: System / Light / Dark              | Tema: Sistema / Claro / Oscuro      |                                                                   |
 | language                                  | idioma                              | the languages by their own name: English, Español                 |
 | keys: Delete, Enter, Home, End, Backspace | Supr, Intro, Inicio, Fin, Retroceso | as printed on a Spanish keyboard                                  |
+
+### Terms decided while translating the features
+
+Shared words live in `common` (`word.byDefault` "Por defecto", `word.default` "por defecto", `word.notInConfig`,
+`word.none`…). "Ninguno/a" and "Todos/as" stay in each namespace: they agree with the noun of the list (cadenas,
+módulos, estados).
+
+| English                                              | Spanish                                                 | Notes                                                                |
+| :--------------------------------------------------- | :------------------------------------------------------ | :------------------------------------------------------------------- |
+| Defaults (a section: `defaults`, defaults_processes) | Predeterminados; the chain inspector's tab: Por defecto | the noun of a section; the tab is short for its row of tabs          |
+| default (a value, an option)                         | por defecto / Por defecto                               | "valor por defecto", "Por defecto (abort)"; never "predeterminado/a" |
+| on demand                                            | bajo demanda                                            | never "a demanda"                                                    |
+| Scheduled (filter)                                   | Programadas; the Overview's small tile: Horario         | agrees with "cadenas"; the tile has room for one short word          |
+| Starts next (map)                                    | Arrancan tras ella                                      |                                                                      |
+| after X (start row)                                  | tras X                                                  | "tras ORDERS › LOAD"                                                 |
+| schedule 0 7 \* \* \* (start row)                    | horario 0 7 \* \* \*                                    |                                                                      |
+| Next occurrences                                     | Próximas ocurrencias                                    | never "próximas fechas"                                              |
+| Group by                                             | Agrupar por                                             |                                                                      |
+| Fit (the view)                                       | Encajar                                                 | "Encajar el grafo en la vista"                                       |
+| Wrap (lines of a log)                                | Ajustar líneas                                          |                                                                      |
+| Wrap in for_each / Unwrap                            | Envolver en for_each / Desenvolver                      |                                                                      |
+| Make per row / Run per row                           | Hacer por fila / Ejecutar por fila                      |                                                                      |
+| legacy (3.x form)                                    | formato antiguo, "formato 3.x"                          |                                                                      |
+| edge (inspector, canvas)                             | enlace                                                  |                                                                      |
+| sequence (key)                                       | el sequence (m.)                                        | "paso 2 del sequence"                                                |
+| executor of wait / mail / storage                    | executor de espera / de correo / de almacenamiento      |                                                                      |
+| Retry delay                                          | Espera                                                  | "Espera entre reintentos (ms)"                                       |
+| Custom (cron mode)                                   | A medida                                                |                                                                      |
+| placeholder                                          | marcador                                                |                                                                      |
+| Resolves to                                          | Se resuelve como                                        |                                                                      |
+| Function catalog                                     | Catálogo de funciones                                   |                                                                      |
+| not set                                              | sin valor / Sin definir                                 | "Sin definir" for a setting of the config                            |
+| More options                                         | Más opciones                                            |                                                                      |
+| Form (of an alternative)                             | Variante                                                |                                                                      |
+| Passphrase / Fingerprint                             | Frase de paso / Huella                                  |                                                                      |
+| declare / Install and declare                        | declarar / Instalar y declarar                          |                                                                      |
+| sample (of a module)                                 | ejemplo                                                 |                                                                      |
+| deprecated                                           | obsoleto                                                |                                                                      |
+| Bundled list (offline)                               | Lista incluida (sin conexión)                           |                                                                      |
+| env: set / empty                                     | definida / vacía                                        | agrees with "variable"                                               |
+| Slots (queues)                                       | Huecos                                                  |                                                                      |
+| schema (JSON schema of a module)                     | schema                                                  | kept in English                                                      |
+| claimed (firing)                                     | reservado                                               |                                                                      |
+| heartbeat                                            | latido                                                  |                                                                      |
+| deadline met / missed / not expected                 | cumplido / incumplido / no esperado                     |                                                                      |
+| Run again… / Take as ended                           | Volver a ejecutar… / Dar por terminado                  |                                                                      |
+| Backfill…                                            | Hacer backfill…                                         |                                                                      |
+| Retention / Request log                              | Retención / Log de peticiones                           |                                                                      |
+| stale (a case)                                       | desfasado                                               |                                                                      |
+| not run                                              | sin ejecutar                                            |                                                                      |
+| Record from the last run                             | Grabar desde la última ejecución                        |                                                                      |
+| asserted                                             | comprobado                                              |                                                                      |
+| Simulate / Expect (tabs)                             | Simulación / Expectativas                               |                                                                      |
+| scaffold (a case)                                    | generar                                                 | "Generar desde la cadena"                                            |
+| Not running (a watched chain)                        | Inactiva                                                |                                                                      |
+| Failed to start (a run)                              | No arrancó                                              |                                                                      |
+| Whole chain / Until a process / Only one process     | Cadena entera / Hasta uno / Solo uno                    | the modes of a run                                                   |
+| Running for / Took                                   | Lleva / Duró                                            |                                                                      |
+| Log only                                             | Solo log                                                |                                                                      |
+| Force stop                                           | Forzar detención                                        |                                                                      |
+| History                                              | Historial                                               |                                                                      |
+| earlier session                                      | sesión anterior                                         |                                                                      |
+| Any status (filter)                                  | Estado: todos                                           |                                                                      |
+| Shift (key)                                          | Mayús                                                   | also Supr, Esc, Intro, Retroceso in every key hint                   |
+
+States and conditions say different things, so they use different words:
+
+| Context                                                               | end          | fail    | finalized  | ignored   | running           | stopped (not started) |
+| :-------------------------------------------------------------------- | :----------- | :------ | :--------- | :-------- | :---------------- | :-------------------- |
+| a state label (runs, cases, edge labels, filters)                     | terminado    | fallido | finalizado | ignorado  | en ejecución      | sin empezar           |
+| a condition ("runs when X …", the status select, `describeCondition`) | terminó bien | falló   | finalizó   | se ignoró | está en ejecución | sin empezar           |
+
+A run state uses `common`'s states (`Terminado`, `Error`, `Detenido` for a run stopped from the Studio).
 
 ## Style
 
@@ -347,4 +438,8 @@ docs do too.
   sets `test.use({ locale: 'es-ES' })` (see `e2e/phase5-i18n.e2e.ts`).
 - `e2e/phase5-i18n.e2e.ts` checks that an untranslated page (Environment, of `features/project`) works in English
   inside the Spanish shell; it switches to checking Spanish by itself once `messages/en/project.ts` has messages.
+- It also walks one screen of every area in Spanish (and the scheduler's registry) and fails on English left in the
+  visible text or the accessible names, with axe in both themes. What it does not check (code and data, the
+  project's own strings, what Runnerty writes, a few Runnerty terms kept in English) is listed at the top of
+  `e2e/support/english.ts`. `I18N_SHOTS=<dir>` (and `I18N_WIDTH=1280`) saves a screenshot of each state.
 - Look at the page in Spanish in both themes before calling it done (truncation, wrapping, the width of buttons).

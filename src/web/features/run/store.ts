@@ -20,7 +20,7 @@ import { api, ApiError, errorMessage, request } from '../../client/client.ts';
 import { onStudioEvent } from '../../client/events.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { toast } from '../../ui/index.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, serverReason } from '../../i18n/index.ts';
 import { announce } from '../../ui/announce.tsx';
 import { chainStatusLabel, countStates, isActive, statesCount } from './model.ts';
 
@@ -120,7 +120,7 @@ function notifyEnd(run: RunSnapshot): void {
       t('notify.ended', {
         chain: run.chain,
         status: chainStatusLabel(run.status).toLowerCase(),
-        summary: run.reason ?? summary(run)
+        summary: serverReason('run', run) ?? summary(run)
       })
     );
     return;
@@ -136,7 +136,7 @@ function notifyEnd(run: RunSnapshot): void {
   toast({
     tone,
     title: t('notify.title', { chain: run.chain, status: chainStatusLabel(run.status).toLowerCase() }),
-    description: run.reason ?? summary(run),
+    description: serverReason('run', run) ?? summary(run),
     duration: tone === 'error' ? 12_000 : 6000,
     action: { label: t('notify.view'), onClick: () => navigate(paths.run(run.id)) }
   });

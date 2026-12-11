@@ -10,7 +10,7 @@ import { currentText, editOptionsOf, fileState, useDocuments } from '../../store
 import type { FileState } from '../../store/documents.ts';
 import type { ApplyOptions } from '../chain-editor/useChainEditor.ts';
 import { toast } from '../../ui/index.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, modelField } from '../../i18n/index.ts';
 
 const t = getT('tests');
 
@@ -33,7 +33,7 @@ export function applyToTestFile(fileId: string, result: OperationResult, options
     if (!options.silent) toast({ tone: 'warning', title: t('edit.notPossible'), description: message });
   };
   if (!result.ok) {
-    refuse(result.message);
+    refuse(modelField(result, 'message'));
     return result;
   }
   const state = useDocuments.getState();
@@ -48,7 +48,10 @@ export function applyToTestFile(fileId: string, result: OperationResult, options
     return { ok: false, reason: 'invalid-document', message };
   }
   if (after !== before)
-    state.applyChange(fileId, after, { label: options.label ?? result.summary, coalesceKey: options.coalesceKey });
+    state.applyChange(fileId, after, {
+      label: options.label ?? modelField(result, 'summary'),
+      coalesceKey: options.coalesceKey
+    });
   return result;
 }
 
@@ -75,7 +78,8 @@ export function applySteps(
   for (const step of steps) {
     last = step({ fileId, text });
     if (!last.ok) {
-      if (!options.silent) toast({ tone: 'warning', title: t('edit.notPossible'), description: last.message });
+      if (!options.silent)
+        toast({ tone: 'warning', title: t('edit.notPossible'), description: modelField(last, 'message') });
       return last;
     }
     try {
@@ -86,7 +90,7 @@ export function applySteps(
       return { ok: false, reason: 'invalid-document', message };
     }
   }
-  if (text !== before) state.applyChange(fileId, text, { label: options.label ?? last.summary });
+  if (text !== before) state.applyChange(fileId, text, { label: options.label ?? modelField(last, 'summary') });
   return last;
 }
 

@@ -216,6 +216,7 @@ export default {
   'case.delete': 'Delete case…',
   'case.position': 'case {index} of {total}',
   'case.now': 'now',
+  'case.at': 'at',
   'case.simulated': 'Simulated',
   'case.expects': 'Expects',
   'case.fit': 'Fit',

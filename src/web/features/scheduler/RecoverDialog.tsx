@@ -24,7 +24,7 @@ import {
 } from '../../ui/index.ts';
 import { errorMessage } from '../../client/client.ts';
 import { dateTime, list, number, zoneName } from '../../lib/format.ts';
-import { getT, useT } from '../../i18n/index.ts';
+import { getT, serverError, useT } from '../../i18n/index.ts';
 import { useRecover } from './api.ts';
 import { CommandText, engineWhen } from './parts.tsx';
 import { stateText } from './model.ts';
@@ -364,7 +364,7 @@ export function RecoverDialog({
           ) : !plan && result?.error ? (
             <p className="flex items-start gap-2 rounded-control border border-error/30 bg-error-soft px-3 py-2 text-xs text-error">
               <TriangleAlert className="mt-px size-3.5 shrink-0" />
-              {result.error}
+              {serverError('scheduler', result)}
             </p>
           ) : !plan ? (
             <div className="flex flex-col gap-2">
@@ -550,7 +550,9 @@ export function RecoverDialog({
             <p className="text-xs text-error">{errorMessage(apply.error)}</p>
           ) : apply.data && (!apply.data.ok || !done?.recovered) ? (
             <p className="text-xs text-error">
-              {t('recover.notAsked', { detail: apply.data.error ?? (done?.blocked ?? []).join(' ') })}
+              {t('recover.notAsked', {
+                detail: serverError('scheduler', apply.data) ?? (done?.blocked ?? []).join(' ')
+              })}
             </p>
           ) : (
             <p className="text-[13px] text-fg">

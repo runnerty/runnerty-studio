@@ -11,7 +11,7 @@ import {
   type ProcessNode,
   type SimpleTerm
 } from '../../../../shared/model/index.ts';
-import { getT, useT } from '../../../i18n/index.ts';
+import { getT, modelField, useT } from '../../../i18n/index.ts';
 import { IconButton, SegmentedControl, Select } from '../../../ui/index.ts';
 import {
   FieldFrame,
@@ -274,7 +274,7 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                   <Muted>
                     {actionValue === undefined && (
                       <span className="text-fg-3">
-                        {t(action.inherited ? 'onFail.inherited' : 'onFail.default')} ·{' '}
+                        {action.inherited ? t('onFail.inherited') : getT('common')('word.byDefault')} ·{' '}
                       </span>
                     )}
                     {Object.hasOwn(ACTION_HELP, effectiveAction)
@@ -382,7 +382,7 @@ function TriState({
   const current = own === true ? 'yes' : own === false ? 'no' : '';
   const inheritedText = inherited
     ? t(inherited.value === true ? 'tri.inheritedYes' : 'tri.inheritedNo')
-    : t('tri.default');
+    : getT('common')('word.byDefault');
   return (
     <FieldFrame label={label} path={[name]} help={help} inline>
       {() =>
@@ -454,7 +454,7 @@ export function DependsOn({
     return (
       <div className="flex flex-col gap-1.5">
         <Note tone="warning">
-          {node.dependency?.tree.kind === 'opaque' ? node.dependency.tree.reason : t('depends.opaque')}
+          {node.dependency?.tree.kind === 'opaque' ? modelField(node.dependency.tree, 'reason') : t('depends.opaque')}
         </Note>
         <code className="block rounded-small bg-tile px-2 py-1.5 font-mono text-[11px] break-all text-fg-2">
           {JSON.stringify(own)}
@@ -530,7 +530,7 @@ export function DependsOn({
       {node.join && (
         <p className="rounded-small bg-tile px-2 py-1.5 text-2xs text-fg-2">
           <span className="text-fg-3">{t('depends.runsWhen')} </span>
-          <span className="font-mono">{node.join.text}</span>
+          <span className="font-mono">{modelField(node.join, 'text')}</span>
         </p>
       )}
       <ConditionBuilder

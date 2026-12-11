@@ -39,7 +39,7 @@ import {
 import { SectionHeader } from './parts.tsx';
 import { UsageList } from './UsageList.tsx';
 import { sectionLabel } from './sections.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 import type { MessageKey } from '../../i18n/index.ts';
 
 /** The words of a kind: `usedAs` (where the plan names one) and the section's description, translated when read. */
@@ -436,7 +436,7 @@ function RenameDialog({
     }
     const result = renameConfigId(editor.project, kind, id, next);
     if (!result.ok) {
-      setError(result.message);
+      setError(modelField(result, 'message'));
       return;
     }
     onOpenChange(false);

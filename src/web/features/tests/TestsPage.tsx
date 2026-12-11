@@ -45,7 +45,7 @@ import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
 import { useDirtyCount, useDocuments } from '../../store/documents.ts';
 import { relative } from '../../lib/format.ts';
-import { formatNumber, useT } from '../../i18n/index.ts';
+import { formatNumber, modelField, useT } from '../../i18n/index.ts';
 import { CoverageView, freshResults } from './Coverage.tsx';
 import { CaseView } from './CaseView.tsx';
 import { AddCaseDialog, NewTestDialog, deleteFile } from './dialogs.tsx';
@@ -218,7 +218,7 @@ function CaseRow({
           onClick={event => event.stopPropagation()}
           className="block text-[12.5px] font-medium text-fg hover:underline hover:underline-offset-2"
         >
-          {info.name}
+          {modelField(info, 'name')}
         </a>
         {(failures.length > 0 || error) && (
           <div className="mt-1.5" onClick={event => event.stopPropagation()}>
@@ -229,7 +229,7 @@ function CaseRow({
         {problems.length > 0 && (
           <p className="mt-1 flex items-center gap-1.5 text-2xs text-warning">
             <TriangleAlert className="size-3" aria-hidden="true" />
-            {problems[0].message}
+            {modelField(problems[0], 'message')}
           </p>
         )}
       </Td>
@@ -255,7 +255,7 @@ function CaseRow({
             disabled={running !== null}
             loading={running === scopeKey(scope)}
             onClick={() => void useTestResults.getState().run(scope, project)}
-            aria-label={t('row.run', { name: info.name })}
+            aria-label={t('row.run', { name: modelField(info, 'name') })}
           >
             {common('action.run')}
           </Button>
@@ -369,7 +369,7 @@ function FileCard({
       {fileProblems.length > 0 && (
         <p className="mx-4 mb-3 flex items-center gap-2 rounded-control bg-error-soft px-3 py-2 text-xs text-error">
           <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
-          {fileProblems[0].message}
+          {modelField(fileProblems[0], 'message')}
         </p>
       )}
       {cases.length > 0 && (

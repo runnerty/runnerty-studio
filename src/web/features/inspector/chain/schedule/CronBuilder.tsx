@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  cronFieldProblem,
+  cronFieldProblemText,
   cronRule,
   presetOf,
   ruleOf,
@@ -9,8 +9,14 @@ import {
   type CronFields,
   type SchedulePreset
 } from '../../../../../shared/model/index.ts';
-import { useT } from '../../../../i18n/index.ts';
+import { modelField, modelText, useT } from '../../../../i18n/index.ts';
 import { Checkbox, Input, Select, ToggleGrid, cn } from '../../../../ui/index.ts';
+
+/** The problem of a field of a cron rule, in the active language (null: none). */
+const fieldProblem = (name: keyof CronFields, text: string): string | null => {
+  const problem = cronFieldProblemText(name, text);
+  return problem ? modelText(problem) : null;
+};
 
 export type CronMode = SchedulePreset['kind'] | 'custom';
 
@@ -364,7 +370,7 @@ function CustomFields({
     if (ORDER.every(key => next[key] === undefined || next[key] !== '')) onChange(cronRule(next));
   };
   const fieldProblems = names
-    .map(name => ({ name, problem: fields ? cronFieldProblem(name, fields[name]!) : null }))
+    .map(name => ({ name, problem: fields ? fieldProblem(name, fields[name]!) : null }))
     .filter(item => item.problem);
   const ruleProblems = checked.problems.filter(problem => problem.field === 'rule');
   const showProblems = fieldProblems.length > 0 || ruleProblems.length > 0 || (!fields && checked.problems.length > 0);
@@ -381,7 +387,7 @@ function CustomFields({
             aria-label={t('cron.part', { label, part: t('cron.part.fields') })}
           >
             {names.map(name => {
-              const problem = cronFieldProblem(name, fields[name]!);
+              const problem = fieldProblem(name, fields[name]!);
               return (
                 <label key={name} className="flex min-w-0 flex-col gap-1">
                   <span className="truncate text-2xs text-fg-3">{t(FIELD_LABELS[name][0])}</span>
@@ -447,12 +453,12 @@ function CustomFields({
         >
           {ruleProblems.map(problem => (
             <li key={problem.message} className="text-2xs text-error">
-              {problem.message}
+              {modelField(problem, 'message')}
             </li>
           ))}
           {(fields
             ? fieldProblems.map(item => item.problem!)
-            : checked.problems.filter(p => p.field !== 'rule').map(p => p.message)
+            : checked.problems.filter(p => p.field !== 'rule').map(p => modelField(p, 'message'))
           ).map(message => (
             <li key={message} className="text-2xs text-error">
               {message}

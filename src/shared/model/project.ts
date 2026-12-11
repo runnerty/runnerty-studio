@@ -4,6 +4,7 @@
  */
 import type { FileKind } from '../api.ts';
 import { isObject, parseDocument, type JsonPath, type ParsedDocument } from '../jsonedit.ts';
+import { say, withText, type Texted } from './messages.ts';
 
 export interface ProjectDocument {
   /** Path relative to the project root, with `/`. */
@@ -23,7 +24,7 @@ export interface LoadedDocument extends ProjectDocument {
   parsed: ParsedDocument;
 }
 
-export interface ModelProblem {
+export interface ModelProblem extends Texted {
   level: 'error' | 'warning' | 'info';
   code:
     | 'unreadable-file'
@@ -133,29 +134,37 @@ export function buildProjectModel(input: readonly ProjectDocument[]): ProjectMod
     documents.set(document.id, { ...document, parsed });
     if (parsed.errors.length > 0 || parsed.tree === undefined) {
       const first = parsed.errors[0];
-      problems.push({
-        level: 'error',
-        code: 'unreadable-file',
-        fileId: document.id,
-        message: first
-          ? `Not valid JSON (line ${first.line}, column ${first.column}): ${first.message}.`
-          : 'The file is empty.'
-      });
+      problems.push(
+        withText(
+          { level: 'error' as const, code: 'unreadable-file' as const, fileId: document.id },
+          {
+            message: first
+              ? say('project.invalidJson', {
+                  line: String(first.line),
+                  column: String(first.column),
+                  error: first.message
+                })
+              : say('project.emptyFile')
+          }
+        )
+      );
     } else if (parsed.duplicateKeys.length > 0) {
       const first = parsed.duplicateKeys[0];
-      problems.push({
-        level: 'error',
-        code: 'duplicate-keys',
-        fileId: document.id,
-        path: first.path,
-        message: `The key "${first.key}" is written twice (line ${first.line}): the file is read only.`
-      });
+      problems.push(
+        withText(
+          { level: 'error' as const, code: 'duplicate-keys' as const, fileId: document.id, path: first.path },
+          { message: say('project.duplicateKey', { key: first.key, line: String(first.line) }) }
+        )
+      );
     }
   }
 
   const configDocument = [...documents.values()].find(document => document.kind === 'config');
   const config = summarizeConfig(configDocument);
-  if (!configDocument) problems.push({ level: 'error', code: 'no-config', message: 'There is no config file.' });
+  if (!configDocument)
+    problems.push(
+      withText({ level: 'error' as const, code: 'no-config' as const }, { message: say('project.noConfig') })
+    );
 
   // The plan: its own file, or general.plan in the config.
   let plan: ProjectModel['plan'] = { fileId: null, path: [], source: 'none' };
@@ -170,25 +179,25 @@ export function buildProjectModel(input: readonly ProjectDocument[]): ProjectMod
     plan = { fileId: configDocument.id, path: [...config.path, 'general', 'plan'], source: 'config' };
     planValue = general.plan;
   } else if (typeof general?.planFilePath === 'string' && /^[a-z][a-z0-9+.-]*:\/\//i.test(general.planFilePath)) {
-    problems.push({
-      level: 'warning',
-      code: 'remote-plan',
-      message: `The plan is remote (${general.planFilePath}): it is read only.`
-    });
+    problems.push(
+      withText(
+        { level: 'warning' as const, code: 'remote-plan' as const },
+        { message: say('project.remotePlan', { path: general.planFilePath }) }
+      )
+    );
   } else {
-    problems.push({ level: 'error', code: 'no-plan', message: 'There is no plan file.' });
+    problems.push(withText({ level: 'error' as const, code: 'no-plan' as const }, { message: say('project.noPlan') }));
   }
 
   const chains: ProjectChain[] = [];
   const planChains = isObject(planValue) ? planValue.chains : undefined;
   if (plan.source !== 'none' && !Array.isArray(planChains)) {
-    problems.push({
-      level: 'error',
-      code: 'invalid-plan',
-      fileId: plan.fileId ?? undefined,
-      path: plan.path,
-      message: 'The plan needs "chains": a list.'
-    });
+    problems.push(
+      withText(
+        { level: 'error' as const, code: 'invalid-plan' as const, fileId: plan.fileId ?? undefined, path: plan.path },
+        { message: say('project.planNeedsChains') }
+      )
+    );
   }
   const planDir = plan.fileId && plan.source === 'file' ? folderOf(plan.fileId) : '';
   (Array.isArray(planChains) ? planChains : []).forEach((item, planIndex) => {
@@ -196,24 +205,32 @@ export function buildProjectModel(input: readonly ProjectDocument[]): ProjectMod
     if (isObject(item) && typeof item.chain_path === 'string') {
       const chainPath = item.chain_path;
       if (chainPath.includes('@') || /^[a-z][a-z0-9+.-]*:\/\//i.test(chainPath)) {
-        problems.push({
-          level: 'warning',
-          code: 'chain-path-expression',
-          fileId: plan.fileId ?? undefined,
-          path: [...itemPath, 'chain_path'],
-          message: `The chain_path "${chainPath}" is an expression or a URL: that chain is read only.`
-        });
+        problems.push(
+          withText(
+            {
+              level: 'warning' as const,
+              code: 'chain-path-expression' as const,
+              fileId: plan.fileId ?? undefined,
+              path: [...itemPath, 'chain_path']
+            },
+            { message: say('project.chainPathExpression', { path: chainPath }) }
+          )
+        );
         return;
       }
       const document = findChainDocument(documents, chainPath, planDir);
       if (!document) {
-        problems.push({
-          level: 'error',
-          code: 'missing-chain-file',
-          fileId: plan.fileId ?? undefined,
-          path: [...itemPath, 'chain_path'],
-          message: `The chain_path "${chainPath}" names a file the Studio does not have.`
-        });
+        problems.push(
+          withText(
+            {
+              level: 'error' as const,
+              code: 'missing-chain-file' as const,
+              fileId: plan.fileId ?? undefined,
+              path: [...itemPath, 'chain_path']
+            },
+            { message: say('project.missingChainFile', { path: chainPath }) }
+          )
+        );
         return;
       }
       chains.push(chainOf(document, [], planIndex, chainPath, problems));
@@ -226,14 +243,18 @@ export function buildProjectModel(input: readonly ProjectDocument[]): ProjectMod
   for (const chain of chains) {
     if (!chain.id) continue;
     if (seen.has(chain.id)) {
-      problems.push({
-        level: 'error',
-        code: 'duplicate-chain-id',
-        fileId: chain.fileId,
-        path: [...chain.path, 'id'],
-        chain: chain.id,
-        message: `The chain id "${chain.id}" is also used in ${seen.get(chain.id)!.fileId}.`
-      });
+      problems.push(
+        withText(
+          {
+            level: 'error' as const,
+            code: 'duplicate-chain-id' as const,
+            fileId: chain.fileId,
+            path: [...chain.path, 'id'],
+            chain: chain.id
+          },
+          { message: say('project.duplicateChainId', { id: chain.id, file: seen.get(chain.id)!.fileId }) }
+        )
+      );
     } else seen.set(chain.id, chain);
   }
 
@@ -275,13 +296,12 @@ function chainOf(
     value = isObject(value) || Array.isArray(value) ? (value as Record<string | number, unknown>)[segment] : undefined;
   const object = isObject(value) ? value : null;
   if (!object && document.parsed.tree) {
-    problems.push({
-      level: 'error',
-      code: 'invalid-chain',
-      fileId: document.id,
-      path,
-      message: 'A chain must be an object.'
-    });
+    problems.push(
+      withText(
+        { level: 'error' as const, code: 'invalid-chain' as const, fileId: document.id, path },
+        { message: say('project.chainNotObject') }
+      )
+    );
   }
   return {
     id: object && typeof object.id === 'string' ? object.id : null,

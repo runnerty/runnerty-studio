@@ -17,3 +17,4 @@ export * from './project-graph.ts';
 export * from './schedule.ts';
 export * from './tests.ts';
 export * from './test-results.ts';
+export * from './messages.ts';

@@ -15,13 +15,13 @@ import type { NodeRunState, RunOverlay } from '../chain-editor/contracts.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useRunStore, useShownRun } from './store.ts';
 import { worst } from './model.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, serverReason, useLanguage } from '../../i18n/index.ts';
 
 const t = getT('run');
 
 function fromProcess(state: ProcessRunState): NodeRunState {
   const node: NodeRunState = { status: state.status };
-  if (state.reason) node.reason = state.reason;
+  if (state.reason) node.reason = serverReason('run', state);
   if (state.startedAt) node.startedAt = state.startedAt;
   if (state.endedAt) node.endedAt = state.endedAt;
   if (state.retries !== undefined) node.retries = state.retries;
@@ -48,7 +48,7 @@ function aggregate(item: ForEachRunState, processId: string): NodeRunState | und
   for (const { state } of states) counts[state.status] = (counts[state.status] ?? 0) + 1;
   const node: NodeRunState = { status, counts };
   const first = states.find(s => s.state.status === status);
-  if (first?.state.reason) node.reason = `${rowLabel(first.index, first.key)}: ${first.state.reason}`;
+  if (first?.state.reason) node.reason = `${rowLabel(first.index, first.key)}: ${serverReason('run', first.state)}`;
   const starts = states.map(s => s.state.startedAt).filter((v): v is string => Boolean(v));
   if (starts.length) node.startedAt = starts.sort()[0];
   const ends = states.map(s => s.state.endedAt).filter((v): v is string => Boolean(v));
@@ -90,7 +90,7 @@ export function buildOverlay(run: RunSnapshot, graph: ChainGraph | null): RunOve
       if (state) nodes[item.id] = state;
       else {
         const own: NodeRunState = { status: item.status };
-        if (item.reason) own.reason = item.reason;
+        if (item.reason) own.reason = serverReason('run', item);
         nodes[item.id] = own;
       }
     }
@@ -107,7 +107,13 @@ export function useRunOverlay(chainId: string): RunOverlay | null {
   const hidden = useRunStore(s => s.hidden[chainId] === true);
   const editor = useChainEditor(chainId);
   const graph = editor?.graph ?? null;
-  return useMemo(() => (run && !hidden ? buildOverlay(run, graph) : null), [run, hidden, graph]);
+  // (the reasons are in the language of the moment: built again when it changes)
+  const language = useLanguage();
+  return useMemo(
+    () => (run && !hidden ? buildOverlay(run, graph) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [run, hidden, graph, language]
+  );
 }
 
 /** The overlay of one run, whatever the panel shows (the run detail page). */

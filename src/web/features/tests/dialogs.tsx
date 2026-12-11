@@ -8,12 +8,13 @@ import { FlaskConical, Trash2 } from 'lucide-react';
 import {
   addCase,
   buildProjectModel,
+  copyTexts,
   createTestFile,
   deleteTestFile,
   duplicateCase,
   removeCase,
   scaffoldCase,
-  testFilePathProblem,
+  testFilePathProblemText,
   type ProjectModel,
   type TestCaseInfo
 } from '../../../shared/model/index.ts';
@@ -24,7 +25,7 @@ import { confirmProjectChange } from '../changes/index.ts';
 import { targetsOf } from './model.ts';
 import { useTestResults } from './store.ts';
 import type { TestFileEditor } from './useTestFile.ts';
-import { getT, useT } from '../../i18n/index.ts';
+import { getT, modelField, modelText, useT } from '../../i18n/index.ts';
 
 /** The project as the editor has it now (outside React: after a change was applied). */
 export function currentProject(): ProjectModel {
@@ -63,7 +64,8 @@ export function NewTestDialog({
     return result.ok ? (result.create?.[0]?.fileId ?? '') : '';
   }, [project, target]);
   const shownPath = path ?? proposed;
-  const pathProblem = shownPath ? testFilePathProblem(project, shownPath) : t('newTest.pathMissing');
+  const pathProblemText = shownPath ? testFilePathProblemText(project, shownPath) : null;
+  const pathProblem = shownPath ? (pathProblemText ? modelText(pathProblemText) : null) : t('newTest.pathMissing');
   const scaffold = useMemo(() => (target ? scaffoldCase(project, target) : null), [project, target]);
 
   const create = async () => {
@@ -129,7 +131,7 @@ export function NewTestDialog({
             />
           )}
         </Field>
-        {scaffold?.ok && <p className="text-2xs text-fg-3">{scaffold.summary}</p>}
+        {scaffold?.ok && <p className="text-2xs text-fg-3">{modelField(scaffold, 'summary')}</p>}
       </div>
     </Dialog>
   );
@@ -167,7 +169,8 @@ export function AddCaseDialog({
         ? duplicateCase(editor.doc, Number(source), clean || undefined)
         : (() => {
             const scaffold = scaffoldCase(project, target, { name: clean || undefined });
-            if (!scaffold.ok) return { ok: false as const, reason: scaffold.reason, message: scaffold.message };
+            if (!scaffold.ok)
+              return copyTexts(scaffold, { ok: false as const, reason: scaffold.reason, message: scaffold.message });
             return addCase(editor.doc, scaffold.testCase);
           })();
     const applied = editor.apply(result, { label: clean ? t('undo.addCase', { name: clean }) : t('undo.addACase') });
@@ -258,7 +261,11 @@ export function DeleteCaseDialog({
     <Dialog
       open={open}
       onOpenChange={next => !next && onClose()}
-      title={only ? t('delete.fileTitle', { file: editor.fileId }) : t('delete.caseTitle', { name: info.name })}
+      title={
+        only
+          ? t('delete.fileTitle', { file: editor.fileId })
+          : t('delete.caseTitle', { name: modelField(info, 'name') })
+      }
       description={only ? t('delete.only') : t('delete.case')}
       icon={<Trash2 />}
       tone="error"
@@ -274,7 +281,7 @@ export function DeleteCaseDialog({
                 return;
               }
               const result = editor.apply(removeCase(editor.doc, info.index), {
-                label: t('undo.deleteCase', { name: info.name })
+                label: t('undo.deleteCase', { name: modelField(info, 'name') })
               });
               if (result.ok) navigate(paths.tests({ file: editor.fileId, case: Math.max(0, info.index - 1) }));
             }}

@@ -10,6 +10,17 @@
  * when the trigger starts.
  */
 import { isObject } from '../jsonedit.ts';
+import {
+  capitalized,
+  englishText,
+  list,
+  literal,
+  say,
+  withText,
+  type ModelParam,
+  type ModelText,
+  type Texted
+} from './messages.ts';
 
 export type ScheduleKind = 'cron' | 'object' | 'date' | 'recurrence' | 'expression' | 'invalid';
 
@@ -23,10 +34,13 @@ export interface CronFields {
   dayOfWeek: string;
 }
 
-export interface FieldProblem {
+export interface FieldProblem extends Texted {
   field: keyof CronFields | 'rule';
   message: string;
 }
+
+const fieldProblem = (field: FieldProblem['field'], message: ModelText): FieldProblem =>
+  withText({ field }, { message });
 
 export interface ParsedSchedule {
   /** `cron`: a text; `object`: `{ rule, tz… }` (its rule may be an expression); the rest as said above. */
@@ -80,18 +94,15 @@ export function parseSchedule(value: unknown): ParsedSchedule {
     return {
       kind: 'invalid',
       seconds: false,
-      problems: [
-        {
-          field: 'rule',
-          message: 'It has no "rule" nor any field of a recurrence: the trigger would never start the chain.'
-        }
-      ]
+      problems: [fieldProblem('rule', say('schedule.noRule'))]
     };
   }
   return {
     kind: 'invalid',
     seconds: false,
-    problems: [{ field: 'rule', message: 'A schedule is a cron text or { "rule": "<cron>", "tz": "<time zone>" }.' }]
+    problems: [
+      fieldProblem('rule', say('schedule.notSchedule', { shape: '{ "rule": "<cron>", "tz": "<time zone>" }' }))
+    ]
   };
 }
 
@@ -139,7 +150,9 @@ export function buildSchedule(parts: ScheduleParts, original?: unknown): unknown
 
 interface FieldSpec {
   name: keyof CronFields;
-  label: string;
+  /** `minute`; `labels`: `minutes`. */
+  label: ModelText;
+  labels: ModelText;
   min: number;
   max: number;
   names?: string[];
@@ -151,12 +164,34 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 const SPECS: Record<keyof CronFields, FieldSpec> = {
-  second: { name: 'second', label: 'second', min: 0, max: 59 },
-  minute: { name: 'minute', label: 'minute', min: 0, max: 59 },
-  hour: { name: 'hour', label: 'hour', min: 0, max: 23 },
-  dayOfMonth: { name: 'dayOfMonth', label: 'day of the month', min: 1, max: 31, question: true },
-  month: { name: 'month', label: 'month', min: 1, max: 12, names: MONTHS },
-  dayOfWeek: { name: 'dayOfWeek', label: 'day of the week', min: 0, max: 7, names: DAYS, question: true }
+  second: { name: 'second', label: say('cron.label.second'), labels: say('cron.labels.second'), min: 0, max: 59 },
+  minute: { name: 'minute', label: say('cron.label.minute'), labels: say('cron.labels.minute'), min: 0, max: 59 },
+  hour: { name: 'hour', label: say('cron.label.hour'), labels: say('cron.labels.hour'), min: 0, max: 23 },
+  dayOfMonth: {
+    name: 'dayOfMonth',
+    label: say('cron.label.dayOfMonth'),
+    labels: say('cron.labels.dayOfMonth'),
+    min: 1,
+    max: 31,
+    question: true
+  },
+  month: {
+    name: 'month',
+    label: say('cron.label.month'),
+    labels: say('cron.labels.month'),
+    min: 1,
+    max: 12,
+    names: MONTHS
+  },
+  dayOfWeek: {
+    name: 'dayOfWeek',
+    label: say('cron.label.dayOfWeek'),
+    labels: say('cron.labels.dayOfWeek'),
+    min: 0,
+    max: 7,
+    names: DAYS,
+    question: true
+  }
 };
 
 /** The number of a value of a field (a number or a name: `MON`, `jan`), or null. */
@@ -169,34 +204,42 @@ function valueOf(text: string, spec: FieldSpec): number | null {
 
 /** The problem of one field (`*`, `*\/5`, `1-5`, `MON-FRI`, `1,15`, `0-30/10`, `L`, `5L`, `1#2`), or null. */
 export function cronFieldProblem(name: keyof CronFields, text: string): string | null {
+  const problem = cronFieldProblemText(name, text);
+  return problem ? englishText(problem) : null;
+}
+
+/** `cronFieldProblem`, as a text of the model. */
+export function cronFieldProblemText(name: keyof CronFields, text: string): ModelText | null {
   const spec = SPECS[name];
-  if (text === '') return `The ${spec.label} is empty.`;
+  const label = spec.label;
+  if (text === '') return say('cron.empty', { label });
   for (const part of text.split(',')) {
-    if (part === '') return `The ${spec.label} has an empty item in its list ("${text}").`;
+    if (part === '') return say('cron.emptyItem', { label, text });
     if (part === '*' || (part === '?' && spec.question)) continue;
     if (name === 'dayOfMonth' && /^L(W)?$|^\d{1,2}W$/i.test(part)) continue;
     if (name === 'dayOfWeek' && /^([0-7]|[A-Za-z]{3})L$/.test(part)) continue;
     if (name === 'dayOfWeek' && /^([0-7]|[A-Za-z]{3})#[1-5]$/.test(part)) continue;
     const match = /^(\*|[^/-]+)(?:-([^/-]+))?(?:\/(.+))?$/.exec(part);
-    if (!match) return `"${part}" is not a value, a range (a-b) or a step (*/n) of the ${spec.label}.`;
+    if (!match) return say('cron.notValue', { part, label });
     const [, from, to, step] = match;
-    if (step !== undefined && !(/^\d+$/.test(step) && Number(step) >= 1))
-      return `The step "${step}" of the ${spec.label} must be a whole number, 1 or more.`;
+    if (step !== undefined && !(/^\d+$/.test(step) && Number(step) >= 1)) return say('cron.badStep', { step, label });
     if (from === '*') {
-      if (to !== undefined) return `"${part}": a range starts with a value, not "*".`;
+      if (to !== undefined) return say('cron.rangeFromStar', { part });
       continue;
     }
     const start = valueOf(from, spec);
     if (start === null)
-      return `"${from}" is not a ${spec.label}${spec.names ? ` (a number or ${spec.names[0]}…${spec.names[spec.names.length - 1]})` : ''}.`;
+      return spec.names
+        ? say('cron.notANamed', { value: from, label, first: spec.names[0], last: spec.names[spec.names.length - 1] })
+        : say('cron.notA', { value: from, label });
     if (start < spec.min || start > spec.max)
-      return `The ${spec.label} goes from ${spec.min} to ${spec.max}: ${from} is out of it.`;
+      return say('cron.outOfRange', { label, min: spec.min, max: spec.max, value: from });
     if (to !== undefined) {
       const end = valueOf(to, spec);
-      if (end === null) return `"${to}" is not a ${spec.label}.`;
+      if (end === null) return say('cron.notA', { value: to, label });
       if (end < spec.min || end > spec.max)
-        return `The ${spec.label} goes from ${spec.min} to ${spec.max}: ${to} is out of it.`;
-      if (end < start) return `The range ${from}-${to} of the ${spec.label} goes backwards.`;
+        return say('cron.outOfRange', { label, min: spec.min, max: spec.max, value: to });
+      if (end < start) return say('cron.backwards', { from, to, label });
     }
   }
   return null;
@@ -209,13 +252,10 @@ export function validateCron(rule: string): { fields?: CronFields; seconds: bool
     return {
       seconds: false,
       problems: [
-        {
-          field: 'rule',
-          message:
-            parts.length === 0
-              ? 'The schedule is empty.'
-              : `A cron expression has 5 fields (minute, hour, day of the month, month, day of the week), or 6 with the seconds first: this one has ${parts.length}.`
-        }
+        fieldProblem(
+          'rule',
+          parts.length === 0 ? say('cron.emptyRule') : say('cron.fieldCount', { fields: String(parts.length) })
+        )
       ]
     };
   }
@@ -231,8 +271,8 @@ export function validateCron(rule: string): { fields?: CronFields; seconds: bool
   };
   const problems: FieldProblem[] = [];
   for (const name of Object.keys(fields) as (keyof CronFields)[]) {
-    const problem = cronFieldProblem(name, fields[name]!);
-    if (problem) problems.push({ field: name, message: problem });
+    const problem = cronFieldProblemText(name, fields[name]!);
+    if (problem) problems.push(fieldProblem(name, problem));
   }
   return { fields, seconds, problems };
 }
@@ -323,112 +363,135 @@ export function presetOf(rule: string): SchedulePreset | null {
 
 // ───────────────────────────── In words ─────────────────────────────
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December'
-];
+const dayName = (day: number): ModelText =>
+  say(`schedule.day.${day % 7}` as `schedule.day.${0 | 1 | 2 | 3 | 4 | 5 | 6}`);
+const monthName = (month: number): ModelText | string =>
+  month >= 1 && month <= 12
+    ? say(`schedule.month.${month}` as `schedule.month.${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}`)
+    : String(month);
 
 const two = (value: number): string => String(value).padStart(2, '0');
 const time = (hour: number, minute: number): string => `${two(hour)}:${two(minute)}`;
-const ordinal = (value: number): string => {
+const ordinal = (value: number): ModelText => {
   const suffix = value % 100 >= 11 && value % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][value % 10] ?? 'th');
-  return `${value}${suffix}`;
+  return say(`schedule.ordinal.${suffix as 'st' | 'nd' | 'rd' | 'th'}`, { n: value });
 };
-const join = (items: string[]): string =>
-  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
 /** Days of the week in words: `Monday to Friday`, `Monday, Wednesday and Friday`. */
-function daysInWords(days: number[]): string {
+function daysInWords(days: number[]): ModelText {
   const sorted = [...days].sort((a, b) => a - b);
   const consecutive = sorted.length >= 3 && sorted.every((day, index) => index === 0 || day === sorted[index - 1] + 1);
-  if (consecutive) return `${DAY_NAMES[sorted[0]]} to ${DAY_NAMES[sorted[sorted.length - 1]]}`;
-  return join(sorted.map(day => DAY_NAMES[day]));
+  if (consecutive)
+    return say('schedule.dayRange', { from: dayName(sorted[0]), to: dayName(sorted[sorted.length - 1]) });
+  return say('common.text', { text: list(sorted.map(dayName), 'series') });
 }
 
 /** A field in words, for the general case: `every 15 minutes`, `9 to 17`, `1, 15`. */
-function fieldInWords(text: string, spec: FieldSpec, word: (value: number) => string): string {
-  return join(
-    text.split(',').map(part => {
-      if (part === '*' || part === '?') return `every ${spec.label}`;
-      const step = /^(\*|[^/-]+)(?:-([^/]+))?\/(\d+)$/.exec(part);
-      if (step) {
-        const range =
-          step[1] === '*'
-            ? ''
-            : ` from ${word(valueOf(step[1], spec)!)}${step[2] ? ` to ${word(valueOf(step[2], spec)!)}` : ''}`;
-        return `every ${step[3]} ${spec.label}s${range}`;
-      }
-      const range = /^([^-]+)-(.+)$/.exec(part);
-      if (range) return `${word(valueOf(range[1], spec) ?? 0)} to ${word(valueOf(range[2], spec) ?? 0)}`;
-      const value = valueOf(part, spec);
-      return value === null ? part : word(value);
-    })
-  );
+function fieldInWords(text: string, spec: FieldSpec, word: (value: number) => ModelParam): ModelText {
+  return say('common.text', {
+    text: list(
+      text.split(',').map(part => {
+        if (part === '*' || part === '?') return say('schedule.field.every', { label: spec.label });
+        const step = /^(\*|[^/-]+)(?:-([^/]+))?\/(\d+)$/.exec(part);
+        if (step) {
+          if (step[1] === '*') return say('schedule.field.step', { step: step[3], labels: spec.labels });
+          const from = word(valueOf(step[1], spec)!);
+          return step[2]
+            ? say('schedule.field.stepFromTo', {
+                step: step[3],
+                labels: spec.labels,
+                from,
+                to: word(valueOf(step[2], spec)!)
+              })
+            : say('schedule.field.stepFrom', { step: step[3], labels: spec.labels, from });
+        }
+        const range = /^([^-]+)-(.+)$/.exec(part);
+        if (range)
+          return say('schedule.field.range', {
+            from: word(valueOf(range[1], spec) ?? 0),
+            to: word(valueOf(range[2], spec) ?? 0)
+          });
+        const value = valueOf(part, spec);
+        return value === null ? literal(part) : asText(word(value));
+      }),
+      'series'
+    )
+  });
 }
+
+const asText = (param: ModelParam): ModelText =>
+  typeof param === 'object' && 'key' in param ? param : say('common.text', { text: param });
 
 /**
  * A rule in plain English: `At 06:00, Monday to Friday`, `Every 10 minutes`, `At minute 5 of every hour`,
  * `At 08:30, on the 1st of the month`. A rule with problems gives the first one.
  */
 export function describeSchedule(rule: string): string {
+  return englishText(describeScheduleText(rule));
+}
+
+/** `describeSchedule`, as a text of the model. */
+export function describeScheduleText(rule: string): ModelText {
   const preset = presetOf(rule);
   if (preset) {
     switch (preset.kind) {
       case 'every-minutes':
-        return preset.minutes === 1 ? 'Every minute' : `Every ${preset.minutes} minutes`;
+        return say('schedule.everyMinutes', { count: preset.minutes });
       case 'hourly':
-        return `At minute ${preset.minute} of every hour`;
+        return say('schedule.hourly', { minute: preset.minute });
       case 'daily':
-        return `At ${time(preset.hour, preset.minute)}, every day`;
+        return say('schedule.daily', { time: time(preset.hour, preset.minute) });
       case 'weekdays':
-        return `At ${time(preset.hour, preset.minute)}, Monday to Friday`;
+        return say('schedule.weekdays', { time: time(preset.hour, preset.minute) });
       case 'weekly':
-        return `At ${time(preset.hour, preset.minute)}, ${preset.days.length === 1 ? 'every ' : ''}${daysInWords(preset.days)}`;
+        return preset.days.length === 1
+          ? say('schedule.weeklyOne', { time: time(preset.hour, preset.minute), day: daysInWords(preset.days) })
+          : say('schedule.weekly', { time: time(preset.hour, preset.minute), days: daysInWords(preset.days) });
       case 'monthly':
-        return `At ${time(preset.hour, preset.minute)}, on the ${ordinal(preset.day)} of the month`;
+        return say('schedule.monthly', { time: time(preset.hour, preset.minute), day: ordinal(preset.day) });
     }
   }
   const { fields, problems } = validateCron(rule);
-  if (!fields || problems.length > 0) return problems[0]?.message ?? 'Not a cron expression.';
-  const parts: string[] = [];
+  if (!fields || problems.length > 0) return problems[0]?.texts?.message ?? say('schedule.notCron');
+  const parts: ModelText[] = [];
   const everySeconds = /^\*\/(\d+)$/.exec(fields.second ?? '');
   if (
     everySeconds &&
     [fields.minute, fields.hour, fields.dayOfMonth, fields.month, fields.dayOfWeek].every(field => field === '*')
   )
-    return `Every ${everySeconds[1]} seconds`;
+    return say('schedule.everySeconds', { seconds: everySeconds[1] });
   const m = number(fields.minute, 0, 59);
   const h = number(fields.hour, 0, 23);
   const sec = fields.second === undefined ? 0 : number(fields.second, 0, 59);
-  if (m !== null && h !== null && sec !== null) parts.push(`At ${time(h, m)}${sec ? `:${two(sec)}` : ''}`);
+  if (m !== null && h !== null && sec !== null)
+    parts.push(say('schedule.at', { time: `${time(h, m)}${sec ? `:${two(sec)}` : ''}` }));
   else if (m !== null)
-    parts.push(`At minute ${m} of ${fieldInWords(fields.hour, SPECS.hour, value => `${two(value)}h`)}`);
-  else
     parts.push(
-      `${capitalize(fieldInWords(fields.minute, SPECS.minute, String))}${fields.hour === '*' ? '' : `, hours ${fieldInWords(fields.hour, SPECS.hour, String)}`}`
+      say('schedule.atMinuteOf', { minute: m, hours: fieldInWords(fields.hour, SPECS.hour, value => `${two(value)}h`) })
     );
+  else {
+    const minutes = capitalized(fieldInWords(fields.minute, SPECS.minute, value => value));
+    parts.push(
+      fields.hour === '*'
+        ? minutes
+        : say('schedule.minutesOfHours', { minutes, hours: fieldInWords(fields.hour, SPECS.hour, value => value) })
+    );
+  }
   if (fields.second !== undefined && fields.second !== '0' && (sec === null || m === null || h === null))
-    parts.push(`at second ${fieldInWords(fields.second, SPECS.second, String)}`);
+    parts.push(say('schedule.atSecond', { seconds: fieldInWords(fields.second, SPECS.second, value => value) }));
   const days = fields.dayOfMonth !== '*' && fields.dayOfMonth !== '?';
-  if (days) parts.push(`on the ${fieldInWords(fields.dayOfMonth, SPECS.dayOfMonth, ordinal)} of the month`);
+  if (days) parts.push(say('schedule.onDays', { days: fieldInWords(fields.dayOfMonth, SPECS.dayOfMonth, ordinal) }));
   if (fields.dayOfWeek !== '*' && fields.dayOfWeek !== '?') {
     const week = weekDays(fields.dayOfWeek);
-    parts.push(week ? `${days ? 'and on ' : ''}${daysInWords(week)}` : `days of the week ${fields.dayOfWeek}`);
-  } else if (!days && fields.month === '*' && m !== null && h !== null) parts.push('every day');
+    parts.push(
+      week
+        ? days
+          ? say('schedule.andOn', { days: daysInWords(week) })
+          : daysInWords(week)
+        : say('schedule.weekField', { field: fields.dayOfWeek })
+    );
+  } else if (!days && fields.month === '*' && m !== null && h !== null) parts.push(say('schedule.everyDay'));
   if (fields.month !== '*')
-    parts.push(`in ${fieldInWords(fields.month, SPECS.month, value => MONTH_NAMES[value - 1] ?? String(value))}`);
-  return parts.join(', ');
+    parts.push(say('schedule.inMonths', { months: fieldInWords(fields.month, SPECS.month, monthName) }));
+  return say('common.text', { text: list(parts, 'comma') });
 }
-
-const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

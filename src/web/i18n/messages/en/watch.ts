@@ -65,6 +65,13 @@ export default {
   },
   'lost.again': 'Connect again below: the password is asked again, as it is never kept.',
 
+  // Errors the Studio server writes for a watch (`errorCode`). English shows the server's text.
+  'error.engine-unreachable': 'The engine at {target} cannot be reached: {detail}',
+  'error.login-refused': 'The engine refused the login: {detail}',
+  'error.session-expired':
+    'The engine no longer accepts the session (the token expired, or the engine restarted): connect again.',
+  'error.engine-not-answering': 'The engine does not answer: {detail}',
+
   // Connected.
   'bar.connectedTo': 'Connected to',
   'bar.read': 'read {time} ago',

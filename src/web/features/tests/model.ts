@@ -16,7 +16,7 @@ import {
   type TestCaseInfo,
   type TestFileInfo
 } from '../../../shared/model/index.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, modelField } from '../../i18n/index.ts';
 import type { NodeRunState, RunOverlay } from '../chain-editor/contracts.ts';
 
 const t = getT('tests');
@@ -227,7 +227,7 @@ export function caseOverlay(graph: ChainGraph, outcome: TestCaseOutcome): RunOve
   for (const [key, state] of Object.entries(painted.nodes)) {
     const reason = [
       state.attempts !== undefined && state.attempts > 1 ? t('overlay.attempts', { count: state.attempts }) : '',
-      state.reason ?? ''
+      state.reason ? modelField(state, 'reason') : ''
     ]
       .filter(Boolean)
       .join(' · ');
@@ -255,7 +255,7 @@ export function caseOverlay(graph: ChainGraph, outcome: TestCaseOutcome): RunOve
       id: node.key,
       from: '',
       status: node.kind === 'container' ? status : list.some(row => row.status === 'error') ? 'error' : status,
-      ...(state.reason ? { reason: state.reason } : {}),
+      ...(state.reason ? { reason: modelField(state, 'reason') } : {}),
       ...(Array.isArray(rows) ? { total: list.length } : {}),
       failed: list.filter(row => row.status === 'error').length,
       rows: []

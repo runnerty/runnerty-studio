@@ -36,7 +36,7 @@ import {
   type ModuleRef,
   type OperationResult
 } from '../../../shared/model/index.ts';
-import { getT, useT } from '../../i18n/index.ts';
+import { getT, modelField, useT } from '../../i18n/index.ts';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -100,7 +100,7 @@ export interface MenuHost {
 }
 
 const refusal = (result: OperationResult | null): string | undefined =>
-  result && !result.ok ? result.message : undefined;
+  result && !result.ok ? modelField(result, 'message') : undefined;
 
 /** Item of a structural operation: computed now, so a refusal shows before choosing. */
 function operation(

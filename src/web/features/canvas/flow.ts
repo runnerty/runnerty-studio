@@ -6,7 +6,7 @@ import { MarkerType } from '@xyflow/react';
 import type { Edge, Node } from '@xyflow/react';
 import type { InspectedProcess } from '../../../shared/api.ts';
 import type { ChainGraph, DataFlow, DataFlowEdge } from '../../../shared/model/index.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, modelField } from '../../i18n/index.ts';
 import type { RunOverlay } from '../chain-editor/contracts.ts';
 import type { EditorSelection } from '../chain-editor/selection.ts';
 import { ACCENT, ERROR, MARKER, edgeLook } from './edges.tsx';
@@ -262,7 +262,12 @@ export function buildDataEdges(
       reader: reads[0].reader,
       reads: reads.map(read => ({ read, field: fieldOf(read) })),
       notWaiting,
-      problems: reads.filter(read => !read.waits).map(read => problems.get(read.path.join('.'))?.message ?? read.text),
+      problems: reads
+        .filter(read => !read.waits)
+        .map(read => {
+          const problem = problems.get(read.path.join('.'));
+          return problem ? modelField(problem, 'message') : read.text;
+        }),
       ...(floor !== undefined ? { floor } : {})
     };
     const color = notWaiting ? DATA_WARN : DATA_COLOR;

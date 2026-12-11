@@ -23,6 +23,7 @@ import {
   allReferences,
   checkNewId,
   dedupe,
+  done,
   finish,
   isInside,
   isRefusal,
@@ -38,6 +39,7 @@ import {
 } from './kit.ts';
 import { expressionReferences, replaceIds, type ProcessReference } from './refs.ts';
 import type { ProjectModel } from './project.ts';
+import { list, say } from './messages.ts';
 
 export type { ChainDocument, OperationResult, RefusalReason } from './kit.ts';
 
@@ -56,16 +58,16 @@ export interface AddProcessInput {
 export function addProcess(doc: ChainDocument, input: AddProcessInput): OperationResult {
   const loaded = load(doc);
   if (isRefusal(loaded)) return loaded;
-  if (!isObject(input.process)) return refuse('invalid-value', 'A process must be an object.');
+  if (!isObject(input.process)) return refuse('invalid-value', say('op.processNotObject'));
   const idProblem = checkNewId(loaded.index, input.process.id);
   if (idProblem) return idProblem;
   const id = input.process.id as string;
   if (input.container !== undefined) {
     const container = loaded.index.byKey.get(input.container);
     if (!container || container.forEach !== 'container')
-      return refuse('not-found', `"${input.container}" is not a for_each container.`);
+      return refuse('not-found', say('op.notContainer', { container: input.container }));
     if (input.process.for_each !== undefined) {
-      return refuse('rule', 'A for_each cannot go inside the rows of another for_each: the engine ignores it.');
+      return refuse('rule', say('op.nestedForEach'));
     }
     const listPath = [...container.path, 'for_each', 'processes'];
     const length = (valueAt(loaded.chain, listPath) as unknown[]).length;
@@ -73,15 +75,14 @@ export function addProcess(doc: ChainDocument, input: AddProcessInput): Operatio
     return finish(
       loaded,
       [{ op: 'insert', path: loaded.at(listPath), index: at, value: input.process }],
-      `Added ${id} to the rows of ${container.id}.`,
+      say('op.addedToRows', { id, container: container.id }),
       {
         key: `${container.key}/${id}`
       }
     );
   }
   const list = loaded.chain.processes;
-  if (list !== undefined && !Array.isArray(list))
-    return refuse('invalid-value', '"processes" of the chain is not a list.');
+  if (list !== undefined && !Array.isArray(list)) return refuse('invalid-value', say('op.processesNotList'));
   const edits: JsonEdit[] = Array.isArray(list)
     ? [
         {
@@ -92,34 +93,29 @@ export function addProcess(doc: ChainDocument, input: AddProcessInput): Operatio
         }
       ]
     : setEdits(loaded, ['processes'], [input.process]);
-  return finish(loaded, edits, `Added ${id}.`, { key: id });
+  return finish(loaded, edits, say('op.added', { id }), { key: id });
 }
 
 /** Appends a step at the end of the chain's `sequence`. */
 export function appendSequenceStep(doc: ChainDocument, process: Record<string, unknown>): OperationResult {
   const loaded = load(doc);
   if (isRefusal(loaded)) return loaded;
-  if (!isObject(process)) return refuse('invalid-value', 'A step must be a process object.');
+  if (!isObject(process)) return refuse('invalid-value', say('op.stepNotObject'));
   const idProblem = checkNewId(loaded.index, process.id);
   if (idProblem) return idProblem;
   if (process.depends_process !== undefined) {
-    return refuse(
-      'rule',
-      'A step of a sequence runs after the previous one: it cannot declare "depends_process". Add it to "processes" instead.'
-    );
+    return refuse('rule', say('op.stepWithDependency'));
   }
-  if (process.for_each !== undefined)
-    return refuse('rule', 'A for_each process goes in "processes", not in "sequence".');
+  if (process.for_each !== undefined) return refuse('rule', say('chain.forEachInSequence'));
   const sequence = loaded.chain.sequence;
-  if (sequence !== undefined && !Array.isArray(sequence))
-    return refuse('invalid-value', '"sequence" of the chain is not a list.');
+  if (sequence !== undefined && !Array.isArray(sequence)) return refuse('invalid-value', say('op.sequenceNotList'));
   const edits: JsonEdit[] = Array.isArray(sequence)
     ? [{ op: 'insert', path: loaded.at(['sequence']), index: sequence.length, value: process }]
     : setEdits(loaded, ['sequence'], [process]);
   return finish(
     loaded,
     edits,
-    `Added ${String(process.id)} as step ${Array.isArray(sequence) ? sequence.length + 1 : 1} of the sequence.`,
+    say('op.addedStep', { id: String(process.id), step: Array.isArray(sequence) ? sequence.length + 1 : 1 }),
     {
       key: process.id as string
     }
@@ -142,7 +138,13 @@ export function deleteProcess(doc: ChainDocument, key: string, project?: Project
     if (users.length > 0) {
       return refuse(
         'is-for-each-source',
-        `${entry.id} gives the rows of ${users.map(user => user.id).join(', ')}: change their "from" or delete them first.`
+        say('op.isSource', {
+          id: entry.id,
+          users: list(
+            users.map(user => user.id),
+            'comma'
+          )
+        })
       );
     }
   }
@@ -171,7 +173,7 @@ export function deleteProcess(doc: ChainDocument, key: string, project?: Project
       ? [...loaded.index.byKey.get(placement.container)!.path, 'for_each', 'processes']
       : [placement.kind === 'sequence' ? 'sequence' : 'processes'];
   edits.push({ op: 'removeItem', path: loaded.at(listPath), index: placement.index });
-  return finish(loaded, edits, `Deleted ${entry.id || key}.`, { remaining: dedupe(remaining) });
+  return finish(loaded, edits, say('op.deleted', { id: entry.id || key }), { remaining: dedupe(remaining) });
 }
 
 /**
@@ -183,7 +185,7 @@ export function renameProcess(doc: ChainDocument, key: string, newId: string, pr
   if (isRefusal(loaded)) return loaded;
   const entry = processAt(loaded, key);
   if (isRefusal(entry)) return entry;
-  if (newId === entry.id) return { ok: true, edits: [], summary: 'Nothing to rename.', key };
+  if (newId === entry.id) return done([], say('op.nothingToRename'), { key });
   const idProblem = checkNewId(loaded.index, newId, entry.id);
   if (idProblem) return idProblem;
   const references = allReferences(doc, entry, project);
@@ -191,8 +193,14 @@ export function renameProcess(doc: ChainDocument, key: string, newId: string, pr
   if (external.length > 0) {
     return refuse(
       'external-references',
-      `${entry.id} is also named outside ${doc.fileId} (${external.map(reference => `${reference.fileId}:${reference.line}`).join(', ')}): ` +
-        'renaming across files is not available yet.',
+      say('op.externalReferences', {
+        id: entry.id,
+        file: doc.fileId,
+        places: list(
+          external.map(reference => `${reference.fileId}:${reference.line}`),
+          'comma'
+        )
+      }),
       { references }
     );
   }
@@ -224,7 +232,7 @@ export function renameProcess(doc: ChainDocument, key: string, newId: string, pr
     const old = valueAt(loaded.chain, path) as string;
     edits.push(stringEdit(doc.text, loaded.at(pathNow), loaded.at(path), replaceIds(old, group, newId)));
   }
-  return finish(loaded, edits, `Renamed ${entry.id} to ${newId}.`, {
+  return finish(loaded, edits, say('op.renamed', { from: entry.id, to: newId }), {
     key: entry.scope ? `${entry.scope}/${newId}` : newId
   });
 }
@@ -287,10 +295,7 @@ export function connect(doc: ChainDocument, edge: EdgeInput, status: DependencyS
   const structural = edgeRules(source, target);
   if (structural) return structural;
   if (termsOf(target).some(term => term.process === source.id && !term.ignored)) {
-    return refuse(
-      'edge-exists',
-      `${target.id} already waits for ${source.id}: change the status of that edge instead.`
-    );
+    return refuse('edge-exists', say('op.edgeExists', { target: target.id, source: source.id }));
   }
   const current = target.value.depends_process;
   const path = [...target.path, 'depends_process'];
@@ -300,11 +305,7 @@ export function connect(doc: ChainDocument, edge: EdgeInput, status: DependencyS
     edits = setEdits(loaded, path, normalizeDependency([...simple, { process: source.id, status }]));
   } else {
     const tree = parseCondition(current, 'depends_process');
-    if (tree.kind === 'opaque')
-      return refuse(
-        'opaque-dependency',
-        `The depends_process of ${target.id} is in a form the Studio does not rewrite: edit it as JSON.`
-      );
+    if (tree.kind === 'opaque') return refuse('opaque-dependency', say('op.opaqueDependency', { id: target.id }));
     const term = { [`$${status}`]: source.id };
     if (tree.kind === 'and' && tree.extra.length === 0) {
       edits = [{ op: 'insert', path: loaded.at([...path, '$and']), index: tree.items.length, value: term }];
@@ -312,7 +313,13 @@ export function connect(doc: ChainDocument, edge: EdgeInput, status: DependencyS
       edits = setEdits(loaded, path, { $and: [current, term] });
     }
   }
-  return finish(loaded, edits, `${target.id} now waits for ${source.id}${status === 'end' ? '' : ` (${status})`}.`);
+  return finish(
+    loaded,
+    edits,
+    status === 'end'
+      ? say('op.connected', { target: target.id, source: source.id })
+      : say('op.connectedStatus', { target: target.id, source: source.id, status })
+  );
 }
 
 /** Removes the dependency of `target` on `source` (the key when it was the last one). */
@@ -324,7 +331,7 @@ export function disconnect(doc: ChainDocument, edge: EdgeInput & { path?: JsonPa
   const { source, target, terms } = found;
   const removal = removeTermsEdits(loaded, target, terms);
   if (isRefusal(removal)) return removal;
-  return finish(loaded, removal, `${target.id} no longer waits for ${source.id}.`);
+  return finish(loaded, removal, say('op.disconnected', { target: target.id, source: source.id }));
 }
 
 /** Changes the status a dependency waits for (`end`, `fail`, `finalized`…). */
@@ -346,10 +353,7 @@ export function setEdgeStatus(
     edits = setEdits(loaded, [...target.path, 'depends_process'], normalizeDependency(updated));
   } else {
     if (terms.some(term => term.ignored)) {
-      return refuse(
-        'ignored-term',
-        'The engine does not read this part of the condition (a key after the first of its object): write it in a $and first.'
-      );
+      return refuse('ignored-term', say('op.ignoredTerm'));
     }
     edits = [];
     for (const term of terms) {
@@ -361,30 +365,23 @@ export function setEdgeStatus(
   return finish(
     loaded,
     edits,
-    `${target.id} now waits for ${source.id} ${status === 'end' ? 'to end well' : `(${status})`}.`
+    status === 'end'
+      ? say('op.waitsToEndWell', { target: target.id, source: source.id })
+      : say('op.connectedStatus', { target: target.id, source: source.id, status })
   );
 }
 
 /** Why an edge cannot exist (structure of the chain), or null. */
 function edgeRules(source: ProcessEntry, target: ProcessEntry): Refusal | null {
-  if (source.key === target.key) return refuse('rule', 'A process cannot wait for itself.');
+  if (source.key === target.key) return refuse('rule', say('op.waitItself'));
   if (target.placement.kind === 'sequence') {
-    return refuse(
-      'rule',
-      `${target.id} is step ${target.placement.step} of the sequence: it runs after the previous step and cannot have other dependencies.`
-    );
+    return refuse('rule', say('op.targetIsStep', { id: target.id, step: target.placement.step }));
   }
   if (target.forEach && target.scope === null) {
-    return refuse(
-      'rule',
-      `${target.id} is a for_each: it waits for its "from" process and cannot declare "depends_process".`
-    );
+    return refuse('rule', say('op.targetIsForEach', { id: target.id }));
   }
   if (source.scope !== target.scope) {
-    return refuse(
-      'rule',
-      'A dependency cannot cross the border of a for_each container: its rows run as a chain of their own (the engine answers unknown-process).'
-    );
+    return refuse('rule', say('op.crossesBorder'));
   }
   return null;
 }
@@ -395,8 +392,7 @@ function findTerms(
 ): { source: ProcessEntry; target: ProcessEntry; terms: DependencyTerm[] } | Refusal {
   const source = processAt(loaded, edge.source);
   if (isRefusal(source)) {
-    if (edge.source === '@start')
-      return refuse('structural-edge', 'A start edge only shows that the process waits for nothing.');
+    if (edge.source === '@start') return refuse('structural-edge', say('op.startEdge'));
     return source;
   }
   const target = processAt(loaded, edge.target);
@@ -411,18 +407,12 @@ function findTerms(
       target.placement.kind === 'sequence' ||
       (target.forEach && isObject(target.value.for_each) && target.value.for_each.from === source.id)
     ) {
-      return refuse(
-        'structural-edge',
-        'This edge comes from the structure (sequence order or for_each rows): it is not a dependency.'
-      );
+      return refuse('structural-edge', say('op.structuralEdge'));
     }
-    return refuse('no-edge', `${target.id} does not wait for ${source.id}.`);
+    return refuse('no-edge', say('op.noEdge', { target: target.id, source: source.id }));
   }
   if (terms.some(term => term.opaque)) {
-    return refuse(
-      'opaque-dependency',
-      `The depends_process of ${target.id} is in a form the Studio does not rewrite: edit it as JSON.`
-    );
+    return refuse('opaque-dependency', say('op.opaqueDependency', { id: target.id }));
   }
   return { source, target, terms };
 }
@@ -437,7 +427,7 @@ function removeTermsEdits(loaded: Loaded, target: ProcessEntry, terms: Dependenc
     return setEdits(loaded, keyPath, normalizeDependency(simple.filter(term => !names.has(term.process))));
   }
   if (terms.some(term => term.opaque))
-    return refuse('opaque-dependency', `The depends_process of ${target.id} is in a form the Studio does not rewrite.`);
+    return refuse('opaque-dependency', say('op.opaqueDependencyShort', { id: target.id }));
   // Complex: remove each term where it is (from the last one: paths stay valid), then what it leaves empty.
   let value: unknown = structuredClone(current);
   const relative = (path: JsonPath): JsonPath => path.slice(keyPath.length);
@@ -451,10 +441,7 @@ function removeTermsEdits(loaded: Loaded, target: ProcessEntry, terms: Dependenc
       isObject(own) &&
       Object.keys(own).length > 1
     ) {
-      return refuse(
-        'ignored-key-first',
-        'Removing it would make the engine read the next key of that object, which it ignores today: edit the condition instead.'
-      );
+      return refuse('ignored-key-first', say('op.ignoredKeyFirst'));
     }
     if (path.length === 0) {
       value = undefined;
@@ -466,10 +453,7 @@ function removeTermsEdits(loaded: Loaded, target: ProcessEntry, terms: Dependenc
     if (Array.isArray(parent) && typeof last === 'number') parent.splice(last, 1);
     else if (isObject(parent) && typeof last === 'string') {
       if (Object.keys(parent)[0] === last && Object.keys(parent).length > 1) {
-        return refuse(
-          'ignored-key-first',
-          'Removing it would make the engine read the next key of that object, which it ignores today: edit the condition instead.'
-        );
+        return refuse('ignored-key-first', say('op.ignoredKeyFirst'));
       }
       delete parent[last];
     }
@@ -524,22 +508,19 @@ export function setField(doc: ChainDocument, path: JsonPath, value: unknown): Op
     if (hasPath(loaded.chain, [...entry.path, 'id']) && !keepsId([...entry.path, 'id'], entry.value.id)) {
       return refuse(
         'protected-field',
-        `The id of ${entry.id || 'a process'} is changed with Rename (it updates its references); a process is deleted with Delete.`
+        entry.id ? say('op.protectedId', { id: entry.id }) : say('op.protectedIdAnonymous')
       );
     }
   }
-  if (!keepsId(['id'], loaded.chain.id))
-    return refuse('protected-field', 'The chain id is not changed here: other chains and tests refer to it.');
+  if (!keepsId(['id'], loaded.chain.id)) return refuse('protected-field', say('op.protectedChainId'));
   const edits = setEdits(loaded, path, value);
-  return finish(loaded, edits, value === undefined ? 'Removed.' : 'Changed.');
+  return finish(loaded, edits, value === undefined ? say('op.removed') : say('op.changed'));
 }
 
 /** Sets or removes (`undefined`) a top-level field of the chain (`name`, `queue`, `triggers`, `custom_values`…). */
 export function setChainField(doc: ChainDocument, key: string, value: unknown): OperationResult {
-  if (key === 'id')
-    return refuse('protected-field', 'The chain id is not changed here: other chains and tests refer to it.');
-  if (key === 'processes' || key === 'sequence')
-    return refuse('protected-field', `"${key}" is edited on the canvas, process by process.`);
+  if (key === 'id') return refuse('protected-field', say('op.protectedChainId'));
+  if (key === 'processes' || key === 'sequence') return refuse('protected-field', say('op.editedOnCanvas', { key }));
   return setField(doc, [key], value);
 }
 
@@ -557,22 +538,23 @@ export function editForEach(doc: ChainDocument, key: string, change: ForEachChan
   if (isRefusal(loaded)) return loaded;
   const entry = processAt(loaded, key);
   if (isRefusal(entry)) return entry;
-  if (!entry.forEach || !isObject(entry.value.for_each)) return refuse('not-found', `${entry.id} is not a for_each.`);
+  if (!entry.forEach || !isObject(entry.value.for_each))
+    return refuse('not-found', say('op.notForEach', { id: entry.id }));
   if (
     change.max_parallel !== undefined &&
     change.max_parallel !== null &&
     !(Number.isInteger(change.max_parallel) && change.max_parallel >= 1)
   ) {
-    return refuse('invalid-value', '"max_parallel" must be a whole number, 1 or more.');
+    return refuse('invalid-value', say('op.maxParallel'));
   }
   if (
     change.on_error !== undefined &&
     change.on_error !== null &&
     !['abort', 'continue', 'ignore'].includes(change.on_error)
   ) {
-    return refuse('invalid-value', '"on_error" must be abort, continue or ignore.');
+    return refuse('invalid-value', say('op.onError'));
   }
-  if (change.from === null) return refuse('invalid-value', 'A for_each needs "from".');
+  if (change.from === null) return refuse('invalid-value', say('op.forEachNeedsFrom'));
   const updated: Record<string, unknown> = { ...entry.value.for_each };
   for (const [name, value] of Object.entries(change)) {
     if (value === undefined) continue;
@@ -580,5 +562,5 @@ export function editForEach(doc: ChainDocument, key: string, change: ForEachChan
     else updated[name] = value;
   }
   const edits = setEdits(loaded, [...entry.path, 'for_each'], updated);
-  return finish(loaded, edits, `Changed the for_each of ${entry.id}.`);
+  return finish(loaded, edits, say('op.forEachChanged', { id: entry.id }));
 }

@@ -19,8 +19,9 @@ import {
   type ProjectRefusal
 } from './project-kit.ts';
 import { findChain, folderOf, normalize, type ProjectChain, type ProjectModel } from './project.ts';
-import { chainDependents, chainIdProblem } from './rename.ts';
+import { chainDependents, chainIdProblemText, chainIdRefusal } from './rename.ts';
 import type { ProcessReference } from './refs.ts';
+import { addTexts, englishText, list, say, textOf, type ModelText } from './messages.ts';
 
 export type ChainTemplate = 'empty' | 'sequence';
 
@@ -43,13 +44,12 @@ interface PlanPlace {
 
 function planPlace(project: ProjectModel): PlanPlace | ProjectRefusal {
   const { plan } = project;
-  if (plan.source === 'none' || !plan.fileId)
-    return refuseProject('not-found', 'The project has no plan the Studio can edit (none, or a remote one).');
+  if (plan.source === 'none' || !plan.fileId) return refuseProject('not-found', say('chainOps.noPlan'));
   const document = project.documents.get(plan.fileId);
   let value: unknown = document?.parsed.value;
   for (const segment of plan.path) value = isObject(value) ? value[segment as string] : undefined;
   if (!isObject(value) || !Array.isArray(value.chains))
-    return refuseProject('invalid-document', 'The plan needs "chains": a list. Edit it as text first.');
+    return refuseProject('invalid-document', say('chainOps.planNeedsChains'));
   const chains = value.chains;
   const usesFiles = chains.some(item => isObject(item) && typeof item.chain_path === 'string');
   const mode = usesFiles || (chains.length === 0 && plan.source === 'file') ? 'file' : 'inline';
@@ -80,13 +80,13 @@ function chainFolder(project: ProjectModel): string {
 }
 
 /** Why a path cannot be the file of a new chain, or null. */
-function filePathProblem(project: ProjectModel, filePath: string): string | null {
+function filePathProblem(project: ProjectModel, filePath: string): ModelText | null {
   const clean = normalize(filePath);
   if (filePath.startsWith('/') || /^[A-Za-z]:/.test(filePath) || clean.startsWith('..') || clean === '')
-    return `"${filePath}" is outside the project: give a path inside it, such as chains/<name>.json.`;
-  if (!clean.endsWith('.json')) return `"${filePath}" is not a .json file.`;
-  if (clean.endsWith('.test.json')) return `"${filePath}" would be read as a test (*.test.json).`;
-  if (project.documents.has(clean)) return `${clean} already exists.`;
+    return say('file.outsideProject', { path: filePath, example: 'chains/<name>.json' });
+  if (!clean.endsWith('.json')) return say('chainOps.notJson', { path: filePath });
+  if (clean.endsWith('.test.json')) return say('chainOps.readAsTest', { path: filePath });
+  if (project.documents.has(clean)) return say('file.exists', { path: clean });
   return null;
 }
 
@@ -162,20 +162,13 @@ function templateChain(input: CreateChainInput, executor: { id: string; shell: b
  * `read-only` (the plan cannot be written).
  */
 export function createChain(project: ProjectModel, input: CreateChainInput): ProjectOperationResult {
-  const problem = chainIdProblem(project, input.id);
-  if (problem)
-    return refuseProject(
-      problem.startsWith('The plan') || problem.includes('rows of') ? 'duplicate-id' : 'invalid-id',
-      problem
-    );
+  const problem = chainIdProblemText(project, input.id);
+  if (problem) return chainIdRefusal(problem);
   const executor = firstExecutor(project);
-  if (!executor)
-    return refuseProject('invalid-value', 'The config declares no executor: a chain needs one for its processes.');
+  if (!executor) return refuseProject('invalid-value', say('chainOps.noExecutor'));
   const chain = templateChain(input, executor);
-  const result = placeChain(project, chain, input.filePath, `Created the chain ${input.id}`);
-  if (result.ok && !executor.shell) {
-    result.summary += ` Fill the params of ${executor.id} in its process.`;
-  }
+  const result = placeChain(project, chain, input.filePath, say('chainOps.created', { id: input.id }));
+  if (result.ok && !executor.shell) addSentences(result, [say('chainOps.fillParams', { executor: executor.id })]);
   return result;
 }
 
@@ -184,7 +177,7 @@ function placeChain(
   project: ProjectModel,
   chain: Record<string, unknown>,
   filePath: string | undefined,
-  summary: string,
+  summary: ModelText,
   text?: string
 ): ProjectOperationResult {
   const place = planPlace(project);
@@ -197,9 +190,9 @@ function placeChain(
       set,
       place.fileId,
       [{ op: 'insert', path: place.chainsPath, index: at, value: chain }],
-      [previewAt(project, place.fileId, place.chainsPath, 'chain in the plan', '', id)]
+      [previewAt(project, place.fileId, place.chainsPath, say('chainOps.chainInPlan'), '', id)]
     );
-    return finishProject(set, `${summary} in the plan.`, { chain: id });
+    return finishProject(set, say('chainOps.inPlan', { summary }), { chain: id });
   }
   let fileId = filePath === undefined ? undefined : normalize(filePath);
   if (filePath !== undefined) {
@@ -219,7 +212,7 @@ function placeChain(
     [previewAt(project, place.fileId, place.chainsPath, 'chain_path', '', chainPath)]
   );
   set.create.push({ fileId: fileId!, kind: 'chain', text: text ?? formatJson(chain) });
-  return finishProject(set, `${summary} in ${fileId}.`, { chain: id });
+  return finishProject(set, say('chainOps.inFile', { summary, file: fileId! }), { chain: id });
 }
 
 export interface DuplicateChainInput {
@@ -241,15 +234,10 @@ export function duplicateChain(
   input: DuplicateChainInput
 ): ProjectOperationResult {
   const source = findChain(project, chainId);
-  if (!source) return refuseProject('not-found', `There is no chain "${chainId}".`);
-  if (!source.value)
-    return refuseProject('invalid-document', `The chain ${chainId} cannot be read: edit it as text first.`);
-  const problem = chainIdProblem(project, input.id);
-  if (problem)
-    return refuseProject(
-      problem.startsWith('The plan') || problem.includes('rows of') ? 'duplicate-id' : 'invalid-id',
-      problem
-    );
+  if (!source) return refuseProject('not-found', say('rename.noChain', { id: chainId }));
+  if (!source.value) return refuseProject('invalid-document', say('rename.unreadableChain', { id: chainId }));
+  const problem = chainIdProblemText(project, input.id);
+  if (problem) return chainIdRefusal(problem);
 
   const iterable = source.value.iterable !== undefined;
   const dropped = ['triggers', 'deadlines', ...(iterable ? [] : ['depends_chains'])].filter(
@@ -270,14 +258,25 @@ export function duplicateChain(
     text = applyEdits(sourceDocument.text, edits, STABLE);
     if (!parseDocument(text).ok) text = undefined;
   }
-  const notes =
-    (dropped.length ? ` Left out: ${dropped.join(', ')} (the copy does not start by itself).` : '') +
-    (iterable && source.value.depends_chains !== undefined
-      ? ' It is an iterable chain: it keeps its depends_chains and starts after them.'
-      : '');
-  const result = placeChain(project, copy, input.filePath, `Duplicated ${chainId} as ${input.id}`, text);
-  if (result.ok) result.summary += notes;
+  const notes: ModelText[] = [];
+  if (dropped.length) notes.push(say('chainOps.leftOut', { keys: list(dropped, 'comma') }));
+  if (iterable && source.value.depends_chains !== undefined) notes.push(say('chainOps.iterableKeeps'));
+  const result = placeChain(
+    project,
+    copy,
+    input.filePath,
+    say('chainOps.duplicated', { from: chainId, to: input.id }),
+    text
+  );
+  if (result.ok && notes.length > 0) addSentences(result, notes);
   return result;
+}
+
+/** Adds sentences to the summary of a result (a space between each). */
+function addSentences(result: Extract<ProjectOperationResult, { ok: true }>, sentences: ModelText[]): void {
+  const summary = say('common.text', { text: list([textOf(result, 'summary'), ...sentences], 'space') });
+  result.summary = englishText(summary);
+  addTexts(result, { summary });
 }
 
 /**
@@ -287,14 +286,21 @@ export function duplicateChain(
  */
 export function deleteChain(project: ProjectModel, chainId: string): ProjectOperationResult {
   const chain = findChain(project, chainId);
-  if (!chain) return refuseProject('not-found', `There is no chain "${chainId}".`);
+  if (!chain) return refuseProject('not-found', say('rename.noChain', { id: chainId }));
   const place = planPlace(project);
   if ('ok' in place) return place;
   const dependents = chainDependents(project, chainId);
   if (dependents.length > 0) {
     return refuseProject(
       'in-use',
-      `${dependents.map(item => item.chain ?? item.fileId).join(', ')} start${dependents.length > 1 ? '' : 's'} after ${chainId} (depends_chains): change ${dependents.length > 1 ? 'them' : 'it'} first.`,
+      say('chainOps.inUse', {
+        count: dependents.length,
+        chains: list(
+          dependents.map(item => item.chain ?? item.fileId),
+          'comma'
+        ),
+        id: chainId
+      }),
       { references: dependents }
     );
   }
@@ -309,7 +315,7 @@ export function deleteChain(project: ProjectModel, chainId: string): ProjectOper
         project,
         place.fileId,
         entryPath,
-        chain.chainPath !== undefined ? 'chain_path' : 'chain in the plan',
+        chain.chainPath !== undefined ? 'chain_path' : say('chainOps.chainInPlan'),
         chain.chainPath ?? chainId,
         ''
       )
@@ -339,7 +345,13 @@ export function deleteChain(project: ProjectModel, chainId: string): ProjectOper
         );
     });
   }
-  return finishProject(set, `Deleted the chain ${chainId}${ownFile ? ` and ${chain.fileId}` : ''}.`, { remaining });
+  return finishProject(
+    set,
+    ownFile
+      ? say('chainOps.deletedWithFile', { id: chainId, file: chain.fileId })
+      : say('chainOps.deleted', { id: chainId }),
+    { remaining }
+  );
 }
 
 // ───────────────────────────── Formatting ─────────────────────────────

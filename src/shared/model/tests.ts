@@ -30,7 +30,27 @@ import { indexChain, type ProcessEntry } from './chain.ts';
 import { formatJson, kebabOf } from './chain-ops.ts';
 import type { ProjectOperationResult } from './changes.ts';
 import { deriveDataFlow } from './dataflow.ts';
-import { refuse, STABLE, stringEdit, type OperationResult, type Refusal } from './kit.ts';
+import {
+  addToSummary,
+  done as doneResult,
+  refuse,
+  STABLE,
+  stringEdit,
+  type OperationResult,
+  type Refusal
+} from './kit.ts';
+import {
+  addTexts,
+  copyTexts,
+  englishText,
+  list,
+  literal,
+  say,
+  textOf,
+  withText,
+  type ModelText,
+  type Texted
+} from './messages.ts';
 import { changeSet, finishProject, refuseProject } from './project-kit.ts';
 import { findChain, folderOf, normalize, type ProjectChain, type ProjectModel } from './project.ts';
 
@@ -135,7 +155,8 @@ export function closestName(value: string, candidates: Iterable<string>): string
 /** Where a property of a case is written: in the case, or outside `tests` (shared by every case). */
 export type TestLevel = 'case' | 'shared';
 
-export interface TestProblem {
+/** `texts.message`: the message as a text of the model. */
+export interface TestProblem extends Texted {
   level: 'error' | 'warning';
   code:
     | 'unreadable-file'
@@ -159,7 +180,8 @@ export interface TestProblem {
   suggestion?: string;
 }
 
-export interface TestCaseInfo {
+/** `texts.name`: the default name `case N` as a text of the model (unset for a case with a name of its own). */
+export interface TestCaseInfo extends Texted {
   fileId: string;
   /** Position in `tests`; -1 for a single-case file. */
   index: number;
@@ -198,12 +220,31 @@ export interface TestFileInfo {
   problems: TestProblem[];
 }
 
-const show = (value: unknown): string => (value === undefined ? 'nothing' : JSON.stringify(value));
+const shown = (value: unknown): ModelText =>
+  value === undefined ? say('test.nothing') : literal(String(JSON.stringify(value)));
+
+/** A problem with its message (in English, and as a text of the model). */
+const problemOf = (fields: Omit<TestProblem, 'message' | 'texts'>, message: ModelText): TestProblem =>
+  withText(fields, { message });
+
+/** A message and, when there is one, "Did you mean …?" after it. */
+const withSuggestion = (message: ModelText, suggestion: string | undefined): ModelText =>
+  suggestion ? say('common.text', { text: list([message, say('test.didYouMean', { suggestion })], 'space') }) : message;
+
+/** What an unknown property is not a property of. */
+type PropertyOwner = 'case' | 'process' | 'row' | 'answer' | 'expect';
+const OWNER_KEYS = {
+  case: 'test.of.case',
+  process: 'test.of.process',
+  row: 'test.of.row',
+  answer: 'test.of.answer',
+  expect: 'test.of.expect'
+} as const;
 
 function unknownKeys(
   object: Record<string, unknown>,
   known: readonly string[],
-  of: string,
+  of: PropertyOwner,
   at: (key: string) => JsonPath,
   where: string | undefined,
   caseIndex: number,
@@ -214,16 +255,22 @@ function unknownKeys(
     if (known.includes(key)) continue;
     const suggestion = closestName(key, known);
     const hint = suggestion
-      ? `Did you mean "${suggestion}"?`
-      : `Its properties: ${known.filter(name => name !== '$schema').join(', ')}.`;
-    found.push({
-      level,
-      code: 'unknown-property',
-      message: `${where === undefined ? '' : `${where}${key}: `}"${key}" is not a property of ${of}: nothing reads it. ${hint}`,
-      path: at(key),
-      caseIndex,
-      ...(suggestion ? { suggestion } : {})
-    });
+      ? say('test.didYouMean', { suggestion })
+      : say('test.itsProperties', {
+          names: list(
+            known.filter(name => name !== '$schema'),
+            'comma'
+          )
+        });
+    const owner = say(OWNER_KEYS[of]);
+    found.push(
+      problemOf(
+        { level, code: 'unknown-property', path: at(key), caseIndex, ...(suggestion ? { suggestion } : {}) },
+        where === undefined
+          ? say('test.unknownProperty', { key, of: owner, hint })
+          : say('test.unknownPropertyAt', { where: `${where}${key}`, key, of: owner, hint })
+      )
+    );
   }
 }
 
@@ -241,49 +288,37 @@ function checkExpectation(
   const checkStatus = (status: unknown, at: JsonPath, label: string): void => {
     if (typeof status === 'string' && !statuses.includes(status)) {
       const suggestion = closestName(status, statuses);
-      found.push({
-        level: 'error',
-        code: 'invalid-expect',
-        message: `${label}: "${status}" is no status of a ${kind} (${statuses.join(', ')}): it never matches.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
-        path: at,
-        caseIndex,
-        ...(suggestion ? { suggestion } : {})
-      });
+      found.push(
+        problemOf(
+          { level: 'error', code: 'invalid-expect', path: at, caseIndex, ...(suggestion ? { suggestion } : {}) },
+          withSuggestion(
+            say(kind === 'process' ? 'test.notProcessStatus' : 'test.notRowStatus', {
+              label,
+              status,
+              statuses: list(statuses, 'comma')
+            }),
+            suggestion
+          )
+        )
+      );
     }
   };
   if (typeof expected === 'string') return checkStatus(expected, path, where);
   if (!isObject(expected)) {
-    found.push({
-      level: 'error',
-      code: 'invalid-expect',
-      message: `${where}: what is expected is a status (a text, as "end") or an object ({ "status": "end", ... }), but it is ${show(expected)}`,
-      path,
-      caseIndex
-    });
+    found.push(
+      problemOf(
+        { level: 'error', code: 'invalid-expect', path, caseIndex },
+        say('test.expectationShape', { where, value: shown(expected) })
+      )
+    );
     return;
   }
   checkStatus(expected.status, [...path, 'status'], `${where}.status`);
   if (kind === 'process') {
-    unknownKeys(
-      expected,
-      TEST_PROCESS_PROPERTIES,
-      'what a test expects of a process (it is compared with nothing and fails)',
-      key => [...path, key],
-      `${where}.`,
-      caseIndex,
-      found
-    );
+    unknownKeys(expected, TEST_PROCESS_PROPERTIES, 'process', key => [...path, key], `${where}.`, caseIndex, found);
     return;
   }
-  unknownKeys(
-    expected,
-    TEST_ROW_PROPERTIES,
-    'what a test expects of a row',
-    key => [...path, key],
-    `${where}.`,
-    caseIndex,
-    found
-  );
+  unknownKeys(expected, TEST_ROW_PROPERTIES, 'row', key => [...path, key], `${where}.`, caseIndex, found);
   checkExecution(expected, `${where}.`, path, forEachList, caseIndex, found);
 }
 
@@ -299,13 +334,12 @@ function checkExecution(
   const { processes, rows } = expected;
   if (processes !== undefined) {
     if (!isObject(processes)) {
-      found.push({
-        level: 'error',
-        code: 'invalid-expect',
-        message: `${where}processes: what is expected of the processes must be an object, by id ({ "LOAD": "end" }), but it is ${show(processes)}`,
-        path: [...path, 'processes'],
-        caseIndex
-      });
+      found.push(
+        problemOf(
+          { level: 'error', code: 'invalid-expect', path: [...path, 'processes'], caseIndex },
+          say('test.processesShape', { where: `${where}processes`, value: shown(processes) })
+        )
+      );
     } else {
       for (const [id, value] of Object.entries(processes))
         checkExpectation(
@@ -322,13 +356,12 @@ function checkExecution(
   if (rows === undefined) return;
   if (forEachList) {
     if (!Array.isArray(rows)) {
-      found.push({
-        level: 'error',
-        code: 'invalid-expect',
-        message: `${where}rows: the run of the rows of a for_each is a list of rows: "rows" must be a list, one element per row`,
-        path: [...path, 'rows'],
-        caseIndex
-      });
+      found.push(
+        problemOf(
+          { level: 'error', code: 'invalid-expect', path: [...path, 'rows'], caseIndex },
+          say('test.rowsList', { where: `${where}rows` })
+        )
+      );
       return;
     }
     rows.forEach((row, index) =>
@@ -344,24 +377,22 @@ function checkExecution(
     return;
   }
   if (!isObject(rows)) {
-    found.push({
-      level: 'error',
-      code: 'invalid-expect',
-      message: `${where}rows: what is expected of the rows must be an object, by process ({ "PER": [...] }), but it is ${show(rows)}`,
-      path: [...path, 'rows'],
-      caseIndex
-    });
+    found.push(
+      problemOf(
+        { level: 'error', code: 'invalid-expect', path: [...path, 'rows'], caseIndex },
+        say('test.rowsShape', { where: `${where}rows`, value: shown(rows) })
+      )
+    );
     return;
   }
   for (const [id, list] of Object.entries(rows)) {
     if (!Array.isArray(list)) {
-      found.push({
-        level: 'error',
-        code: 'invalid-expect',
-        message: `${where}rows.${id}: what is expected of the rows must be a list, one element per row`,
-        path: [...path, 'rows', id],
-        caseIndex
-      });
+      found.push(
+        problemOf(
+          { level: 'error', code: 'invalid-expect', path: [...path, 'rows', id], caseIndex },
+          say('test.rowsOfList', { where: `${where}rows.${id}` })
+        )
+      );
       continue;
     }
     list.forEach((row, index) =>
@@ -384,59 +415,56 @@ function caseProblems(info: Omit<TestCaseInfo, 'problems'>): TestProblem[] {
   // Where an effective property is written.
   const at = (key: string): JsonPath => (info.sources[key] === 'shared' ? [key] : [...info.path, key]);
   if (!info.target) {
-    found.push({
-      level: 'error',
-      code: 'no-chain',
-      message: 'The test needs "chain": the chain to run.',
-      path: info.sources.chain === 'shared' ? ['chain'] : info.path,
-      caseIndex: index
-    });
+    found.push(
+      problemOf(
+        {
+          level: 'error',
+          code: 'no-chain',
+          path: info.sources.chain === 'shared' ? ['chain'] : info.path,
+          caseIndex: index
+        },
+        say('test.noChain')
+      )
+    );
   }
-  unknownKeys(effective, TEST_CASE_PROPERTIES, 'a test', at, undefined, index, found);
+  unknownKeys(effective, TEST_CASE_PROPERTIES, 'case', at, undefined, index, found);
 
   if (effective.at !== undefined && Number.isNaN(new Date(effective.at as string).getTime())) {
-    found.push({
-      level: 'error',
-      code: 'invalid-at',
-      message: `Invalid "at" (${String(effective.at)}): a date, in ISO 8601.`,
-      path: at('at'),
-      caseIndex: index
-    });
+    found.push(
+      problemOf(
+        { level: 'error', code: 'invalid-at', path: at('at'), caseIndex: index },
+        say('test.invalidAt', { at: String(effective.at) })
+      )
+    );
   }
 
   if (info.forEach !== undefined) {
     if (effective.items === undefined && effective.item === undefined) {
-      found.push({
-        level: 'error',
-        code: 'rows-needed',
-        message: 'The test of the rows of a for_each needs the rows: "item" (one) or "items" (a list).',
-        path: info.path,
-        caseIndex: index
-      });
+      found.push(
+        problemOf({ level: 'error', code: 'rows-needed', path: info.path, caseIndex: index }, say('test.rowsNeeded'))
+      );
     }
   } else {
     for (const key of ['item', 'items'])
       if (effective[key] !== undefined) {
-        found.push({
-          level: 'warning',
-          code: 'rows-not-read',
-          message: `"${key}" is read only when "chain" is "CHAIN/PROCESS" (the rows of a for_each); here nothing reads it.`,
-          path: at(key),
-          caseIndex: index
-        });
+        found.push(
+          problemOf(
+            { level: 'warning', code: 'rows-not-read', path: at(key), caseIndex: index },
+            say('test.rowsNotRead', { key })
+          )
+        );
       }
   }
 
   // simulate: answers by process id.
   const simulate = effective.simulate;
   if (simulate !== undefined && !isObject(simulate)) {
-    found.push({
-      level: 'error',
-      code: 'invalid-simulate',
-      message: `"simulate" must be an object, by process id, but it is ${show(simulate)}`,
-      path: at('simulate'),
-      caseIndex: index
-    });
+    found.push(
+      problemOf(
+        { level: 'error', code: 'invalid-simulate', path: at('simulate'), caseIndex: index },
+        say('test.simulateShape', { value: shown(simulate) })
+      )
+    );
   } else if (isObject(simulate)) {
     for (const [id, answer] of Object.entries(simulate)) {
       const base: JsonPath = info.simulateSources[id] === 'shared' ? ['simulate', id] : [...info.path, 'simulate', id];
@@ -445,19 +473,18 @@ function caseProblems(info: Omit<TestCaseInfo, 'problems'>): TestProblem[] {
         const path = Array.isArray(answer) ? [...base, position] : base;
         if (item === null && !Array.isArray(answer)) return;
         if (!isObject(item)) {
-          found.push({
-            level: 'error',
-            code: 'invalid-simulate',
-            message: `simulate.${id}: an answer is an object ({}, { "msg_output": ... }, { "error": ... }), but it is ${show(item)}`,
-            path,
-            caseIndex: index
-          });
+          found.push(
+            problemOf(
+              { level: 'error', code: 'invalid-simulate', path, caseIndex: index },
+              say('test.answerShape', { where: `simulate.${id}`, value: shown(item) })
+            )
+          );
           return;
         }
         unknownKeys(
           item,
           SIMULATION_ANSWER_PROPERTIES,
-          'a simulated answer (the process ends as if it were not written)',
+          'answer',
           key => [...path, key],
           `simulate.${id}.`,
           index,
@@ -471,53 +498,46 @@ function caseProblems(info: Omit<TestCaseInfo, 'problems'>): TestProblem[] {
   const expected = effective.expect;
   if (expected === undefined) return found;
   if (!isObject(expected)) {
-    found.push({
-      level: 'error',
-      code: 'invalid-expect',
-      message: `expect: what a test expects must be an object ({ "status": "end", ... }), but it is ${show(expected)}`,
-      path: at('expect'),
-      caseIndex: index
-    });
+    found.push(
+      problemOf(
+        { level: 'error', code: 'invalid-expect', path: at('expect'), caseIndex: index },
+        say('test.expectShape', { value: shown(expected) })
+      )
+    );
     return found;
   }
   const expectPath = at('expect');
-  unknownKeys(
-    expected,
-    TEST_EXPECT_PROPERTIES,
-    'what a test expects',
-    key => [...expectPath, key],
-    'expect.',
-    index,
-    found
-  );
+  unknownKeys(expected, TEST_EXPECT_PROPERTIES, 'expect', key => [...expectPath, key], 'expect.', index, found);
   if (typeof expected.status === 'string' && !TEST_CHAIN_STATUSES.includes(expected.status)) {
     const suggestion = closestName(expected.status, TEST_CHAIN_STATUSES);
-    found.push({
-      level: 'error',
-      code: 'invalid-expect',
-      message: `expect.status: "${expected.status}" is no status of a chain (end, error): it never matches.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
-      path: [...expectPath, 'status'],
-      caseIndex: index,
-      ...(suggestion ? { suggestion } : {})
-    });
+    found.push(
+      problemOf(
+        {
+          level: 'error',
+          code: 'invalid-expect',
+          path: [...expectPath, 'status'],
+          caseIndex: index,
+          ...(suggestion ? { suggestion } : {})
+        },
+        withSuggestion(say('test.notChainStatus', { status: expected.status }), suggestion)
+      )
+    );
   }
   if (expected.notifications !== undefined && !Array.isArray(expected.notifications)) {
-    found.push({
-      level: 'error',
-      code: 'invalid-expect',
-      message: `expect.notifications: what is expected of the notifications must be a list ([{ "event": "on_end", ... }]), but it is ${show(expected.notifications)}`,
-      path: [...expectPath, 'notifications'],
-      caseIndex: index
-    });
+    found.push(
+      problemOf(
+        { level: 'error', code: 'invalid-expect', path: [...expectPath, 'notifications'], caseIndex: index },
+        say('test.notificationsShape', { value: shown(expected.notifications) })
+      )
+    );
   }
   if (info.forEach !== undefined && expected.processes !== undefined) {
-    found.push({
-      level: 'error',
-      code: 'invalid-expect',
-      message: `expect.processes cannot be examined: the run of ${info.target} is a list of rows (the rows of a for_each). Write what is expected of the processes of each row in "rows": [{ "processes": { ... } }, ...].`,
-      path: [...expectPath, 'processes'],
-      caseIndex: index
-    });
+    found.push(
+      problemOf(
+        { level: 'error', code: 'invalid-expect', path: [...expectPath, 'processes'], caseIndex: index },
+        say('test.processesOfRows', { target: String(info.target) })
+      )
+    );
   }
   checkExecution(
     info.forEach !== undefined ? { rows: expected.rows } : expected,
@@ -542,31 +562,33 @@ export function parseTestFile(text: string, fileId: string): TestFileInfo {
   });
   if (parsed.value === undefined || parsed.errors.length > 0) {
     const first = parsed.errors[0];
-    return empty({
-      level: 'error',
-      code: 'unreadable-file',
-      message: first
-        ? `Test file ${fileId}: not valid JSON (line ${first.line}, column ${first.column}): ${first.message}.`
-        : `Test file ${fileId}: it is empty.`,
-      path: []
-    });
+    return empty(
+      problemOf(
+        { level: 'error', code: 'unreadable-file', path: [] },
+        first
+          ? say('test.invalidJson', {
+              file: fileId,
+              line: String(first.line),
+              column: String(first.column),
+              error: first.message
+            })
+          : say('test.emptyFile', { file: fileId })
+      )
+    );
   }
   const root = parsed.value;
   if (!isObject(root)) {
-    return empty({
-      level: 'error',
-      code: 'not-an-object',
-      message: `Test file ${fileId}: it must be an object, with "chain" and what to simulate.`,
-      path: []
-    });
+    return empty(
+      problemOf({ level: 'error', code: 'not-an-object', path: [] }, say('test.fileNotObject', { file: fileId }))
+    );
   }
   if (root.tests !== undefined && !Array.isArray(root.tests)) {
-    return empty({
-      level: 'error',
-      code: 'tests-not-a-list',
-      message: `Test file ${fileId}: "tests" must be a list of cases.`,
-      path: ['tests']
-    });
+    return empty(
+      problemOf(
+        { level: 'error', code: 'tests-not-a-list', path: ['tests'] },
+        say('test.testsNotList', { file: fileId })
+      )
+    );
   }
   const multi = Array.isArray(root.tests);
   const shared: Record<string, unknown> = {};
@@ -598,32 +620,34 @@ export function parseTestFile(text: string, fileId: string): TestFileInfo {
     const name = effective.name ? String(effective.name) : `case ${position + 1}`;
     const target = effective.chain ? String(effective.chain) : null;
     const [chain, forEach] = target ? target.split('/') : [null, undefined];
-    const info: Omit<TestCaseInfo, 'problems'> = {
-      fileId,
-      index,
-      path,
-      name,
-      named: Boolean(effective.name),
-      target,
-      chain: chain || null,
-      ...(forEach !== undefined ? { forEach } : {}),
-      effective,
-      sources,
-      simulateSources,
-      own
-    };
+    const info: Omit<TestCaseInfo, 'problems'> = addTexts(
+      {
+        fileId,
+        index,
+        path,
+        name,
+        named: Boolean(effective.name),
+        target,
+        chain: chain || null,
+        ...(forEach !== undefined ? { forEach } : {}),
+        effective,
+        sources,
+        simulateSources,
+        own
+      },
+      effective.name ? {} : { name: say('test.caseName', { n: position + 1 }) }
+    );
     const found = caseProblems(info);
     if (!isObject(item)) {
-      found.unshift({
-        level: 'error',
-        code: 'case-not-an-object',
-        message: `tests[${position}]: a case must be an object, but it is ${show(item)}`,
-        path,
-        caseIndex: index
-      });
+      found.unshift(
+        problemOf(
+          { level: 'error', code: 'case-not-an-object', path, caseIndex: index },
+          say('test.caseNotObject', { where: `tests[${position}]`, value: shown(item) })
+        )
+      );
     }
     problems.push(...found);
-    return { ...info, problems: found };
+    return copyTexts(info, { ...info, problems: found });
   });
   return { fileId, multi, shared, cases, problems };
 }
@@ -665,12 +689,10 @@ interface LoadedTest {
 
 function loadTest(doc: TestDocument): LoadedTest | Refusal {
   const parsed = parseDocument(doc.text);
-  if (!parsed.ok)
-    return refuse('invalid-document', 'The file is not valid JSON (or has duplicate keys): edit it as text first.');
-  if (!isObject(parsed.value))
-    return refuse('invalid-document', 'A test file must be an object: edit it as text first.');
+  if (!parsed.ok) return refuse('invalid-document', say('kit.invalidJson'));
+  if (!isObject(parsed.value)) return refuse('invalid-document', say('test.mustBeObject'));
   if (parsed.value.tests !== undefined && !Array.isArray(parsed.value.tests))
-    return refuse('invalid-document', '"tests" must be a list of cases: edit it as text first.');
+    return refuse('invalid-document', say('test.mustBeList'));
   return {
     doc,
     root: parsed.value,
@@ -684,13 +706,16 @@ const isTestRefusal = (value: unknown): value is Refusal => isObject(value) && v
 function caseOf(loaded: LoadedTest, caseIndex: number): TestCaseInfo | Refusal {
   if (!loaded.multi) {
     if (caseIndex === -1 || caseIndex === 0) return loaded.info.cases[0];
-    return refuse('not-found', `The file has one case (index -1): there is no case ${caseIndex}.`);
+    return refuse('not-found', say('test.oneCase', { index: String(caseIndex) }));
   }
   const found = loaded.info.cases[caseIndex];
   if (!found)
-    return refuse('not-found', `The file has ${loaded.info.cases.length} case(s): there is no case ${caseIndex}.`);
+    return refuse(
+      'not-found',
+      say('test.noCase', { cases: String(loaded.info.cases.length), index: String(caseIndex) })
+    );
   if (!isObject((loaded.root.tests as unknown[])[caseIndex]))
-    return refuse('invalid-document', `tests[${caseIndex}] is not an object: edit it as text first.`);
+    return refuse('invalid-document', say('test.caseNotObjectEdit', { where: `tests[${caseIndex}]` }));
   return found;
 }
 
@@ -723,16 +748,21 @@ function setValueEdits(loaded: LoadedTest, path: JsonPath, value: unknown): Json
   return [{ op: 'set', path: [...existing, missing[0]], value: wrapped, ...(order ? { order } : {}) }];
 }
 
-function done(loaded: LoadedTest, edits: JsonEdit[], summary: string, extra: { key?: string } = {}): OperationResult {
+function done(
+  loaded: LoadedTest,
+  edits: JsonEdit[],
+  summary: ModelText,
+  extra: { key?: string } = {}
+): OperationResult {
   if (edits.length > 0) {
     try {
       const after = applyEdits(loaded.doc.text, edits, STABLE);
       if (!parseDocument(after).ok) throw new Error('the result is not valid JSON');
     } catch (error) {
-      return refuse('invalid-value', `The edit does not fit the file: ${(error as Error).message}`);
+      return refuse('invalid-value', say('kit.editDoesNotFit', { error: (error as Error).message }));
     }
   }
-  return { ok: true, edits, summary, ...extra };
+  return doneResult(edits, summary, extra);
 }
 
 const clone = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
@@ -781,9 +811,8 @@ function caseFieldEdits(
   value: unknown,
   level: TestLevel
 ): JsonEdit[] | Refusal {
-  if (path.length === 0 || typeof path[0] !== 'string')
-    return refuse('invalid-value', 'Give the property of the case to set (["at"], ["custom_values", "X"]…).');
-  if (path[0] === 'tests') return refuse('protected-field', '"tests" is the list of cases: use addCase / removeCase.');
+  if (path.length === 0 || typeof path[0] !== 'string') return refuse('invalid-value', say('test.giveProperty'));
+  if (path[0] === 'tests') return refuse('protected-field', say('test.testsProtected'));
   const base = casePath(loaded, info, level);
   const top = path[0];
   const holder: Record<string, unknown> = base.length === 0 ? loaded.root : info.own;
@@ -815,7 +844,8 @@ export interface SetLevelOptions {
 
 function levelOf(loaded: LoadedTest, options: SetLevelOptions | undefined): TestLevel | Refusal {
   const level = options?.level ?? 'case';
-  if (level !== 'case' && level !== 'shared') return refuse('invalid-value', `Unknown level "${String(level)}".`);
+  if (level !== 'case' && level !== 'shared')
+    return refuse('invalid-value', say('test.unknownLevel', { level: String(level) }));
   return level;
 }
 
@@ -838,21 +868,23 @@ export function setCaseField(
   const level = levelOf(loaded, options);
   if (isTestRefusal(level)) return level;
   if (path[0] === 'chain' && value !== undefined && (typeof value !== 'string' || value === ''))
-    return refuse('invalid-value', '"chain" is a chain id, or CHAIN/PROCESS.');
+    return refuse('invalid-value', say('test.chainValue'));
   const edits = caseFieldEdits(loaded, info, path, value, level);
   if (isTestRefusal(edits)) return edits;
-  const where = level === 'shared' && loaded.multi ? 'every case' : info.name;
+  const where = level === 'shared' && loaded.multi ? say('test.everyCase') : textOf(info, 'name');
   const what = path.map(segment => (typeof segment === 'number' ? `[${segment}]` : segment)).join('.');
-  return done(loaded, edits, `${value === undefined ? 'Removed' : 'Set'} ${what} of ${where}.`);
+  return done(loaded, edits, say(value === undefined ? 'test.removedField' : 'test.setField', { what, where }));
 }
 
-function answerProblem(answer: unknown): string | null {
-  const one = (item: unknown): string | null => {
-    if (!isObject(item)) return `an answer is an object ({}, { "msg_output": … }, { "error": … }), not ${show(item)}`;
+function answerProblem(answer: unknown): ModelText | null {
+  const one = (item: unknown): ModelText | null => {
+    if (!isObject(item)) return say('test.answerNotObject', { value: shown(item) });
     for (const key of Object.keys(item)) {
       if (SIMULATION_ANSWER_PROPERTIES.includes(key)) continue;
       const suggestion = closestName(key, SIMULATION_ANSWER_PROPERTIES);
-      return `"${key}" is not read in an answer${suggestion ? `: did you mean "${suggestion}"?` : ` (${SIMULATION_ANSWER_PROPERTIES.join(', ')})`}`;
+      return suggestion
+        ? say('test.answerKeySuggestion', { key, suggestion })
+        : say('test.answerKey', { key, names: list(SIMULATION_ANSWER_PROPERTIES, 'comma') });
     }
     return null;
   };
@@ -880,17 +912,16 @@ export function setSimulation(
   answer: unknown,
   options?: SetLevelOptions
 ): OperationResult {
-  if (typeof processId !== 'string' || processId === '')
-    return refuse('invalid-value', 'Give the id of the process to simulate (or "*").');
+  if (typeof processId !== 'string' || processId === '') return refuse('invalid-value', say('test.giveProcess'));
   const problem = answerProblem(answer);
-  if (problem) return refuse('invalid-value', `simulate.${processId}: ${problem}.`);
+  if (problem) return refuse('invalid-value', say('test.answerProblem', { where: `simulate.${processId}`, problem }));
   const result = setCaseField(doc, caseIndex, ['simulate', processId], answer, options);
   if (!result.ok || answer !== undefined) return result;
   const loaded = loadTest(doc) as LoadedTest;
   const info = caseOf(loaded, caseIndex) as TestCaseInfo;
   const level = options?.level ?? 'case';
   if (level === 'case' && loaded.multi && info.simulateSources[processId] === 'shared')
-    result.summary += ` The shared answer of ${processId} still applies (null leaves it without simulation).`;
+    return addToSummary(result, say('test.sharedStillApplies', { id: processId }));
   return result;
 }
 
@@ -909,10 +940,10 @@ export function setExpectation(
   if (typeof value === 'string') {
     const allowed = statusesAt(path);
     if (allowed && !allowed.includes(value))
-      return refuse('invalid-value', `"${value}" is not a status here: ${allowed.join(', ')}.`);
+      return refuse('invalid-value', say('test.notStatusHere', { value, statuses: list(allowed, 'comma') }));
   }
   if (path.length === 0 && value !== undefined && !isObject(value))
-    return refuse('invalid-value', '"expect" is an object ({ "status": "end", ... }).');
+    return refuse('invalid-value', say('test.expectIsObject'));
   return setCaseField(doc, caseIndex, ['expect', ...path], value, options);
 }
 
@@ -943,18 +974,18 @@ export function renameCase(doc: TestDocument, caseIndex: number, name: string): 
   if (isTestRefusal(loaded)) return loaded;
   const info = caseOf(loaded, caseIndex);
   if (isTestRefusal(info)) return info;
-  if (typeof name !== 'string') return refuse('invalid-value', 'A name is a text.');
+  if (typeof name !== 'string') return refuse('invalid-value', say('test.nameIsText'));
   const clean = name.trim();
   if (clean !== '' && namesOf(loaded.info, info.index).includes(clean))
-    return refuse('duplicate-id', `Another case of the file is named "${clean}".`);
+    return refuse('duplicate-id', say('test.nameTaken', { name: clean }));
   const path = [...info.path, 'name'];
   if (clean === '') {
-    if (!Object.hasOwn(info.own, 'name')) return done(loaded, [], 'The case has no name of its own.');
-    return done(loaded, [{ op: 'remove', path }], `Removed the name of ${info.name}.`);
+    if (!Object.hasOwn(info.own, 'name')) return done(loaded, [], say('test.noOwnName'));
+    return done(loaded, [{ op: 'remove', path }], say('test.nameRemoved', { name: textOf(info, 'name') }));
   }
   const edit =
     typeof info.own.name === 'string' ? stringEdit(doc.text, path, path, clean) : setValueEdits(loaded, path, clean)[0];
-  return done(loaded, [edit], `Renamed ${info.name} to ${clean}.`);
+  return done(loaded, [edit], say('test.caseRenamed', { from: textOf(info, 'name'), to: clean }));
 }
 
 /** Properties of a single-case file that stay outside `tests` when it becomes a list (nothing reads them per case). */
@@ -979,18 +1010,18 @@ export function addCase(
 ): OperationResult {
   const loaded = loadTest(doc);
   if (isTestRefusal(loaded)) return loaded;
-  if (!isObject(testCase)) return refuse('invalid-value', 'A case is an object.');
-  if (testCase.tests !== undefined) return refuse('invalid-value', 'A case has no "tests".');
-  const label = testCase.name ? `"${String(testCase.name)}"` : 'a case';
+  if (!isObject(testCase)) return refuse('invalid-value', say('test.caseIsObject'));
+  if (testCase.tests !== undefined) return refuse('invalid-value', say('test.caseHasNoTests'));
+  const label = testCase.name ? say('test.quotedName', { name: String(testCase.name) }) : say('test.aCase');
   if (testCase.name && namesOf(loaded.info).includes(String(testCase.name)))
-    return refuse('duplicate-id', `Another case of the file is named "${String(testCase.name)}".`);
+    return refuse('duplicate-id', say('test.nameTaken', { name: String(testCase.name) }));
 
   if (loaded.multi) {
     const shared = loaded.info.shared;
     const own = withoutShared(testCase, shared);
     const list = loaded.root.tests as unknown[];
     const at = options.index === undefined || options.index > list.length ? list.length : Math.max(0, options.index);
-    return done(loaded, [{ op: 'insert', path: ['tests'], index: at, value: own }], `Added ${label}.`, {
+    return done(loaded, [{ op: 'insert', path: ['tests'], index: at, value: own }], say('test.added', { label }), {
       key: String(at)
     });
   }
@@ -1011,7 +1042,7 @@ export function addCase(
   const added = withoutShared(testCase, shared);
   const list = options.index === 0 ? [added, first] : [first, added];
   edits.push({ op: 'set', path: ['tests'], value: list, order: TEST_CASE_KEY_ORDER });
-  return done(loaded, edits, `Added ${label}: the file is now a list of cases.`, {
+  return done(loaded, edits, say('test.addedNowList', { label }), {
     key: String(options.index === 0 ? 0 : 1)
   });
 }
@@ -1041,10 +1072,9 @@ export function removeCase(doc: TestDocument, caseIndex: number): OperationResul
   if (isTestRefusal(loaded)) return loaded;
   const info = caseOf(loaded, caseIndex);
   if (isTestRefusal(info) && info.reason === 'not-found') return info;
-  if (!loaded.multi || (loaded.root.tests as unknown[]).length <= 1)
-    return refuse('rule', 'It is the only case of the file: delete the file instead.');
-  const name = isTestRefusal(info) ? `case ${caseIndex + 1}` : info.name;
-  return done(loaded, [{ op: 'removeItem', path: ['tests'], index: caseIndex }], `Removed ${name}.`);
+  if (!loaded.multi || (loaded.root.tests as unknown[]).length <= 1) return refuse('rule', say('test.onlyCase'));
+  const name = isTestRefusal(info) ? say('test.caseName', { n: caseIndex + 1 }) : textOf(info, 'name');
+  return done(loaded, [{ op: 'removeItem', path: ['tests'], index: caseIndex }], say('test.removed', { name }));
 }
 
 /**
@@ -1059,13 +1089,17 @@ export function duplicateCase(doc: TestDocument, caseIndex: number, name?: strin
   const taken = namesOf(loaded.info);
   let copyName = name?.trim() || `${info.name} (copy)`;
   if (!name?.trim()) for (let n = 2; taken.includes(copyName); n++) copyName = `${info.name} (copy ${n})`;
-  if (taken.includes(copyName)) return refuse('duplicate-id', `Another case of the file is named "${copyName}".`);
+  if (taken.includes(copyName)) return refuse('duplicate-id', say('test.nameTaken', { name: copyName }));
   const copy: Record<string, unknown> = { ...clone(info.own), name: copyName };
   if (!loaded.multi) {
     for (const key of FILE_LEVEL_KEYS) delete copy[key];
     const result = addCase(doc, copy);
-    if (result.ok) result.summary = `Duplicated ${info.name} as ${copyName}: the file is now a list of cases.`;
-    return result;
+    if (!result.ok) return result;
+    return doneResult(
+      result.edits,
+      say('test.duplicatedNowList', { from: textOf(info, 'name'), to: copyName }),
+      result.key === undefined ? {} : { key: result.key }
+    );
   }
   // (key order of the case kept; the name where the case has it, else in its canonical place)
   const ordered: Record<string, unknown> = {};
@@ -1078,7 +1112,7 @@ export function duplicateCase(doc: TestDocument, caseIndex: number, name?: strin
   return done(
     loaded,
     [{ op: 'insert', path: ['tests'], index: info.index + 1, value: ordered }],
-    `Duplicated ${info.name} as ${copyName}.`,
+    say('test.duplicated', { from: textOf(info, 'name'), to: copyName }),
     { key: String(info.index + 1) }
   );
 }
@@ -1100,14 +1134,20 @@ export interface CreateTestFileInput {
 
 /** Why a path cannot be a new test file, or null. */
 export function testFilePathProblem(project: ProjectModel, filePath: string): string | null {
+  const problem = testFilePathProblemText(project, filePath);
+  return problem ? englishText(problem) : null;
+}
+
+/** `testFilePathProblem`, as a text of the model. */
+export function testFilePathProblemText(project: ProjectModel, filePath: string): ModelText | null {
   const clean = normalize(filePath);
   if (filePath.startsWith('/') || /^[A-Za-z]:/.test(filePath) || clean.startsWith('..') || clean === '')
-    return `"${filePath}" is outside the project: give a path inside it, such as tests/<name>.test.json.`;
+    return say('file.outsideProject', { path: filePath, example: 'tests/<name>.test.json' });
   if (!clean.endsWith('.test.json') || clean.split('/').pop() === '.test.json')
-    return `"${filePath}" is not a test file: its name must end in .test.json.`;
+    return say('test.notTestFile', { path: filePath });
   if (clean.split('/').some(part => part === 'node_modules' || part.startsWith('.')))
-    return `"${filePath}" is under node_modules or a dot-folder: runnerty test never looks there.`;
-  if (project.documents.has(clean)) return `${clean} already exists.`;
+    return say('test.hiddenFolder', { path: filePath });
+  if (project.documents.has(clean)) return say('file.exists', { path: clean });
   return null;
 }
 
@@ -1127,22 +1167,18 @@ function testFolder(project: ProjectModel, chain: ProjectChain): string {
 function targetOf(
   project: ProjectModel,
   target: string
-):
-  | { chain: ProjectChain; forEach?: ProcessEntry }
-  | { ok: false; reason: 'not-found' | 'invalid-value'; message: string } {
-  if (typeof target !== 'string' || target === '')
-    return { ok: false, reason: 'invalid-value', message: 'Give the chain to test: its id, or CHAIN/PROCESS.' };
+): { chain: ProjectChain; forEach?: ProcessEntry } | ScaffoldRefusal {
+  const fail = (reason: ScaffoldRefusal['reason'], message: ModelText): ScaffoldRefusal =>
+    withText({ ok: false as const, reason }, { message });
+  if (typeof target !== 'string' || target === '') return fail('invalid-value', say('test.giveChain'));
   const [chainId, processId, ...more] = target.split('/');
-  if (more.length > 0)
-    return { ok: false, reason: 'invalid-value', message: `"${target}": a test runs CHAIN or CHAIN/PROCESS.` };
+  if (more.length > 0) return fail('invalid-value', say('test.badTarget', { target }));
   const chain = findChain(project, chainId);
-  if (!chain) return { ok: false, reason: 'not-found', message: `There is no chain "${chainId}".` };
-  if (!chain.value)
-    return { ok: false, reason: 'not-found', message: `The chain ${chainId} cannot be read: edit it as text first.` };
+  if (!chain) return fail('not-found', say('rename.noChain', { id: chainId }));
+  if (!chain.value) return fail('not-found', say('rename.unreadableChain', { id: chainId }));
   if (processId === undefined) return { chain };
   const entry = indexChain(chain.value).main.find(item => item.id === processId && item.forEach !== null);
-  if (!entry)
-    return { ok: false, reason: 'not-found', message: `The chain ${chainId} has no for_each process ${processId}.` };
+  if (!entry) return fail('not-found', say('test.noForEach', { chain: chainId, process: processId }));
   return { chain, forEach: entry };
 }
 
@@ -1155,10 +1191,10 @@ function targetOf(
  */
 export function createTestFile(project: ProjectModel, input: CreateTestFileInput): ProjectOperationResult {
   const target = targetOf(project, input.chain);
-  if ('ok' in target) return refuseProject(target.reason, target.message);
+  if ('ok' in target) return refuseProject(target.reason, textOf(target, 'message'));
   let fileId: string;
   if (input.path !== undefined) {
-    const problem = testFilePathProblem(project, input.path);
+    const problem = testFilePathProblemText(project, input.path);
     if (problem) return refuseProject('invalid-value', problem);
     fileId = normalize(input.path);
   } else {
@@ -1168,23 +1204,25 @@ export function createTestFile(project: ProjectModel, input: CreateTestFileInput
     for (let n = 2; project.documents.has(fileId); n++) fileId = `${base}-${n}.test.json`;
   }
   const scaffold = scaffoldCase(project, input.chain, { name: input.name });
-  if (!scaffold.ok) return refuseProject(scaffold.reason, scaffold.message);
+  if (!scaffold.ok) return refuseProject(scaffold.reason, textOf(scaffold, 'message'));
   const { chain: _chain, ...first } = scaffold.testCase;
   if (input.simulate !== undefined) first.simulate = input.simulate;
   if (input.expect !== undefined) first.expect = input.expect;
   const set = changeSet(project);
   set.create.push({ fileId, kind: 'test', text: formatJson({ chain: input.chain, tests: [first] }) });
-  return finishProject(set, `Created the test ${fileId} for ${input.chain}.`, { chain: target.chain.id ?? undefined });
+  return finishProject(set, say('test.fileCreated', { file: fileId, chain: input.chain }), {
+    chain: target.chain.id ?? undefined
+  });
 }
 
 /** Deletes a test file (`remove`). Refuses `not-found` for what is not a test file of the project, `read-only`. */
 export function deleteTestFile(project: ProjectModel, fileId: string): ProjectOperationResult {
   const document = project.documents.get(fileId);
   if (!document || document.kind !== 'test')
-    return refuseProject('not-found', `${fileId} is not a test file of the project.`);
+    return refuseProject('not-found', say('test.notProjectTest', { file: fileId }));
   const set = changeSet(project);
   set.remove.push(fileId);
-  return finishProject(set, `Deleted the test ${fileId}.`);
+  return finishProject(set, say('test.fileDeleted', { file: fileId }));
 }
 
 // ───────────────────────────── Scaffold ─────────────────────────────
@@ -1193,9 +1231,12 @@ export interface ScaffoldOptions {
   name?: string;
 }
 
+/** `texts.message`: the refusal as a text of the model. */
+export type ScaffoldRefusal = { ok: false; reason: 'not-found' | 'invalid-value'; message: string } & Texted;
+
+/** `texts.summary`: the summary as a text of the model. */
 export type ScaffoldResult =
-  | { ok: true; testCase: Record<string, unknown>; summary: string }
-  | { ok: false; reason: 'not-found' | 'invalid-value'; message: string };
+  ({ ok: true; testCase: Record<string, unknown>; summary: string } & Texted) | ScaffoldRefusal;
 
 const EXEC_VALUE = /PROCESS_EXEC_([A-Z0-9_]+)/g;
 // What of a process reads its executor's answer (its own exec does not: it runs before).
@@ -1282,5 +1323,7 @@ export function scaffoldCase(project: ProjectModel, target: string, options: Sca
   testCase.simulate = simulate;
   testCase.expect = { status: 'end' };
   const count = Object.keys(simulate).length;
-  return { ok: true, testCase, summary: `A case for ${target}: ${count} process${count === 1 ? '' : 'es'} simulated.` };
+  return Object.assign(withText({ ok: true as const }, { summary: say('test.scaffold', { target, count }) }), {
+    testCase
+  });
 }

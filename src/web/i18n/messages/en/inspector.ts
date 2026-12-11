@@ -5,7 +5,6 @@ export default {
   // Shared by every part of the inspector.
   remove: 'Remove {name}',
   clear: 'Clear {name}',
-  notInConfig: '{id} (not in config)',
   editAsJson: 'Edit as JSON',
   readOnly: 'This file is read only.',
   'tabs.label': 'Sections',
@@ -123,7 +122,6 @@ export default {
   'onFail.label': 'Chain action on fail',
   'onFail.legacyForm': 'A legacy form ({ "action": … }): edit it as JSON, or replace it.',
   'onFail.inherited': 'Inherited',
-  'onFail.default': 'Default',
   'onFail.legacyValue': '"{value}" is a legacy value (end = abort).',
   'ignoreInFinal.label': 'Leave out of the chain result',
   'ignoreInFinal.help': "Whether this failure is left out of the chain's result. Default: yes with continue, else no.",
@@ -133,7 +131,6 @@ export default {
   'failOnChild.help': 'Fails when a chain or a row it started fails.',
   'queue.remove': 'Remove queue',
   'queue.help': 'Holds a slot of the queue from its start to its end, retries included. Higher priority starts first.',
-  'tri.default': 'Default',
   'tri.inheritedYes': 'Inherited yes',
   'tri.inheritedNo': 'Inherited no',
   'depends.stepFirst':
@@ -240,7 +237,6 @@ export default {
   'forEach.parallel': 'Rows at once',
   'forEach.parallelHelp': 'Empty: one after another.',
   'forEach.onError': 'If a row fails',
-  'forEach.default': 'Default',
   'forEach.onError.abort': 'A failed row stops the rest from starting; the chain fails (the default).',
   'forEach.onError.continue': 'Every row runs; the chain fails at the end if a row failed.',
   'forEach.onError.ignore': 'Every row runs; the chain goes on as if all ended well.',
@@ -398,7 +394,6 @@ export default {
   'chain.concurrence': 'If asked while running',
   'chain.concurrence.wait': 'The new execution waits and runs afterwards, in order.',
   'chain.concurrence.discard': 'The new execution is discarded (the default).',
-  'chain.concurrence.default': 'Default',
   'chain.concurrence.discardOption': 'Discard',
   'chain.concurrence.waitOption': 'Wait',
   'chain.disabled': 'Disabled',
@@ -521,7 +516,6 @@ export default {
   'durable.maxAge': 'Missed max age',
   'durable.maxAgeHelp': 'Older missed ones never run.',
   'durable.fromConfig': 'Now: {value}, from the config.',
-  'durable.configDefault': 'Config default',
   'durable.configDefaultHint': 'Use the one of the config',
 
   // chain/schedule/CronBuilder.tsx

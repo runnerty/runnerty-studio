@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { FileMinus2, FilePen, FilePlus2, GitCompare, TriangleAlert } from 'lucide-react';
 import type { ChangePreview, ProjectOperationResult } from '../../../shared/model/index.ts';
 import type { ProcessReference } from '../../../shared/model/refs.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 import { Badge, Button, Dialog, TooltipProvider, cn } from '../../ui/index.ts';
 import { applyProjectResult, previewProjectResult, type ApplyOptions } from '../chain-editor/useChainEditor.ts';
 
@@ -88,7 +88,7 @@ function ChangesDialog({
         size="lg"
         footer={<Button onClick={() => finish(null)}>{common('action.close')}</Button>}
       >
-        <p className="text-xs leading-relaxed text-fg-2">{result.message}</p>
+        <p className="text-xs leading-relaxed text-fg-2">{modelField(result, 'message')}</p>
         {result.references && result.references.length > 0 && <References references={result.references} />}
       </Dialog>
     );
@@ -118,7 +118,7 @@ function ChangesDialog({
       open={open}
       onOpenChange={next => !next && finish(null)}
       title={options.title}
-      description={options.description ?? result.summary}
+      description={options.description ?? modelField(result, 'summary')}
       icon={<GitCompare />}
       size="lg"
       footer={
@@ -152,7 +152,7 @@ function ChangesDialog({
                 <li key={index} className="grid grid-cols-[48px_minmax(0,1fr)] gap-2 px-3 py-1.5 text-2xs">
                   <span className="tabular text-fg-3">{change.line > 0 ? `:${change.line}` : ''}</span>
                   <div className="min-w-0">
-                    <div className="text-fg-3">{change.what}</div>
+                    <div className="text-fg-3">{modelField(change, 'what')}</div>
                     <div className="truncate font-mono text-error">
                       <span aria-hidden="true" className="mr-1 select-none">
                         −
@@ -230,7 +230,7 @@ function References({ references }: { references: ProcessReference[] }) {
             {reference.fileId}
             {reference.line > 0 ? `:${reference.line}` : ''}
           </span>
-          <span className="min-w-0 truncate font-mono text-fg-3">{reference.text}</span>
+          <span className="min-w-0 truncate font-mono text-fg-3">{modelField(reference, 'text')}</span>
         </li>
       ))}
     </ul>

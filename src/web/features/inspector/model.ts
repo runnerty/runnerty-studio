@@ -20,7 +20,7 @@ import {
   type GraphNode,
   type ProjectModel
 } from '../../../shared/model/index.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, modelField, useLanguage } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { useProject } from '../../client/queries.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
@@ -72,6 +72,7 @@ export function useElementDiagnostics(editor: ChainEditor, node: GraphNode): Fie
   const diagnostics = useDocuments(state => state.validation.diagnostics);
   const { project, chain } = editor;
   const chainPath = editor.graph.path;
+  const language = useLanguage();
   return useMemo(() => {
     const out: FieldDiagnostic[] = [];
     const nodeRelative = node.path.slice(chainPath.length);
@@ -100,11 +101,11 @@ export function useElementDiagnostics(editor: ChainEditor, node: GraphNode): Fie
         path: pathStartsWith(problem.path, node.path) ? pathToString(problem.path.slice(node.path.length)) : '',
         level: problem.level,
         code: problem.code,
-        message: problem.message
+        message: modelField(problem, 'message', language)
       });
     }
     return out;
-  }, [diagnostics, project, chain, chainPath, node]);
+  }, [diagnostics, project, chain, chainPath, node, language]);
 }
 
 // ───────────────────────────── Inheritance ─────────────────────────────

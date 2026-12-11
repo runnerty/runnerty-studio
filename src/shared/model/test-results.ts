@@ -19,6 +19,7 @@ import type {
 import { deepEqual, isObject } from '../jsonedit.ts';
 import { indexChain, type ProcessEntry } from './chain.ts';
 import type { ChainGraph } from './graph.ts';
+import { say, textOf, withText, type Texted } from './messages.ts';
 import type { ProjectModel } from './project.ts';
 import { testFiles, type TestCaseInfo } from './tests.ts';
 
@@ -398,7 +399,8 @@ export function testCoverage(project: ProjectModel, results?: TestCaseResult[]):
 // ───────────────────────────── On the graph ─────────────────────────────
 
 /** What a test run says about one node (the web wraps it in its `NodeRunState`). */
-export interface TestNodeState {
+/** `texts.reason`: set when the reason is words of the Studio (`no rows`, `row N: …`), not of the engine. */
+export interface TestNodeState extends Texted {
   /** `end`, `error`, `ignored`, `skipped` (`not run`: the chain never got to it), `unknown`. */
   status: ProcessRunStatus;
   /** `when` for a process left out by its `when`; the error of a failed one; `row N: …` for a row process. */
@@ -460,7 +462,10 @@ function aggregate(states: (TestNodeState | undefined)[]): TestNodeState | undef
   for (const { state } of present) counts[state!.status] = (counts[state!.status] ?? 0) + 1;
   const node: TestNodeState = { status, counts };
   const first = present.find(item => item.state!.status === status)!;
-  if (first.state!.reason) node.reason = `row ${first.row + 1}: ${first.state!.reason}`;
+  if (first.state!.reason)
+    withText(node, {
+      reason: say('testRun.rowReason', { row: String(first.row + 1), reason: textOf(first.state!, 'reason') })
+    });
   const attempts = present.map(item => item.state!.attempts).filter((value): value is number => value !== undefined);
   if (attempts.length > 0) node.attempts = Math.max(...attempts);
   return node;
@@ -491,7 +496,10 @@ export function outcomeOverlay(graph: ChainGraph, outcome: TestCaseOutcome): Tes
     aggregate(rows.map(row => (isObject(row.processes?.[id]) ? stateOf(row.processes![id]) : undefined)));
   const forEachState = (rows: TestRowOutcome[] | undefined): TestNodeState => {
     if (!rows) return { status: 'skipped' };
-    if (rows.length === 0) return { status: 'end', reason: 'no rows', counts: {} };
+    if (rows.length === 0)
+      return Object.assign(withText({ status: 'end' as ProcessRunStatus }, { reason: say('testRun.noRows') }), {
+        counts: {}
+      });
     return aggregate(rows.map(rowStatus))!;
   };
 

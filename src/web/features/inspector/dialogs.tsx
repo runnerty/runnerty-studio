@@ -7,7 +7,7 @@ import {
   type ProcessReference,
   type ReferenceKind
 } from '../../../shared/model/index.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 import type { MessageKey } from '../../i18n/index.ts';
 import { Button, Dialog, Input, toast } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
@@ -46,7 +46,7 @@ export function ReferenceList({ references }: { references: ProcessReference[] }
           </div>
           <code className="truncate font-mono text-2xs text-fg-2">
             {reference.from ? `${reference.from} · ` : ''}
-            {reference.text}
+            {modelField(reference, 'text')}
           </code>
         </li>
       ))}
@@ -92,7 +92,7 @@ export function RenameDialog({
     if (!chainId) return;
     const result = renameProcessEverywhere(editor.project, chainId, nodeKey, next);
     if (!result.ok && ['invalid-id', 'duplicate-id', 'not-found'].includes(result.reason)) {
-      setError(result.message);
+      setError(modelField(result, 'message'));
       return;
     }
     close();
@@ -200,7 +200,7 @@ export function DeleteDialog({
             disabled={!preview?.ok || !editor.writable}
             onClick={() => {
               if (!preview?.ok) return;
-              const applied = editor.apply(preview, { label: preview.summary });
+              const applied = editor.apply(preview, { label: modelField(preview, 'summary') });
               onOpenChange(false);
               if (!applied.ok) return;
               if (editor.chain.id) useEditorSelection.getState().clear(editor.chain.id);
@@ -208,7 +208,7 @@ export function DeleteDialog({
               if (remaining.length > 0) {
                 toast({
                   tone: 'warning',
-                  title: t('delete.remaining', { summary: preview.summary, count: remaining.length }),
+                  title: t('delete.remaining', { summary: modelField(preview, 'summary'), count: remaining.length }),
                   description: (
                     <ul className="mt-1 flex flex-col gap-0.5 font-mono text-2xs">
                       {remaining.slice(0, 8).map(reference => (
@@ -221,7 +221,7 @@ export function DeleteDialog({
                   ),
                   duration: 12_000
                 });
-              } else toast({ tone: 'success', title: preview.summary });
+              } else toast({ tone: 'success', title: modelField(preview, 'summary') });
             }}
           >
             {common('action.delete')}
@@ -230,7 +230,7 @@ export function DeleteDialog({
       }
     >
       <div className="flex flex-col gap-2">
-        {preview && !preview.ok && <p className="text-xs text-error">{preview.message}</p>}
+        {preview && !preview.ok && <p className="text-xs text-error">{modelField(preview, 'message')}</p>}
         <p className="text-xs text-fg-3">{t('delete.references', { id: currentId || nodeKey })}</p>
         <ReferenceList references={references} />
       </div>

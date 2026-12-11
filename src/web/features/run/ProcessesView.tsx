@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronRight, Copy, Repeat } from 'lucide-react';
-import type { ForEachRunState, ProcessRunState, RowRunState, RunSnapshot } from '../../../shared/api.ts';
+import type { ForEachRunState, ProcessRunState, RowRunState, RunSnapshot, ServerParams } from '../../../shared/api.ts';
 import type { ChainGraph } from '../../../shared/model/index.ts';
 import { Badge, IconButton, StatusDot, Tooltip, cn, toast } from '../../ui/index.ts';
 import { useEditorSelection } from '../chain-editor/selection.ts';
-import { getT, useT } from '../../i18n/index.ts';
+import { getT, serverReason, useT } from '../../i18n/index.ts';
 import {
   attempts,
   chainStatusDot,
@@ -24,17 +24,25 @@ const GRID =
   'grid grid-cols-[16px_minmax(170px,1.3fr)_88px_64px_72px_76px_minmax(160px,2.2fr)] items-center gap-x-3 px-3';
 
 /**
- * The words of a reason token of the server (`until`, `force_process`, `expect`, `when`); other reasons are shown
- * as they are.
+ * The words of a reason of the server: a token (`until`, `force_process`, `expect`, `when`), a sentence of the
+ * Studio with its code (`reasonCode`, translated), or the engine's own words (shown as they are).
  */
-export function reasonText(reason: string | undefined): string | undefined {
-  if (!reason) return undefined;
+export function reasonText(reason: string | ReasonFields | undefined): string | undefined {
+  const item = typeof reason === 'string' ? { reason } : reason;
+  const text = item?.reason;
+  if (!text) return undefined;
   const t = getT('run');
-  if (reason === 'until') return t('reason.until');
-  if (reason === 'force_process' || reason === 'forceProcess') return t('reason.forceProcess');
-  if (reason === 'expect') return t('reason.expect');
-  if (reason === 'when') return t('reason.when');
-  return reason;
+  if (text === 'until') return t('reason.until');
+  if (text === 'force_process' || text === 'forceProcess') return t('reason.forceProcess');
+  if (text === 'expect') return t('reason.expect');
+  if (text === 'when') return t('reason.when');
+  return serverReason('run', item);
+}
+
+interface ReasonFields {
+  reason?: string;
+  reasonCode?: string;
+  reasonParams?: ServerParams;
 }
 
 type Item =
@@ -147,7 +155,7 @@ function Chevron({ open, hidden }: { open: boolean; hidden?: boolean }) {
   );
 }
 
-function ReasonCell({ status, reason }: { status: string; reason?: string }) {
+function ReasonCell({ status, reason }: { status: string; reason?: ReasonFields }) {
   const text = reasonText(reason);
   if (!text) return <span className="text-fg-3">—</span>;
   return (
@@ -209,7 +217,7 @@ function ProcessRow({
           {(state.endedAt || moving(state.status) ? durationOf(state.startedAt, state.endedAt, now) : undefined) ?? '—'}
         </span>
         <span role="cell" className="min-w-0 flex">
-          <ReasonCell status={state.status} reason={state.reason} />
+          <ReasonCell status={state.status} reason={state} />
         </span>
       </div>
       {open && <ProcessDetails state={state} indent={depth * 16} />}
@@ -248,7 +256,7 @@ function ProcessDetails({ state, indent }: { state: ProcessRunState; indent: num
   const t = useT('run');
   const outputs = state.outputs ? Object.entries(state.outputs) : [];
   const sections: ReactNode[] = [];
-  const reason = reasonText(state.reason);
+  const reason = reasonText(state);
   if (reason) {
     sections.push(
       <p key="reason" className="text-xs text-fg-2">
@@ -373,14 +381,14 @@ function ForEachGroup({
           {(endedAt || item.status === 'running' ? durationOf(startedAt, endedAt, now) : undefined) ?? '—'}
         </span>
         <span role="cell" className="flex min-w-0">
-          <ReasonCell status={item.status} reason={item.reason} />
+          <ReasonCell status={item.status} reason={item} />
         </span>
       </div>
       {open && (
         <div className="bg-canvas/40">
           {item.rows.length === 0 ? (
             <p className="py-2.5 pr-3 pl-10 text-xs text-fg-3">
-              {item.reason ? reasonText(item.reason) : t('forEach.noRows')}
+              {item.reason ? reasonText(item) : t('forEach.noRows')}
             </p>
           ) : (
             item.rows.map((row, i) => (
@@ -460,7 +468,7 @@ function RowLine({
           {(row.endedAt || row.status === 'running' ? durationOf(row.startedAt, row.endedAt, now) : undefined) ?? '—'}
         </span>
         <span role="cell" className="flex min-w-0">
-          <ReasonCell status={row.status} reason={row.reason} />
+          <ReasonCell status={row.status} reason={row} />
         </span>
       </div>
       {open &&

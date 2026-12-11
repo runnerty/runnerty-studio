@@ -35,7 +35,7 @@ import { nodeOfFailure, short } from './model.ts';
 import { FailureLines } from './parts.tsx';
 import { LevelIcon } from '../../app/diagnostics.tsx';
 import type { CaseState } from './store.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 
 export type ResultTab = 'failures' | 'process' | 'notifications' | 'problems';
 
@@ -517,7 +517,7 @@ export function ResultPanel({
                   <ProblemItem
                     key={`${p.code}:${p.message}`}
                     tone={p.level === 'error' ? 'error' : 'warning'}
-                    text={p.message}
+                    text={modelField(p, 'message')}
                     action={
                       p.code === 'unknown-property' && p.suggestion ? (
                         <Button

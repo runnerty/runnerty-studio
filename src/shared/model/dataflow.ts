@@ -14,6 +14,7 @@ import { indexChain, resolveInScope, termsOf, type ChainIndex } from './chain.ts
 import type { DependencyStatus } from './conditions.ts';
 import { START_KEY } from './graph.ts';
 import { expressionReferences } from './refs.ts';
+import { list, say, withText, type Texted } from './messages.ts';
 
 export interface DataFlowEdge {
   kind: 'output' | 'file' | 'filesize';
@@ -47,7 +48,7 @@ export interface ItemUse {
   perRow: boolean;
 }
 
-export interface DataFlowProblem {
+export interface DataFlowProblem extends Texted {
   kind: 'not-waiting' | 'unknown-producer' | 'item-outside-rows';
   /** Node key of the reader. */
   node: string;
@@ -162,19 +163,27 @@ export function deriveDataFlow(chain: unknown): DataFlow {
     };
     edges.push(edge);
     if (!producer) {
-      problems.push({
-        kind: 'unknown-producer',
-        node: readerKey,
-        path: found.path,
-        message: `${found.text}: there is no process ${found.id} that ${reader ? `${reader.id} can read` : 'the chain can read'}.`
-      });
+      problems.push(
+        withText(
+          { kind: 'unknown-producer' as const, node: readerKey, path: found.path },
+          {
+            message: reader
+              ? say('dataflow.unknownProducer', { text: found.text, id: found.id, reader: reader.id })
+              : say('dataflow.unknownProducerChain', { text: found.text, id: found.id })
+          }
+        )
+      );
     } else if (via === null) {
-      problems.push({
-        kind: 'not-waiting',
-        node: readerKey,
-        path: found.path,
-        message: `${reader ? reader.id : 'The chain'} reads ${found.text} but does not wait for ${producer.id}: it may run before ${producer.id} has it (empty).`
-      });
+      problems.push(
+        withText(
+          { kind: 'not-waiting' as const, node: readerKey, path: found.path },
+          {
+            message: reader
+              ? say('dataflow.notWaiting', { reader: reader.id, text: found.text, producer: producer.id })
+              : say('dataflow.notWaitingChain', { text: found.text, producer: producer.id })
+          }
+        )
+      );
     }
   }
 
@@ -217,12 +226,20 @@ export function deriveDataFlow(chain: unknown): DataFlow {
     if (use.fields.length === 0) continue;
     items.push(use);
     if (!use.perRow) {
-      problems.push({
-        kind: 'item-outside-rows',
-        node: entry.key,
-        path: use.paths[0],
-        message: `${entry.id} reads ${use.fields.map(field => `@ITEM(${field})`).join(', ')}, but it does not run per row: it reads nothing.`
-      });
+      problems.push(
+        withText(
+          { kind: 'item-outside-rows' as const, node: entry.key, path: use.paths[0] },
+          {
+            message: say('dataflow.itemOutsideRows', {
+              id: entry.id,
+              fields: list(
+                use.fields.map(field => `@ITEM(${field})`),
+                'comma'
+              )
+            })
+          }
+        )
+      );
     }
   }
   return { edges, items, problems };

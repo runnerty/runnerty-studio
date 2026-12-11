@@ -2,7 +2,7 @@
 import { ArrowUpRight, DatabaseZap } from 'lucide-react';
 import { Badge, Button, Card, StatusDot } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
-import { useT } from '../../i18n/index.ts';
+import { serverError, useT } from '../../i18n/index.ts';
 import { number } from '../../lib/format.ts';
 import { useDeadlineChecks, useFirings, useSchedulerEvents, useSchedulerStatus } from './api.ts';
 import { isMissed } from './model.ts';
@@ -57,7 +57,7 @@ export function SchedulerOverviewCard() {
           : data.code === 'postgres'
             ? t('overview.postgres')
             : data.error
-              ? t('overview.unreadableError', { error: data.error })
+              ? t('overview.unreadableError', { error: serverError('scheduler', data) ?? data.error })
               : t('overview.unreadable')}
       </span>
     );

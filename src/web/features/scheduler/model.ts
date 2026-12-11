@@ -29,14 +29,64 @@ export function isInterrupted(f: Firing): boolean {
   return f.state === 'interrupted';
 }
 
-/** `skipped (missed)`, `end`, `interrupted (engine_stopped)`. */
+const FIRING_STATES = {
+  pending: 'firingState.pending',
+  claimed: 'firingState.claimed',
+  running: 'firingState.running',
+  end: 'firingState.end',
+  error: 'firingState.error',
+  skipped: 'firingState.skipped',
+  interrupted: 'firingState.interrupted'
+} as const satisfies Record<string, MessageKey<'scheduler'>>;
+
+const FIRING_ORIGINS = {
+  live: 'firingOrigin.live',
+  recovered: 'firingOrigin.recovered',
+  backfill: 'firingOrigin.backfill',
+  event: 'firingOrigin.event'
+} as const satisfies Record<string, MessageKey<'scheduler'>>;
+
+const STEP_STATES = {
+  waiting: 'stepState.waiting',
+  running: 'stepState.running',
+  end: 'stepState.end',
+  failed: 'stepState.failed',
+  error: 'stepState.error',
+  not_started: 'stepState.notStarted',
+  interrupted: 'stepState.interrupted',
+  kept: 'stepState.kept',
+  stopped: 'stepState.stopped',
+  stop: 'stepState.stopped'
+} as const satisfies Record<string, MessageKey<'scheduler'>>;
+
+/** A step's state (`end`, `failed`, `not_started`…) in the active language; an unknown one as it is. */
+export function stepStateLabel(state: string): string {
+  const key = helpKey(STEP_STATES, state);
+  return key ? getT('scheduler')(key) : state;
+}
+
+/** A state of the registry in the active language (in English, the engine's own word); an unknown one as it is. */
+export function stateLabel(state: string): string {
+  const key = helpKey(FIRING_STATES, state);
+  return key ? getT('scheduler')(key) : state;
+}
+
+/** An origin of the registry (`live`, `recovered`, `backfill`, `event`) in the active language. */
+export function originLabel(origin: string): string {
+  const key = helpKey(FIRING_ORIGINS, origin);
+  return key ? getT('scheduler')(key) : origin;
+}
+
+/** `skipped (missed)`, `end`, `interrupted (engine_stopped)`: the reason stays the engine's code. */
 export function stateText(state: string, reason?: string | null): string {
-  return reason ? `${state} (${reason})` : state;
+  return reason ? `${stateLabel(state)} (${reason})` : stateLabel(state);
 }
 
 /** The origin as the CLI prints it: an execution asked for by an event names its trigger. */
 export function originText(f: Firing): string {
-  return f.kind === 'event' ? (f.origin.startsWith('event') ? f.origin : `event (${f.schedule_key})`) : f.origin;
+  if (f.kind === 'event' && !f.origin.startsWith('event')) return `${originLabel('event')} (${f.schedule_key})`;
+  const event = /^event \((.*)\)$/.exec(f.origin);
+  return event ? `${originLabel('event')} (${event[1]})` : originLabel(f.origin);
 }
 
 export function originKind(f: Firing): string {

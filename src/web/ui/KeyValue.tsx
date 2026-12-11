@@ -24,7 +24,10 @@ export function KeyValue({
     <dl className={cn('flex flex-col', className)}>
       {items.map(item => (
         <div key={item.key} className="flex min-h-8 items-baseline gap-3 border-b border-line py-1.5 last:border-b-0">
-          <dt className={cn('shrink-0 truncate text-xs text-fg-3', labelWidth)} title={item.key}>
+          <dt
+            className={cn('shrink-0 truncate text-xs text-fg-3', labelWidth)}
+            title={typeof item.label === 'string' ? item.label : item.key}
+          >
             {item.label ?? item.key}
           </dt>
           <dd className={cn('min-w-0 flex-1 break-words text-xs text-fg', item.mono && 'font-mono text-[11.5px]')}>

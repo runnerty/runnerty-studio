@@ -30,14 +30,20 @@ export function StatTile({
   className?: string;
 }) {
   return (
-    <div className={cn('min-w-0 rounded-control bg-tile px-2.5 py-2', className)}>
-      <div className="flex items-center gap-1.5 truncate text-2xs text-fg-3">
+    <div className={cn('flex min-w-0 flex-col rounded-control bg-tile px-2.5 py-2', className)}>
+      {/* A label too long for the tile wraps (hyphenated in the page's language) instead of being cut; the values
+          of a row of tiles stay on one line at the bottom. */}
+      <div className="flex min-w-0 items-center gap-1.5 text-2xs text-fg-3">
         {tone && (
-          <span aria-hidden="true" className="size-1.5 rounded-[1px]" style={{ background: seriesFill[tone] }} />
+          <span
+            aria-hidden="true"
+            className="size-1.5 shrink-0 rounded-[1px]"
+            style={{ background: seriesFill[tone] }}
+          />
         )}
-        {label}
+        <span className="min-w-0 hyphens-auto break-words">{label}</span>
       </div>
-      <div className="tabular mt-1 truncate text-[13px] font-semibold text-fg">{value}</div>
+      <div className="tabular mt-auto truncate pt-1 text-[13px] font-semibold text-fg">{value}</div>
       {hint && <div className="mt-0.5 truncate text-2xs text-fg-3">{hint}</div>}
     </div>
   );

@@ -24,8 +24,10 @@ import { locateDiagnostic } from './diagnostics.ts';
 import { finish, isRefusal, load, setEdits, stringEdit, type ChainDocument, type Loaded } from './kit.ts';
 import { addEdits, changeSet, finishProject, previewAt, refuseProject } from './project-kit.ts';
 import type { ProjectChain, ProjectModel } from './project.ts';
+import { copyTexts, list, say, textOf, withText, type ModelText, type Texted } from './messages.ts';
 
-export interface QuickFix {
+/** `texts.title` / `texts.description`: the same, as texts of the model. */
+export interface QuickFix extends Texted {
   /** Pass it to `applyFix`. */
   id: string;
   /** For a button: "Move @ITEM(id) to env". */
@@ -40,13 +42,20 @@ interface Planned extends QuickFix {
 
 /** The quick fixes for a diagnostic (none when it has none, or when it cannot be fixed safely). */
 export function availableFixes(project: ProjectModel, diagnostic: Diagnostic): QuickFix[] {
-  return plan(project, diagnostic).map(({ id, title, description }) => ({ id, title, description }));
+  return plan(project, diagnostic).map(fix =>
+    copyTexts(fix, { id: fix.id, title: fix.title, description: fix.description })
+  );
 }
 
 /** Applies a quick fix of a diagnostic (`not-found` when it is not one of `availableFixes`). */
 export function applyFix(project: ProjectModel, diagnostic: Diagnostic, fixId: string): ProjectOperationResult {
   const fix = plan(project, diagnostic).find(item => item.id === fixId);
-  return fix ? fix.apply() : refuseProject('not-found', 'That fix is not available for this diagnostic.');
+  return fix ? fix.apply() : refuseProject('not-found', say('fix.notAvailable'));
+}
+
+/** A fix with its title and description (in English, and as texts of the model). */
+function fixOf(id: string, title: ModelText, description: ModelText, apply: () => ProjectOperationResult): Planned {
+  return Object.assign(withText({ id }, { title, description }), { apply });
 }
 
 // ───────────────────────────── Where ─────────────────────────────
@@ -79,12 +88,13 @@ function asProject(
   project: ProjectModel,
   doc: ChainDocument,
   edits: JsonEdit[],
-  summary: string,
+  summary: ModelText,
   previews: { path: JsonPath; what: string; before: string; after: string }[],
   loaded: Loaded
 ): ProjectOperationResult {
   const checked = finish(loaded, edits, summary);
-  if (!checked.ok) return refuseProject(checked.reason === 'rule' ? 'rule' : 'invalid-value', checked.message);
+  if (!checked.ok)
+    return refuseProject(checked.reason === 'rule' ? 'rule' : 'invalid-value', textOf(checked, 'message'));
   const set = changeSet(project);
   addEdits(
     set,
@@ -92,7 +102,7 @@ function asProject(
     checked.edits,
     previews.map(item => previewAt(project, doc.fileId, item.path, item.what, item.before, item.after))
   );
-  return finishProject(set, checked.summary);
+  return finishProject(set, textOf(checked, 'summary'));
 }
 
 function plan(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
@@ -160,22 +170,20 @@ function conditionFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] 
   const fixed = wrapIgnoredParts(current);
   if (JSON.stringify(fixed) === JSON.stringify(current)) return [];
   return [
-    {
-      id: 'wrap-in-and',
-      title: 'Read every part (wrap in $and)',
-      description:
-        `The keys and operators the engine skips today are put in a "$and" with the one it reads, so all of them ` +
-        `are evaluated: ${property} of ${entry.id} becomes ${short(fixed)}.`,
-      apply: () =>
+    fixOf(
+      'wrap-in-and',
+      say('fix.wrapTitle'),
+      say('fix.wrapDescription', { property, id: entry.id, fixed: short(fixed) }),
+      () =>
         asProject(
           project,
           loaded.doc,
           setEdits(loaded, [...entry.path, property], fixed),
-          `Every part of the ${property} of ${entry.id} is now read ($and).`,
+          say('fix.wrapDone', { property, id: entry.id }),
           [{ path: loaded.at([...entry.path, property]), what: property, before: short(current), after: short(fixed) }],
           loaded
         )
-    }
+    )
   ];
 }
 
@@ -306,13 +314,24 @@ function shellFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
   }
   const where = args ? `exec.args[${args[1]}]` : 'exec.command';
   return [
-    {
-      id: 'move-to-env',
-      title: `Give ${reference} in env as ${name}`,
-      description:
-        `${plain} goes to "env" as ${name}, and the ${args ? 'arg' : 'command'} reads "$${name}": the shell gets ` +
-        `the value as data, never as code.${places.length > 1 ? ` (${places.length} places.)` : ''}`,
-      apply: () => {
+    fixOf(
+      'move-to-env',
+      say('fix.envTitle', { reference, name }),
+      places.length > 1
+        ? say('fix.envDescriptionPlaces', {
+            value: plain,
+            name,
+            variable: `$${name}`,
+            where: args ? say('fix.arg') : say('fix.command'),
+            count: places.length
+          })
+        : say('fix.envDescription', {
+            value: plain,
+            name,
+            variable: `$${name}`,
+            where: args ? say('fix.arg') : say('fix.command')
+          }),
+      () => {
         const edits: JsonEdit[] = [
           ...(Object.hasOwn(env, name) ? [] : setEdits(loaded, [...entry.path, 'exec', 'env', name], plain)),
           stringEdit(
@@ -326,7 +345,7 @@ function shellFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
           project,
           loaded.doc,
           edits,
-          `${entry.id} gets ${plain} in env as ${name}.`,
+          say('fix.envDone', { id: entry.id, value: plain, name }),
           [
             { path: loaded.at([...entry.path, ...textPath]), what: where, before: text, after: fixed },
             {
@@ -339,7 +358,7 @@ function shellFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
           loaded
         );
       }
-    }
+    )
   ];
 }
 
@@ -426,13 +445,18 @@ function sqlFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
     let fixed = text;
     for (const [start, end] of [...spans].reverse()) fixed = fixed.slice(0, start) + '?' + fixed.slice(end);
     return [
-      {
-        id: 'use-parameter',
-        title: `Give ${reference} as a parameter (?)`,
-        description:
-          `${reference} is replaced by ? and ${short(value)} goes in "values" at position ${positions.map(p => p + 1).join(', ')}: ` +
-          'the server gets it as data, never as SQL.',
-        apply: () => {
+      fixOf(
+        'use-parameter',
+        say('fix.questionTitle', { reference }),
+        say('fix.questionDescription', {
+          reference,
+          value: short(value),
+          positions: list(
+            positions.map(p => String(p + 1)),
+            'comma'
+          )
+        }),
+        () => {
           const edits: JsonEdit[] = [
             stringEdit(
               loaded.doc.text,
@@ -458,7 +482,7 @@ function sqlFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
             project,
             loaded.doc,
             edits,
-            `${entry.id} gives ${reference} as a parameter of its query.`,
+            say('fix.questionDone', { id: entry.id, reference }),
             [
               { path: loaded.at([...entry.path, 'exec', 'command']), what: 'exec.command', before: text, after: fixed },
               {
@@ -471,7 +495,7 @@ function sqlFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
             loaded
           );
         }
-      }
+      )
     ];
   }
   // SQL Server: @name + inputs
@@ -492,11 +516,11 @@ function sqlFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
   let fixed = text;
   for (const [start, end] of [...spans].reverse()) fixed = fixed.slice(0, start) + `@${name}` + fixed.slice(end);
   return [
-    {
-      id: 'use-parameter',
-      title: `Give ${reference} as the parameter @${name}`,
-      description: `${reference} is replaced by @${name} and ${short(value)} goes in "inputs": the server gets it as data, never as SQL.`,
-      apply: () =>
+    fixOf(
+      'use-parameter',
+      say('fix.namedTitle', { reference, parameter: `@${name}` }),
+      say('fix.namedDescription', { reference, parameter: `@${name}`, value: short(value) }),
+      () =>
         asProject(
           project,
           loaded.doc,
@@ -509,14 +533,14 @@ function sqlFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
               fixed
             )
           ],
-          `${entry.id} gives ${reference} as the parameter @${name} of its query.`,
+          say('fix.namedDone', { id: entry.id, reference, parameter: `@${name}` }),
           [
             { path: loaded.at([...entry.path, 'exec', 'command']), what: 'exec.command', before: text, after: fixed },
             { path: loaded.at([...entry.path, 'exec']), what: `exec.inputs.${name}`, before: '', after: short(value) }
           ],
           loaded
         )
-    }
+    )
   ];
 }
 
@@ -538,21 +562,16 @@ function propertyFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
   const to = suggested[1];
   if (!isObject(parent) || Object.hasOwn(parent, to)) return [];
   return [
-    {
-      id: 'rename-property',
-      title: `Rename "${old}" to "${to}"`,
-      description: `"${old}" is ignored by the engine; as "${to}" it is read.`,
-      apply: () => {
-        const set = changeSet(project);
-        addEdits(
-          set,
-          target.fileId,
-          [{ op: 'renameKey', path, key: to }],
-          [previewAt(project, target.fileId, path, 'property', old, to)]
-        );
-        return finishProject(set, `Renamed "${old}" to "${to}".`);
-      }
-    }
+    fixOf('rename-property', say('fix.renameTitle', { old, to }), say('fix.renameDescription', { old, to }), () => {
+      const set = changeSet(project);
+      addEdits(
+        set,
+        target.fileId,
+        [{ op: 'renameKey', path, key: to }],
+        [previewAt(project, target.fileId, path, say('fix.property'), old, to)]
+      );
+      return finishProject(set, say('fix.renameDone', { old, to }));
+    })
   ];
 }
 
@@ -582,11 +601,11 @@ function functionFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
   const inKey = !inValue && lastKey.includes(call) && fix(lastKey) !== lastKey;
   if (!inValue && !inKey) return [];
   return [
-    {
-      id: 'rename-function',
-      title: `Write @${suggested[1]}(…)`,
-      description: `@${written[1]}(…) is left as text; @${suggested[1]}(…) is the function.`,
-      apply: () => {
+    fixOf(
+      'rename-function',
+      say('fix.functionTitle', { call: `@${suggested[1]}(…)` }),
+      say('fix.functionDescription', { written: `@${written[1]}(…)`, call: `@${suggested[1]}(…)` }),
+      () => {
         const set = changeSet(project);
         const before = inValue ? (value as string) : lastKey;
         const after = fix(before);
@@ -597,11 +616,20 @@ function functionFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
           set,
           target.fileId,
           [edit],
-          [previewAt(project, target.fileId, target.path, inValue ? 'text' : 'condition key', before, after)]
+          [
+            previewAt(
+              project,
+              target.fileId,
+              target.path,
+              inValue ? say('fix.text') : say('fix.conditionKey'),
+              before,
+              after
+            )
+          ]
         );
-        return finishProject(set, `@${written[1]} is now @${suggested[1]}.`);
+        return finishProject(set, say('fix.functionDone', { written: `@${written[1]}`, call: `@${suggested[1]}` }));
       }
-    }
+    )
   ];
 }
 
@@ -620,16 +648,16 @@ function deadlineFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
     if (notifier.type === '@runnerty-notifier-console') notification.mode = 'warn';
     if (notifier.type === '@runnerty-notifier-mail') notification.subject = '@GV(CHAIN_ID) is late';
     notification.message = DEADLINE_MESSAGE;
-    return {
-      id: `add-on-deadline:${notifier.id}`,
-      title: `Notify missed deadlines with ${notifier.id}`,
-      description: `Adds notifications.on_deadline to the chain: ${notifier.id} says which execution is late and why.`,
-      apply: () =>
+    return fixOf(
+      `add-on-deadline:${notifier.id}`,
+      say('fix.deadlineTitle', { notifier: notifier.id }),
+      say('fix.deadlineDescription', { notifier: notifier.id }),
+      () =>
         asProject(
           project,
           loaded.doc,
           setEdits(loaded, ['notifications', 'on_deadline'], [notification]),
-          `${String(loaded.chain.id)} notifies missed deadlines with ${notifier.id}.`,
+          say('fix.deadlineDone', { chain: String(loaded.chain.id), notifier: notifier.id }),
           [
             {
               path: loaded.at(['notifications']),
@@ -640,7 +668,7 @@ function deadlineFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
           ],
           loaded
         )
-    };
+    );
   });
 }
 
@@ -649,19 +677,19 @@ function queueFix(project: ProjectModel, diagnostic: Diagnostic): Planned[] {
   if (!place?.entry || place.entry.value.queue === undefined) return [];
   const { entry, loaded } = place;
   return [
-    {
-      id: 'remove-queue',
-      title: 'Remove the queue of the process',
-      description: `The chain already holds the queue "${String(entry.value.queue)}" while it runs: the queue of ${entry.id} is ignored.`,
-      apply: () =>
+    fixOf(
+      'remove-queue',
+      say('fix.queueTitle'),
+      say('fix.queueDescription', { queue: String(entry.value.queue), id: entry.id }),
+      () =>
         asProject(
           project,
           loaded.doc,
           setEdits(loaded, [...entry.path, 'queue'], undefined),
-          `${entry.id} no longer names the queue of its chain.`,
+          say('fix.queueDone', { id: entry.id }),
           [{ path: loaded.at([...entry.path, 'queue']), what: 'queue', before: String(entry.value.queue), after: '' }],
           loaded
         )
-    }
+    )
   ];
 }

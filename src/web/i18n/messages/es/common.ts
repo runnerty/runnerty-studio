@@ -88,7 +88,9 @@ export default {
   'word.optional': 'Opcional',
   'word.loading': 'Cargando…',
   'word.current': 'actual',
-  'word.default': 'predeterminado',
+  'word.default': 'por defecto',
+  'word.byDefault': 'Por defecto',
+  'word.notInConfig': '{id} (no está en la configuración)',
   'word.local': 'Local',
   'word.empty': 'vacío'
 } satisfies Translation<typeof en>;

@@ -6,7 +6,9 @@ import type {
   RowRunState,
   RunScalar
 } from '../../shared/api.ts';
+import { setReason, withReason, type Said } from '../text.ts';
 import type { ChainShape, ForEachShape, ProcessShape } from './chain-shape.ts';
+import { RunReason } from './reasons.ts';
 
 /**
  * From what the engine answers (`GET /chain/:id/:id_main`, with the fields of fields.ts) to the states of the
@@ -85,8 +87,7 @@ function processFiles(shape: ProcessShape, files: unknown): { name: string; path
 export function mapProcess(shape: ProcessShape, raw: Raw | undefined, context: ProcessContext): ProcessRunState {
   const state: ProcessRunState = { id: shape.id, status: 'unknown' };
   if (!raw) {
-    state.reason = 'The engine did not report this process.';
-    return state;
+    return setReason(state, RunReason.processNotReported());
   }
   const startedAt = text(raw.started_at);
   const endedAt = text(raw.ended_at);
@@ -107,13 +108,13 @@ export function mapProcess(shape: ProcessShape, raw: Raw | undefined, context: P
         state.status = 'skipped';
         state.reason = 'force_process';
       } else {
-        state.reason = 'The engine reported it ended, but without a start time.';
+        setReason(state, RunReason.endedWithoutStart());
       }
       break;
     case 'error':
       state.status = 'error';
       if (raw.expectation_failed !== undefined && raw.expectation_failed !== false) state.reason = 'expect';
-      else if (raw.childs_chains_status === 'error') state.reason = 'Its rows failed.';
+      else if (raw.childs_chains_status === 'error') setReason(state, RunReason.rowsFailed());
       break;
     case 'ignored':
       state.status = 'ignored';
@@ -124,11 +125,11 @@ export function mapProcess(shape: ProcessShape, raw: Raw | undefined, context: P
       else if (raw.queued === true) state.status = 'queued';
       else {
         state.status = 'waiting';
-        if (context.over) state.reason = 'It did not run.';
+        if (context.over) setReason(state, RunReason.didNotRun());
       }
       break;
     default:
-      state.reason = `The engine reported the status ${JSON.stringify(status)}.`;
+      setReason(state, RunReason.engineStatus(JSON.stringify(status)));
   }
   if (startedAt) state.startedAt = startedAt;
   if (endedAt) state.endedAt = endedAt;
@@ -198,8 +199,7 @@ function mapForEach(
   const stopRequested = context.stopRequested;
   const state: ForEachRunState = { id: forEach.id, from: forEach.from, status: 'unknown', failed: 0, rows: [] };
   if (!from) {
-    state.reason = `The engine did not report the process ${forEach.from}.`;
-    return state;
+    return setReason(state, RunReason.fromNotReported(forEach.from));
   }
   const children = Array.isArray(from.childs_chains) ? from.childs_chains : [];
   // Rows of every for_each over `from` (and chains it starts) are mixed: only the ones of this for_each count.
@@ -230,7 +230,7 @@ function mapForEach(
     case 'error':
       if (alone || state.failed > 0) state.status = 'error';
       else if ((count(from.childs_chains_aborted) ?? 0) > 0) {
-        state.reason = `Rows over ${forEach.from} were aborted, and the engine does not say of which for_each.`;
+        setReason(state, RunReason.rowsAborted(forEach.from));
       } else state.status = 'end';
       if (!alone) state.total = state.rows.length;
       break;
@@ -242,10 +242,10 @@ function mapForEach(
       noRows(state, forEach, from, { ...context, files: undefined }, chainOver);
       break;
     default:
-      state.reason = `The engine reported the rows as ${JSON.stringify(producer)}.`;
+      setReason(state, RunReason.rowsStatus(JSON.stringify(producer)));
   }
   if (unmatched) {
-    state.reason = `${unmatched} row(s) of ${forEach.from} could not be matched to a for_each.`;
+    setReason(state, RunReason.rowsUnmatched(unmatched, forEach.from));
   }
   return state;
 }
@@ -268,29 +268,42 @@ function noRows(
       break;
     case 'skipped':
       state.status = 'skipped';
-      state.reason = `${forEach.from} was left out by ${fromState.reason ?? 'the run'}: no rows ran.`;
+      setReason(
+        state,
+        fromState.reason
+          ? RunReason.fromLeftOut(forEach.from, fromState.reason)
+          : `${forEach.from} was left out by the run: no rows ran.`
+      );
       break;
     case 'ignored':
       state.status = 'ignored';
-      state.reason = `${forEach.from} was ignored${fromState.reason ? ` (${fromState.reason})` : ''}: no rows ran.`;
+      setReason(
+        state,
+        fromState.reason
+          ? RunReason.fromIgnoredBecause(forEach.from, fromState.reason)
+          : RunReason.fromIgnored(forEach.from)
+      );
       break;
     case 'error':
       state.status = 'skipped';
-      state.reason = `${forEach.from} did not end well: no rows ran.`;
+      setReason(state, RunReason.fromFailed(forEach.from));
       break;
     case 'waiting':
       // While the run goes on, `from` may still run.
       if (chainOver) {
         state.status = 'skipped';
-        state.reason = `${forEach.from} did not run: no rows ran.`;
+        setReason(state, RunReason.fromDidNotRun(forEach.from));
       } else state.status = 'waiting';
       break;
     case 'stopped':
       state.status = 'stopped';
-      state.reason = `${forEach.from} was stopped: no rows ran.`;
+      setReason(state, RunReason.fromStopped(forEach.from));
       break;
     case 'unknown':
+      // (the reason of `from`, with its code)
       state.reason = fromState.reason;
+      if (fromState.reasonCode) state.reasonCode = fromState.reasonCode;
+      if (fromState.reasonParams) state.reasonParams = fromState.reasonParams;
       break;
     default:
       // queued, running or retrying: the rows may still come.
@@ -381,21 +394,21 @@ export function observe(shape: ChainShape, raw: Raw, options: ObserveOptions): O
  */
 export function degrade(
   state: Pick<Observation, 'processes' | 'forEach'>,
-  reason: string
+  reason: Said | string
 ): Pick<Observation, 'processes' | 'forEach'> {
   const process = (item: ProcessRunState): ProcessRunState =>
-    FINAL_PROCESS_STATES.has(item.status) ? item : { ...item, status: 'unknown', reason };
+    FINAL_PROCESS_STATES.has(item.status) ? item : withReason({ ...item, status: 'unknown' }, reason);
   return {
     processes: state.processes.map(process),
     forEach: state.forEach.map(item => {
       const rows = item.rows.map(row =>
         FINAL_ROW_STATES.has(row.status)
           ? { ...row, processes: row.processes.map(process) }
-          : { ...row, status: 'unknown' as const, reason, processes: row.processes.map(process) }
+          : withReason({ ...row, status: 'unknown' as const, processes: row.processes.map(process) }, reason)
       );
       return FINAL_FOR_EACH_STATES.has(item.status)
         ? { ...item, rows }
-        : { ...item, status: 'unknown' as const, reason, rows };
+        : withReason({ ...item, status: 'unknown' as const, rows }, reason);
     })
   };
 }

@@ -9,7 +9,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 import type { ChainGraph, GraphNode, StartNode } from '../../../shared/model/index.ts';
-import { getT } from '../../i18n/index.ts';
+import { getT, modelField } from '../../i18n/index.ts';
 
 /** Key of the synthetic lane node that holds the steps of a `sequence`. */
 export const LANE_KEY = '@sequence';
@@ -70,7 +70,7 @@ export function startCounters(node: StartNode): { key: string; label: string; ti
     out.push({
       key: 'deadlines',
       label: t('start.deadlines', { count: header.deadlines.length }),
-      title: header.deadlines.map(d => d.text).join('\n')
+      title: header.deadlines.map(d => modelField(d, 'text')).join('\n')
     });
   if (header.defaultsProcesses.length)
     out.push({

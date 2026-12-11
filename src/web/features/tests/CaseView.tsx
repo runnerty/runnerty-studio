@@ -52,7 +52,8 @@ import { RecordDialog } from './RecordDialog.tsx';
 import { ResultPanel, type ResultTab } from './ResultPanel.tsx';
 import { scopeKey, stateOfCase, useTestResults } from './store.ts';
 import { useTestFile } from './useTestFile.ts';
-import { useT } from '../../i18n/index.ts';
+import { useLanguage, useT } from '../../i18n/index.ts';
+import { useCompactToolbar } from '../../lib/compact.ts';
 
 class CanvasBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -110,6 +111,9 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
   const [resultTab, setResultTab] = useState<ResultTab>(stored && !stored.result.passed ? 'failures' : 'process');
   const [recording, setRecording] = useState(false);
   const [dialog, setDialog] = useState<'add' | 'duplicate' | 'delete' | null>(null);
+  const [toolbarElement, toolbarRef] = useState<HTMLDivElement | null>(null);
+  // Where the labels do not fit on one line (Spanish, a narrow window), the secondary buttons keep only their icon.
+  const compact = useCompactToolbar(toolbarElement, useLanguage());
 
   // A new result: its failures first (or that it passed).
   const resultAt = stored?.at;
@@ -209,7 +213,7 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
       </div>
       <dl className="hidden shrink-0 items-start gap-6 text-xs lg:flex">
         <div>
-          <dt className="text-2xs text-fg-3">at</dt>
+          <dt className="text-2xs text-fg-3">{t('case.at')}</dt>
           <dd className="mt-1 font-mono text-[11.5px] text-fg-2">
             {typeof info.effective.at === 'string' ? (
               info.effective.at
@@ -232,24 +236,41 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
     </div>
   );
 
+  const label = (text: string) => <span className={compact ? 'sr-only' : undefined}>{text}</span>;
+  const iconOnly = compact ? 'px-2' : undefined;
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div ref={toolbarRef} className="flex flex-wrap items-center gap-2">
       <Button icon={<ArrowLeft />} onClick={() => navigate(paths.tests())}>
         {t('word.allTests')}
       </Button>
       <Tooltip content={common('action.undo')} keys="mod+z">
-        <Button icon={<Undo2 />} disabled={!canUndo} onClick={() => useDocuments.getState().undo()}>
-          {common('action.undo')}
+        <Button
+          icon={<Undo2 />}
+          className={iconOnly}
+          disabled={!canUndo}
+          onClick={() => useDocuments.getState().undo()}
+        >
+          {label(common('action.undo'))}
         </Button>
       </Tooltip>
       <Tooltip content={common('action.redo')} keys="mod+shift+z">
-        <Button icon={<Redo2 />} disabled={!canRedo} onClick={() => useDocuments.getState().redo()}>
-          {common('action.redo')}
+        <Button
+          icon={<Redo2 />}
+          className={iconOnly}
+          disabled={!canRedo}
+          onClick={() => useDocuments.getState().redo()}
+        >
+          {label(common('action.redo'))}
         </Button>
       </Tooltip>
       <Tooltip content={t('case.fit.tooltip')}>
-        <Button icon={<Maximize />} disabled={!graph} onClick={() => canvasCommands(chainId).fit()}>
-          {t('case.fit')}
+        <Button
+          icon={<Maximize />}
+          className={iconOnly}
+          disabled={!graph}
+          onClick={() => canvasCommands(chainId).fit()}
+        >
+          {label(t('case.fit'))}
         </Button>
       </Tooltip>
       <Button
@@ -264,13 +285,14 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
         <Button
           variant="subtle"
           icon={<ClipboardCheck />}
+          className={iconOnly}
           disabled={!outcome || !editor.writable}
           onClick={() => setRecording(true)}
         >
-          {t('case.record')}
+          {label(t('case.record'))}
         </Button>
       </Tooltip>
-      <div className="flex-1" />
+      <div className="flex-1" data-toolbar-spacer />
       <Button
         icon={<Save />}
         disabled={!dirty}

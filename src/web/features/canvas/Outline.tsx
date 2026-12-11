@@ -19,6 +19,7 @@ import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, executorLabel } from './ex
 import { runOperation, shiftResult } from './actions.ts';
 import { canvasCommands } from './state.ts';
 import { describeNode } from './a11y.ts';
+import { triggerKind } from './start-rows.ts';
 import type { RunOverlay } from '../chain-editor/contracts.ts';
 
 /** The list a node can be reordered in (`processes` or the rows of a container) and its index there. */
@@ -138,7 +139,7 @@ export function ChainOutline({
               node.rows.length !== 1
                 ? t('outline.starts', { count: node.rows.length })
                 : node.rows[0].kind === 'trigger'
-                  ? node.rows[0].text.startsWith('schedule')
+                  ? triggerKind(node.rows[0]) === 'schedule'
                     ? t('outline.schedule')
                     : t('outline.trigger')
                   : node.rows[0].kind === 'after-chain'

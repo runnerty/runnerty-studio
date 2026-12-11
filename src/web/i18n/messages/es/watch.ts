@@ -64,6 +64,12 @@ export default {
   },
   'lost.again': 'Vuelve a conectar abajo: se pide otra vez la contraseña, porque nunca se guarda.',
 
+  'error.engine-unreachable': 'No se puede conectar con el motor en {target}: {detail}',
+  'error.login-refused': 'El motor rechazó el inicio de sesión: {detail}',
+  'error.session-expired':
+    'El motor ya no acepta la sesión (caducó el token, o el motor se reinició): vuelve a conectar.',
+  'error.engine-not-answering': 'El motor no responde: {detail}',
+
   'bar.connectedTo': 'Conectado a',
   'bar.read': 'leído hace {time}',
   'bar.notRead': 'aún sin leer',

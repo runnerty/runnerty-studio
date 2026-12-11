@@ -19,6 +19,7 @@ import { findProcessReferences, type ProcessReference } from './refs.ts';
 import { buildProjectModel, type ProjectChain, type ProjectModel } from './project.ts';
 import type { ConfigUsage } from './config-ops.ts';
 import type { Violation } from './chain.ts';
+import { list, say, textOf, withText, type ModelText, type Texted } from './messages.ts';
 
 /** The chain an operation works on: the text of its file and the path of the chain in it. */
 export interface ChainDocument {
@@ -46,7 +47,8 @@ export type RefusalReason =
   | 'in-use'
   | 'rule';
 
-export type OperationResult =
+/** `texts.summary` / `texts.message`: the summary or the refusal as a text of the model. */
+export type OperationResult = (
   | {
       ok: true;
       /** Edits of the chain's file, in order. */
@@ -68,17 +70,29 @@ export type OperationResult =
       violations?: Violation[];
       /** For `in-use` of a config declaration: what uses it. */
       uses?: ConfigUsage[];
-    };
+    }
+) &
+  Texted;
 
 export type Refusal = Extract<OperationResult, { ok: false }>;
 export type Done = Extract<OperationResult, { ok: true }>;
 
-export const refuse = (reason: RefusalReason, message: string, extra: Partial<Refusal> = {}): Refusal => ({
-  ok: false,
-  reason,
-  message,
-  ...extra
-});
+export const refuse = (reason: RefusalReason, message: ModelText, extra: Partial<Refusal> = {}): Refusal =>
+  Object.assign(withText({ ok: false as const, reason }, { message }), extra);
+
+/** A successful result: its edits and its summary (in English, and as a text in `texts.summary`). */
+export const done = (
+  edits: JsonEdit[],
+  summary: ModelText,
+  extra: { remaining?: ProcessReference[]; key?: string } = {}
+): Done => Object.assign(withText({ ok: true as const, edits }, { summary }), extra);
+
+/** The same result with one more sentence at the end of its summary. */
+export function addToSummary<T extends Texted & { summary: string }>(result: T, sentence: ModelText): T {
+  return withText(result, {
+    summary: say('common.text', { text: list([textOf(result, 'summary'), sentence], 'space') })
+  });
+}
 
 export const isRefusal = (value: unknown): value is Refusal => isObject(value) && value.ok === false;
 
@@ -95,10 +109,9 @@ export interface Loaded {
 
 export function load(doc: ChainDocument): Loaded | Refusal {
   const parsed = parseDocument(doc.text);
-  if (!parsed.ok)
-    return refuse('invalid-document', 'The file is not valid JSON (or has duplicate keys): edit it as text first.');
+  if (!parsed.ok) return refuse('invalid-document', say('kit.invalidJson'));
   const chain = valueAt(parsed.value, doc.path);
-  if (!isObject(chain)) return refuse('invalid-document', 'There is no chain object at that place of the file.');
+  if (!isObject(chain)) return refuse('invalid-document', say('kit.noChainThere'));
   return { doc, chain, index: indexChain(chain), at: path => [...doc.path, ...path] };
 }
 
@@ -119,15 +132,15 @@ export function chainAfter(loaded: Loaded, edits: JsonEdit[]): Record<string, un
 export function finish(
   loaded: Loaded,
   edits: JsonEdit[],
-  summary: string,
+  summary: ModelText,
   extra: { remaining?: ProcessReference[]; key?: string } = {}
 ): OperationResult {
-  if (edits.length === 0) return { ok: true, edits, summary, ...extra };
+  if (edits.length === 0) return done(edits, summary, extra);
   let after: string;
   try {
     after = applyEdits(loaded.doc.text, edits, STABLE);
   } catch (error) {
-    return refuse('invalid-value', `The edit does not fit the file: ${(error as Error).message}`);
+    return refuse('invalid-value', say('kit.editDoesNotFit', { error: (error as Error).message }));
   }
   const chain = valueAt(parseDocument(after).value, loaded.doc.path);
   const before = new Set(chainViolations(loaded.index).map(violation => violation.signature));
@@ -135,22 +148,26 @@ export function finish(
     violation => !before.has(violation.signature) && violation.level === 'error'
   );
   if (added.length > 0)
-    return refuse('rule', added.map(violation => violation.message).join(' '), { violations: added });
-  return { ok: true, edits, summary, ...extra };
+    return refuse(
+      'rule',
+      say('common.text', {
+        text: list(
+          added.map(violation => textOf(violation, 'message')),
+          'space'
+        )
+      }),
+      { violations: added }
+    );
+  return done(edits, summary, extra);
 }
 
 /** What a process (or chain) id cannot have: it must work in `@OUT(ID, name)`. */
 export const ID_PATTERN = /^[^(),@\s"\\]+$/;
 
 export function checkNewId(index: ChainIndex, id: unknown, except?: string): Refusal | null {
-  if (typeof id !== 'string' || id === '') return refuse('invalid-id', 'A process needs an "id".');
-  if (!ID_PATTERN.test(id) || id.includes('/')) {
-    return refuse(
-      'invalid-id',
-      `"${id}" cannot be a process id: no spaces, quotes, "(", ")", ",", "/" or "@" (it must work in @OUT(ID, name)).`
-    );
-  }
-  if (id !== except && allIds(index).has(id)) return refuse('duplicate-id', `The chain already has a process "${id}".`);
+  if (typeof id !== 'string' || id === '') return refuse('invalid-id', say('kit.processNeedsId'));
+  if (!ID_PATTERN.test(id) || id.includes('/')) return refuse('invalid-id', say('kit.badProcessId', { id }));
+  if (id !== except && allIds(index).has(id)) return refuse('duplicate-id', say('kit.duplicateProcess', { id }));
   return null;
 }
 
@@ -175,7 +192,7 @@ export function setEdits(loaded: Loaded, path: JsonPath, value: unknown): JsonEd
 
 export function processAt(loaded: Loaded, key: string): ProcessEntry | Refusal {
   const entry = loaded.index.byKey.get(key);
-  return entry ?? refuse('not-found', `There is no process "${key}" in the chain.`);
+  return entry ?? refuse('not-found', say('kit.noProcess', { key }));
 }
 
 /** Sets a string keeping its escapes as written when it can (only the changed characters differ). */

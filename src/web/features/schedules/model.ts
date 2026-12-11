@@ -3,9 +3,11 @@
  * deadlines with instants, and counts per day and per hour in the zone the lane is shown in. What the engine did
  * not compute (a schedule with an error, the part after `truncatedAt`) is kept apart: never counted as zero.
  */
+import { DISABLED_OCCURRENCE_REASON } from '../../../shared/api.ts';
 import type { ChainOccurrences, OccurrencesResult, ScheduleOccurrence } from '../../../shared/api.ts';
 import type { SeriesTone } from '../../ui/index.ts';
 import { dayKey, number } from '../../lib/format.ts';
+import { getT, serverError } from '../../i18n/index.ts';
 import { dayBounds, durationMs, wallClock } from './period.ts';
 
 export interface Occ {
@@ -61,7 +63,9 @@ function occ(list: ScheduleOccurrence[]): Occ[] {
       at: Date.parse(o.at),
       iso: o.at,
       runs: o.runs,
-      reasons: o.reasons ?? [],
+      reasons: (o.reasons ?? []).map(reason =>
+        reason === DISABLED_OCCURRENCE_REASON ? getT('schedules')('reason.chainDisabled') : reason
+      ),
       checked: o.checked !== false
     }))
     .filter(o => !Number.isNaN(o.at))
@@ -91,7 +95,8 @@ export function lanesOf(result: OccurrencesResult, zoneOf: (chain: ChainOccurren
       deadlineMs: durationMs(s.deadline),
       occurrences: occ(s.occurrences ?? []),
       truncatedAt: at(s.truncatedAt),
-      error: s.error
+      // (in the active language: the lanes are built again when it changes)
+      error: serverError('schedules', s)
     })),
     deadlines: c.deadlines.map((d, j) => ({
       key: `${c.chain}#deadline#${d.id || j}`,
@@ -101,7 +106,7 @@ export function lanesOf(result: OccurrencesResult, zoneOf: (chain: ChainOccurren
       within: d.within,
       due: occ(d.due ?? []),
       truncatedAt: at(d.truncatedAt),
-      error: d.error
+      error: serverError('schedules', d)
     }))
   }));
 }

@@ -35,6 +35,16 @@ import {
 } from './kit.ts';
 import type { ProjectModel } from './project.ts';
 import { expressionReferences, type ProcessReference } from './refs.ts';
+import { list, say, type ModelText } from './messages.ts';
+
+const ids = (names: readonly string[]) => list(names, 'comma');
+const sentences = (parts: (ModelText | false)[]): ModelText =>
+  say('common.text', {
+    text: list(
+      parts.filter((part): part is ModelText => part !== false),
+      'space'
+    )
+  });
 
 // ───────────────────────────── Helpers ─────────────────────────────
 
@@ -79,27 +89,32 @@ function reference(loaded: Loaded, path: JsonPath, text: string, from: string): 
  * Whether an expression reads a producer it can see: a row reads its rows, then the main chain; nothing reads a
  * for_each process (its outputs are per row) except a for_each with its own exec in its own texts.
  */
-function visibleReads(index: ChainIndex): Map<string, string> {
-  const reads = new Map<string, string>();
+function visibleReads(index: ChainIndex): Map<string, ModelText> {
+  const reads = new Map<string, ModelText>();
   for (const found of expressionReferences(index)) {
     const producer = found.producer;
     if (!producer) continue;
     if (producer !== found.owner && producer.scope === null && producer.forEach) continue;
     const owner = found.owner ? found.owner.id : '(the chain)';
-    reads.set(`${owner}|${found.text}|${producer.id}`, `${owner} reads ${found.text}`);
+    reads.set(
+      `${owner}|${found.text}|${producer.id}`,
+      found.owner
+        ? say('structure.reads', { owner: found.owner.id, text: found.text })
+        : say('structure.chainReads', { text: found.text })
+    );
   }
   return reads;
 }
 
 /** Refuses when some `@OUT/@FILE` that could be read before could not after the edits. */
-function checkReads(loaded: Loaded, edits: JsonEdit[], why: string): Refusal | null {
+function checkReads(loaded: Loaded, edits: JsonEdit[], why: ModelText): Refusal | null {
   const after = chainAfter(loaded, edits);
   if (!after) return null;
   const before = visibleReads(loaded.index);
   const now = visibleReads(indexChain(after));
   const lost = [...before.entries()].filter(([key]) => !now.has(key)).map(([, text]) => text);
   if (lost.length === 0) return null;
-  return refuse('rule', `${lost.join('; ')}: ${why}`);
+  return refuse('rule', say('structure.lostReads', { reads: list(lost, 'semicolon'), why }));
 }
 
 /** Main processes whose `for_each.from` is this process. */
@@ -160,19 +175,15 @@ function rowDependency(
     term => !(term.process === from || (term.status === 'end' && ancestors.has(term.process)))
   );
   if (blocked.length > 0) {
-    const names = [...new Set(blocked.map(term => term.process))].join(', ');
-    return refuse(
-      'rule',
-      `${entry.id} waits for ${names}, which stays outside: the rows of a for_each cannot depend on a process ` +
-        `outside them (the engine answers unknown-process). Move ${names} in too, or remove that dependency first.`
-    );
+    const names = ids([...new Set(blocked.map(term => term.process))]);
+    return refuse('rule', say('structure.waitsOutside', { id: entry.id, names }));
   }
   if (outside.length === 0) return { value: current, dropped: [] };
   const simple = simpleTerms(current);
   if (!simple) {
     return refuse(
       'opaque-dependency',
-      `The depends_process of ${entry.id} is a condition that names ${outside.map(term => term.process).join(', ')}: edit it first.`
+      say('structure.conditionNames', { id: entry.id, names: ids(outside.map(term => term.process)) })
     );
   }
   const kept = simple.filter(term => moving.has(term.process));
@@ -190,7 +201,7 @@ function repointEdits(
   ids: Set<string>,
   targets: string[],
   skip: Set<string>,
-  why: string
+  why: ModelText
 ): { edits: JsonEdit[]; changed: string[] } | Refusal {
   const edits: JsonEdit[] = [];
   const changed: string[] = [];
@@ -203,14 +214,14 @@ function repointEdits(
     if (!simple) {
       return refuse(
         'opaque-dependency',
-        `The depends_process of ${other.id} is a condition that names ${terms[0].process}: edit it first (${why}).`
+        say('structure.conditionNamesWhy', { id: other.id, process: terms[0].process, why })
       );
     }
     const odd = simple.filter(term => ids.has(term.process) && term.status !== 'end' && term.status !== 'finalized');
     if (odd.length > 0) {
       return refuse(
         'rule',
-        `${other.id} waits for ${odd[0].process} to be ${odd[0].status}: that has no equivalent once ${why}. Change that edge first.`
+        say('structure.noEquivalent', { id: other.id, process: odd[0].process, status: odd[0].status, why })
       );
     }
     const next: SimpleTerm[] = [];
@@ -233,12 +244,11 @@ function forEachHeader(from: string, options: Omit<ForEachChange, 'from'>): Reco
   if (options.alias) header.alias = options.alias;
   if (options.max_parallel !== undefined && options.max_parallel !== null) {
     if (!(Number.isInteger(options.max_parallel) && options.max_parallel >= 1))
-      return refuse('invalid-value', '"max_parallel" must be a whole number, 1 or more.');
+      return refuse('invalid-value', say('op.maxParallel'));
     header.max_parallel = options.max_parallel;
   }
   if (options.on_error !== undefined && options.on_error !== null) {
-    if (!['abort', 'continue', 'ignore'].includes(options.on_error))
-      return refuse('invalid-value', '"on_error" must be abort, continue or ignore.');
+    if (!['abort', 'continue', 'ignore'].includes(options.on_error)) return refuse('invalid-value', say('op.onError'));
     header.on_error = options.on_error;
   }
   return header;
@@ -246,18 +256,15 @@ function forEachHeader(from: string, options: Omit<ForEachChange, 'from'>): Reco
 
 /** The plain process of the main chain that can give rows (`from`), or a refusal. */
 function sourceOf(loaded: Loaded, from: unknown, except: Set<string>): ProcessEntry | Refusal {
-  if (typeof from !== 'string' || from === '')
-    return refuse('invalid-value', 'A for_each needs "from": the process whose output is the list of rows.');
+  if (typeof from !== 'string' || from === '') return refuse('invalid-value', say('structure.needsFrom'));
   const source = resolveInScope(loaded.index, null, from);
-  if (!source) return refuse('not-found', `There is no process "${from}" in the main chain to give the rows.`);
-  if (source.forEach)
-    return refuse('rule', `"${from}" is a for_each: its rows are not a result another for_each can read.`);
-  if (except.has(source.id))
-    return refuse('rule', `"${from}" cannot give its own rows: choose a process that runs before.`);
+  if (!source) return refuse('not-found', say('structure.noSource', { from }));
+  if (source.forEach) return refuse('rule', say('structure.sourceIsForEach', { from }));
+  if (except.has(source.id)) return refuse('rule', say('structure.sourceOwnRows', { from }));
   return source;
 }
 
-const NOTICE_WHY = 'the outputs of rows are private to each row, and a for_each process has no outputs of its own';
+const NOTICE_WHY = say('structure.privateOutputs');
 
 // ───────────────────────────── for_each ─────────────────────────────
 
@@ -280,24 +287,16 @@ export function makeForEach(doc: ChainDocument, key: string, options: ForEachOpt
   if (isRefusal(loaded)) return loaded;
   const entry = processAt(loaded, key);
   if (isRefusal(entry)) return entry;
-  if (entry.scope !== null)
-    return refuse(
-      'rule',
-      'A row process cannot be a for_each: the engine ignores a for_each inside the rows of another.'
-    );
+  if (entry.scope !== null) return refuse('rule', say('structure.rowCannotBeForEach'));
   if (entry.placement.kind === 'sequence')
-    return refuse(
-      'rule',
-      `${entry.id} is a step of the sequence: a for_each goes in "processes". Move it out of the sequence first.`
-    );
-  if (entry.forEach) return refuse('invalid-value', `${entry.id} is already a for_each.`);
-  if (entry.value.exec === undefined)
-    return refuse('invalid-value', `${entry.id} has no "exec": that is what runs for each row.`);
+    return refuse('rule', say('structure.stepCannotBeForEach', { id: entry.id }));
+  if (entry.forEach) return refuse('invalid-value', say('structure.alreadyForEach', { id: entry.id }));
+  if (entry.value.exec === undefined) return refuse('invalid-value', say('structure.noExec', { id: entry.id }));
   const users = forEachUsers(loaded.index, entry);
   if (users.length > 0)
     return refuse(
       'is-for-each-source',
-      `${entry.id} gives the rows of ${users.map(user => user.id).join(', ')}: a for_each cannot give rows.`
+      say('structure.sourceCannotBeForEach', { id: entry.id, users: ids(users.map(user => user.id)) })
     );
   const source = sourceOf(loaded, options.from, new Set([entry.id]));
   if (isRefusal(source)) return source;
@@ -320,8 +319,10 @@ export function makeForEach(doc: ChainDocument, key: string, options: ForEachOpt
   return finish(
     loaded,
     edits,
-    `${entry.id} now runs once per row of ${source.id}.` +
-      (dropped.length ? ` It no longer waits for ${dropped.join(', ')}: a for_each waits for its "from" only.` : ''),
+    sentences([
+      say('structure.perRow', { id: entry.id, source: source.id }),
+      dropped.length > 0 && say('structure.droppedForEach', { names: ids(dropped) })
+    ]),
     { key: entry.key }
   );
 }
@@ -345,24 +346,19 @@ export interface WrapOptions extends ForEachOptions {
 export function wrapInForEach(doc: ChainDocument, keys: string[], options: WrapOptions): OperationResult {
   const loaded = load(doc);
   if (isRefusal(loaded)) return loaded;
-  if (keys.length === 0) return refuse('invalid-value', 'Choose the processes to put in the for_each.');
+  if (keys.length === 0) return refuse('invalid-value', say('structure.chooseProcesses'));
   const entries: ProcessEntry[] = [];
   for (const key of keys) {
     const entry = processAt(loaded, key);
     if (isRefusal(entry)) return entry;
-    if (entry.scope !== null)
-      return refuse('rule', `${entry.id} is already a row of ${entry.scope}: a for_each cannot be nested.`);
-    if (entry.placement.kind === 'sequence')
-      return refuse(
-        'rule',
-        `${entry.id} is a step of the sequence: only processes of "processes" can become rows. Move it out first.`
-      );
-    if (entry.forEach) return refuse('rule', `${entry.id} is a for_each: a for_each cannot be nested.`);
+    if (entry.scope !== null) return refuse('rule', say('structure.alreadyRow', { id: entry.id, scope: entry.scope }));
+    if (entry.placement.kind === 'sequence') return refuse('rule', say('structure.stepCannotBeRow', { id: entry.id }));
+    if (entry.forEach) return refuse('rule', say('structure.forEachCannotNest', { id: entry.id }));
     const users = forEachUsers(loaded.index, entry);
     if (users.length > 0)
       return refuse(
         'is-for-each-source',
-        `${entry.id} gives the rows of ${users.map(user => user.id).join(', ')}: it must stay in the main chain.`
+        say('structure.sourceMustStay', { id: entry.id, users: ids(users.map(user => user.id)) })
       );
     if (!entries.includes(entry)) entries.push(entry);
   }
@@ -395,7 +391,7 @@ export function wrapInForEach(doc: ChainDocument, keys: string[], options: WrapO
     moving,
     [containerId],
     new Set(entries.map(entry => entry.key)),
-    `it is a row of ${containerId}`
+    say('structure.whyRowOf', { container: containerId })
   );
   if (isRefusal(repoint)) return repoint;
   const container = { id: containerId, for_each: { ...header, processes: rows } };
@@ -413,11 +409,16 @@ export function wrapInForEach(doc: ChainDocument, keys: string[], options: WrapO
   return finish(
     loaded,
     edits,
-    `Wrapped ${ordered.map(entry => entry.id).join(', ')} in the for_each ${containerId} (each row of ${source.id}).` +
-      (dropped.size ? ` They no longer wait for ${[...dropped].join(', ')}: the rows start after ${source.id}.` : '') +
-      (repoint.changed.length
-        ? ` ${repoint.changed.join(', ')} now wait${repoint.changed.length > 1 ? '' : 's'} for ${containerId} (all its rows).`
-        : ''),
+    sentences([
+      say('structure.wrapped', { ids: ids(ordered.map(entry => entry.id)), container: containerId, source: source.id }),
+      dropped.size > 0 && say('structure.wrappedDropped', { names: ids([...dropped]), source: source.id }),
+      repoint.changed.length > 0 &&
+        say('structure.nowWaitAllRows', {
+          count: repoint.changed.length,
+          names: ids(repoint.changed),
+          target: containerId
+        })
+    ]),
     { key: containerId }
   );
 }
@@ -439,17 +440,13 @@ export function unwrapForEach(doc: ChainDocument, key: string, project?: Project
   if (isRefusal(loaded)) return loaded;
   const entry = processAt(loaded, key);
   if (isRefusal(entry)) return entry;
-  if (entry.forEach !== 'container') return refuse('invalid-value', `${entry.id} is not a for_each with processes.`);
+  if (entry.forEach !== 'container') return refuse('invalid-value', say('structure.notContainer', { id: entry.id }));
   const rows = loaded.index.rows.get(entry.key) ?? [];
   const from = (entry.value.for_each as Record<string, unknown>).from;
-  if (typeof from !== 'string') return refuse('invalid-value', `${entry.id} has no "from".`);
+  if (typeof from !== 'string') return refuse('invalid-value', say('structure.noFrom', { id: entry.id }));
   const mainIds = new Set(loaded.index.main.filter(other => other.key !== entry.key).map(other => other.id));
   const clash = rows.find(row => mainIds.has(row.id));
-  if (clash)
-    return refuse(
-      'duplicate-id',
-      `The row process ${clash.id} has the id of a process of the chain: rename one of them first.`
-    );
+  if (clash) return refuse('duplicate-id', say('structure.rowClash', { id: clash.id }));
 
   const waited = new Set(
     rows.flatMap(row =>
@@ -465,7 +462,7 @@ export function unwrapForEach(doc: ChainDocument, key: string, project?: Project
     new Set([entry.id]),
     leaves,
     new Set([entry.key]),
-    `the rows of ${entry.id} are processes of the chain`
+    say('structure.whyRowsInChain', { id: entry.id })
   );
   if (isRefusal(repoint)) return repoint;
   const values = rows.map(row => {
@@ -490,11 +487,12 @@ export function unwrapForEach(doc: ChainDocument, key: string, project?: Project
   return finish(
     loaded,
     edits,
-    `Unwrapped ${entry.id}: ${rows.map(row => row.id).join(', ')} are processes of the chain again, after ${from}.` +
-      (repoint.changed.length
-        ? ` ${repoint.changed.join(', ')} now wait${repoint.changed.length > 1 ? '' : 's'} for ${leaves.join(', ')}.`
-        : '') +
-      (gone.length ? ` Removed with it: ${gone.join(', ')}.` : ''),
+    sentences([
+      say('structure.unwrapped', { id: entry.id, rows: ids(rows.map(row => row.id)), from }),
+      repoint.changed.length > 0 &&
+        say('structure.nowWait', { count: repoint.changed.length, names: ids(repoint.changed), targets: ids(leaves) }),
+      gone.length > 0 && say('structure.removedWithIt', { keys: ids(gone) })
+    ]),
     { remaining, key: rows[0]?.id }
   );
 }
@@ -511,23 +509,19 @@ export function moveIntoForEach(doc: ChainDocument, key: string, containerKey: s
   const container = processAt(loaded, containerKey);
   if (isRefusal(container)) return container;
   if (container.forEach !== 'container')
-    return refuse('invalid-value', `${container.id} is not a for_each with processes.`);
-  if (entry.scope !== null) return refuse('rule', `${entry.id} is a row of ${entry.scope}: move it out first.`);
-  if (entry.placement.kind === 'sequence')
-    return refuse(
-      'rule',
-      `${entry.id} is a step of the sequence: only processes of "processes" can become rows. Move it out first.`
-    );
-  if (entry.forEach) return refuse('rule', `${entry.id} is a for_each: a for_each cannot be nested.`);
+    return refuse('invalid-value', say('structure.notContainer', { id: container.id }));
+  if (entry.scope !== null) return refuse('rule', say('structure.isRowMoveOut', { id: entry.id, scope: entry.scope }));
+  if (entry.placement.kind === 'sequence') return refuse('rule', say('structure.stepCannotBeRow', { id: entry.id }));
+  if (entry.forEach) return refuse('rule', say('structure.forEachCannotNest', { id: entry.id }));
   const users = forEachUsers(loaded.index, entry);
   if (users.length > 0)
     return refuse(
       'is-for-each-source',
-      `${entry.id} gives the rows of ${users.map(user => user.id).join(', ')}: it must stay in the main chain.`
+      say('structure.sourceMustStay', { id: entry.id, users: ids(users.map(user => user.id)) })
     );
   const rowList = loaded.index.rows.get(container.key) ?? [];
   if (rowList.some(row => row.id === entry.id))
-    return refuse('duplicate-id', `The rows of ${container.id} already have a process ${entry.id}.`);
+    return refuse('duplicate-id', say('structure.rowsHaveId', { container: container.id, id: entry.id }));
   const from = String((container.value.for_each as Record<string, unknown>).from);
   const dependency = rowDependency(loaded.index, entry, new Set([entry.id]), from);
   if (isRefusal(dependency)) return dependency;
@@ -537,7 +531,7 @@ export function moveIntoForEach(doc: ChainDocument, key: string, containerKey: s
     new Set([entry.id]),
     [container.id],
     new Set([entry.key, container.key]),
-    `it is a row of ${container.id}`
+    say('structure.whyRowOf', { container: container.id })
   );
   if (isRefusal(repoint)) return repoint;
   const value: Record<string, unknown> = { ...entry.value };
@@ -553,13 +547,16 @@ export function moveIntoForEach(doc: ChainDocument, key: string, containerKey: s
   return finish(
     loaded,
     edits,
-    `${entry.id} now runs once per row of ${container.id}.` +
-      (dependency.dropped.length
-        ? ` It no longer waits for ${dependency.dropped.join(', ')}: the rows start after ${from}.`
-        : '') +
-      (repoint.changed.length
-        ? ` ${repoint.changed.join(', ')} now wait${repoint.changed.length > 1 ? '' : 's'} for ${container.id} (all its rows).`
-        : ''),
+    sentences([
+      say('structure.perRow', { id: entry.id, source: container.id }),
+      dependency.dropped.length > 0 && say('structure.droppedRows', { names: ids(dependency.dropped), from }),
+      repoint.changed.length > 0 &&
+        say('structure.nowWaitAllRows', {
+          count: repoint.changed.length,
+          names: ids(repoint.changed),
+          target: container.id
+        })
+    ]),
     { key: `${container.key}/${entry.id}` }
   );
 }
@@ -577,31 +574,24 @@ export function moveOutOfForEach(doc: ChainDocument, rowKey: string, project?: P
   if (isRefusal(loaded)) return loaded;
   const entry = processAt(loaded, rowKey);
   if (isRefusal(entry)) return entry;
-  if (entry.scope === null) return refuse('invalid-value', `${entry.id} is not a row of a for_each.`);
+  if (entry.scope === null) return refuse('invalid-value', say('structure.notRow', { id: entry.id }));
   const container = loaded.index.byKey.get(entry.scope)!;
   const rows = loaded.index.rows.get(container.key) ?? [];
-  if (rows.length === 1)
-    return refuse(
-      'rule',
-      `${entry.id} is the only row of ${container.id}: the container would be empty. Unwrap it instead.`
-    );
+  if (rows.length === 1) return refuse('rule', say('structure.onlyRow', { id: entry.id, container: container.id }));
   if (loaded.index.main.some(other => other.id === entry.id))
-    return refuse('duplicate-id', `The chain already has a process ${entry.id}: rename one of them first.`);
+    return refuse('duplicate-id', say('structure.chainHasId', { id: entry.id }));
   const waits = termsOf(entry)
     .filter(term => !term.ignored)
     .map(term => term.process);
   if (waits.length > 0)
-    return refuse(
-      'rule',
-      `${entry.id} waits for ${[...new Set(waits)].join(', ')}, which stay in the rows: a dependency cannot cross the border of a for_each.`
-    );
+    return refuse('rule', say('structure.waitsRows', { id: entry.id, names: ids([...new Set(waits)]) }));
   const waiting = rows.filter(
     row => row.key !== entry.key && termsOf(row).some(term => term.process === entry.id && !term.ignored)
   );
   if (waiting.length > 0)
     return refuse(
       'rule',
-      `${waiting.map(row => row.id).join(', ')} wait${waiting.length > 1 ? '' : 's'} for ${entry.id} in the rows: a dependency cannot cross the border of a for_each.`
+      say('structure.rowsWaitFor', { count: waiting.length, names: ids(waiting.map(row => row.id)), id: entry.id })
     );
   const from = String((container.value.for_each as Record<string, unknown>).from);
   const value: Record<string, unknown> = {};
@@ -627,7 +617,7 @@ export function moveOutOfForEach(doc: ChainDocument, rowKey: string, project?: P
   ];
   const remaining = itemReads(loaded, entry);
   if (project) remaining.push(...allReferences(doc, entry, project).filter(item => item.kind === 'test-row-process'));
-  return finish(loaded, edits, `${entry.id} now runs once, after ${from}, outside the rows of ${container.id}.`, {
+  return finish(loaded, edits, say('structure.movedOut', { id: entry.id, from, container: container.id }), {
     remaining,
     key: entry.id
   });
@@ -641,7 +631,7 @@ function stepOf(
 ): (ProcessEntry & { placement: { kind: 'sequence'; index: number; step: number } }) | Refusal {
   const entry = processAt(loaded, key);
   if (isRefusal(entry)) return entry;
-  if (entry.placement.kind !== 'sequence') return refuse('invalid-value', `${entry.id} is not a step of the sequence.`);
+  if (entry.placement.kind !== 'sequence') return refuse('invalid-value', say('structure.notStep', { id: entry.id }));
   return entry as ProcessEntry & { placement: { kind: 'sequence'; index: number; step: number } };
 }
 
@@ -653,12 +643,12 @@ export function moveSequenceStep(doc: ChainDocument, key: string, toIndex: numbe
   if (isRefusal(entry)) return entry;
   const length = (loaded.chain.sequence as unknown[]).length;
   if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= length)
-    return refuse('invalid-value', `The sequence has ${length} steps: a position from 0 to ${length - 1}.`);
+    return refuse('invalid-value', say('structure.stepPosition', { length, last: length - 1 }));
   const edits: JsonEdit[] = [{ op: 'move', path: loaded.at(['sequence']), from: entry.placement.index, to: toIndex }];
   return finish(
     loaded,
     toIndex === entry.placement.index ? [] : edits,
-    `${entry.id} is now step ${toIndex + 1} of the sequence.`,
+    say('structure.nowStep', { id: entry.id, step: toIndex + 1 }),
     {
       key: entry.key
     }
@@ -673,24 +663,18 @@ export function insertSequenceStep(
 ): OperationResult {
   const loaded = load(doc);
   if (isRefusal(loaded)) return loaded;
-  if (!isObject(process)) return refuse('invalid-value', 'A step must be a process object.');
+  if (!isObject(process)) return refuse('invalid-value', say('op.stepNotObject'));
   const idProblem = checkNewId(loaded.index, process.id);
   if (idProblem) return idProblem;
-  if (process.depends_process !== undefined)
-    return refuse(
-      'rule',
-      'A step of a sequence runs after the previous one: it cannot declare "depends_process". Add it to "processes" instead.'
-    );
-  if (process.for_each !== undefined)
-    return refuse('rule', 'A for_each process goes in "processes", not in "sequence".');
+  if (process.depends_process !== undefined) return refuse('rule', say('op.stepWithDependency'));
+  if (process.for_each !== undefined) return refuse('rule', say('chain.forEachInSequence'));
   const sequence = loaded.chain.sequence;
-  if (sequence !== undefined && !Array.isArray(sequence))
-    return refuse('invalid-value', '"sequence" of the chain is not a list.');
+  if (sequence !== undefined && !Array.isArray(sequence)) return refuse('invalid-value', say('op.sequenceNotList'));
   const at = Array.isArray(sequence) ? Math.max(0, Math.min(index, sequence.length)) : 0;
   const edits: JsonEdit[] = Array.isArray(sequence)
     ? [{ op: 'insert', path: loaded.at(['sequence']), index: at, value: process }]
     : setEdits(loaded, ['sequence'], [process]);
-  return finish(loaded, edits, `Added ${String(process.id)} as step ${at + 1} of the sequence.`, {
+  return finish(loaded, edits, say('op.addedStep', { id: String(process.id), step: at + 1 }), {
     key: String(process.id)
   });
 }
@@ -708,17 +692,15 @@ export function moveToSequence(doc: ChainDocument, key: string, index: number): 
   if (entry.placement.kind !== 'processes')
     return refuse(
       'invalid-value',
-      `${entry.id} is not a process of "processes"${entry.scope ? ` (it is a row of ${entry.scope})` : ''}.`
+      entry.scope
+        ? say('structure.notInProcessesRow', { id: entry.id, scope: entry.scope })
+        : say('structure.notInProcesses', { id: entry.id })
     );
-  if (entry.forEach) return refuse('rule', 'A for_each process goes in "processes", not in "sequence".');
+  if (entry.forEach) return refuse('rule', say('chain.forEachInSequence'));
   if (entry.value.depends_process !== undefined)
-    return refuse(
-      'rule',
-      `${entry.id} has "depends_process": a step waits for the previous step only. Remove its dependencies first.`
-    );
+    return refuse('rule', say('structure.hasDependency', { id: entry.id }));
   const sequence = loaded.chain.sequence;
-  if (sequence !== undefined && !Array.isArray(sequence))
-    return refuse('invalid-value', '"sequence" of the chain is not a list.');
+  if (sequence !== undefined && !Array.isArray(sequence)) return refuse('invalid-value', say('op.sequenceNotList'));
   const at = Array.isArray(sequence) ? Math.max(0, Math.min(index, sequence.length)) : 0;
   const processes = loaded.chain.processes as unknown[];
   const edits: JsonEdit[] = [
@@ -729,7 +711,7 @@ export function moveToSequence(doc: ChainDocument, key: string, index: number): 
       ? { op: 'remove', path: loaded.at(['processes']) }
       : { op: 'removeItem', path: loaded.at(['processes']), index: entry.placement.index }
   ];
-  return finish(loaded, edits, `${entry.id} is now step ${at + 1} of the sequence.`, { key: entry.key });
+  return finish(loaded, edits, say('structure.nowStep', { id: entry.id, step: at + 1 }), { key: entry.key });
 }
 
 /**
@@ -746,11 +728,7 @@ export function moveOutOfSequence(doc: ChainDocument, key: string): OperationRes
   const position = entry.placement.index;
   if (position < steps.length - 1) {
     const next = steps[position + 1];
-    return refuse(
-      'rule',
-      `${next.id} (step ${position + 2}) runs after ${entry.id}, and a step cannot wait for a process of "processes": ` +
-        'the order would be lost. Move the later steps out first, from the last one.'
-    );
+    return refuse('rule', say('structure.laterSteps', { next: next.id, step: position + 2, id: entry.id }));
   }
   const previous = position > 0 ? steps[position - 1] : undefined;
   const value: Record<string, unknown> = {};
@@ -760,8 +738,7 @@ export function moveOutOfSequence(doc: ChainDocument, key: string): OperationRes
       value.depends_process = [previous.id];
   }
   const processes = loaded.chain.processes;
-  if (processes !== undefined && !Array.isArray(processes))
-    return refuse('invalid-value', '"processes" of the chain is not a list.');
+  if (processes !== undefined && !Array.isArray(processes)) return refuse('invalid-value', say('op.processesNotList'));
   const edits: JsonEdit[] = [
     ...(Array.isArray(processes)
       ? [{ op: 'insert' as const, path: loaded.at(['processes']), index: processes.length, value }]
@@ -773,7 +750,9 @@ export function moveOutOfSequence(doc: ChainDocument, key: string): OperationRes
   return finish(
     loaded,
     edits,
-    `${entry.id} is now a process of "processes"${previous ? ` that waits for ${previous.id}` : ''}.`,
+    previous
+      ? say('structure.nowProcessAfter', { id: entry.id, previous: previous.id })
+      : say('structure.nowProcess', { id: entry.id }),
     { key: entry.id }
   );
 }
@@ -787,18 +766,17 @@ export function reorderProcess(doc: ChainDocument, key: string, toIndex: number)
   if (isRefusal(loaded)) return loaded;
   const entry = processAt(loaded, key);
   if (isRefusal(entry)) return entry;
-  if (entry.placement.kind === 'sequence')
-    return refuse('invalid-value', 'The order of the steps is what runs when: use moveSequenceStep.');
+  if (entry.placement.kind === 'sequence') return refuse('invalid-value', say('structure.useMoveStep'));
   const listPath =
     entry.placement.kind === 'row'
       ? [...loaded.index.byKey.get(entry.placement.container)!.path, 'for_each', 'processes']
       : ['processes'];
   const length = (valueAt(loaded.chain, listPath) as unknown[]).length;
   if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= length)
-    return refuse('invalid-value', `The list has ${length} processes: a position from 0 to ${length - 1}.`);
+    return refuse('invalid-value', say('structure.listPosition', { length, last: length - 1 }));
   const edits: JsonEdit[] =
     toIndex === entry.placement.index
       ? []
       : [{ op: 'move', path: loaded.at(listPath), from: entry.placement.index, to: toIndex }];
-  return finish(loaded, edits, `Moved ${entry.id} to position ${toIndex + 1}.`, { key: entry.key });
+  return finish(loaded, edits, say('structure.moved', { id: entry.id, position: toIndex + 1 }), { key: entry.key });
 }

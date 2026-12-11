@@ -25,6 +25,7 @@ import enExpr from './messages/en/expr.ts';
 import enForms from './messages/en/forms.ts';
 import enInspector from './messages/en/inspector.ts';
 import enMap from './messages/en/map.ts';
+import enModel from './messages/en/model.ts';
 import enModules from './messages/en/modules.ts';
 import enOverview from './messages/en/overview.ts';
 import enProblems from './messages/en/problems.ts';
@@ -51,6 +52,7 @@ import esExpr from './messages/es/expr.ts';
 import esForms from './messages/es/forms.ts';
 import esInspector from './messages/es/inspector.ts';
 import esMap from './messages/es/map.ts';
+import esModel from './messages/es/model.ts';
 import esModules from './messages/es/modules.ts';
 import esOverview from './messages/es/overview.ts';
 import esProblems from './messages/es/problems.ts';
@@ -80,6 +82,7 @@ export const SOURCE = {
   forms: enForms,
   inspector: enInspector,
   map: enMap,
+  model: enModel,
   modules: enModules,
   overview: enOverview,
   problems: enProblems,
@@ -114,6 +117,7 @@ export const TRANSLATIONS: { [L in Exclude<Language, 'en'>]: { [NS in Namespace]
     forms: esForms,
     inspector: esInspector,
     map: esMap,
+    model: esModel,
     modules: esModules,
     overview: esOverview,
     problems: esProblems,

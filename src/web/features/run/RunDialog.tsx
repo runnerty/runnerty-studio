@@ -30,7 +30,7 @@ import {
 } from '../../ui/index.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
 import { create } from 'zustand';
-import { formatList, getT, useT } from '../../i18n/index.ts';
+import { formatList, getT, serverReason, useT } from '../../i18n/index.ts';
 import { modeParts } from './model.ts';
 import type { RunOptions } from './model.ts';
 import { useRunStore } from './store.ts';
@@ -512,7 +512,7 @@ function RunDialog({ chainId }: { chainId: string }) {
           >
             <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
             <span>
-              {t('dialog.unsupported')} {project.data?.run.reason ?? t('dialog.unsupportedReason')}
+              {t('dialog.unsupported')} {serverReason('run', project.data?.run) ?? t('dialog.unsupportedReason')}
             </span>
           </p>
         ) : (

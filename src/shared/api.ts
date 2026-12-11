@@ -46,6 +46,28 @@ export const SESSION_COOKIE = 'runnerty_studio_session';
 /** First engine version the Studio was tested with. Older versions are refused; newer ones get a notice. */
 export const TESTED_ENGINE_VERSION = '4.0.0-alpha.0';
 
+// ───────────────────────────── Texts of the server ─────────────────────────────
+
+/**
+ * A sentence the Studio server writes itself, in a form the web app can translate: a stable code (kebab-case) and
+ * its parameters. It goes beside the English text, which stays as it always was (older clients, the log and the
+ * history read it): `reason` with `reasonCode` and `reasonParams`, `error` with `errorCode` and `errorParams`. A
+ * client that does not know a code shows the English text.
+ *
+ * A parameter is data (a string: ids, paths, keywords, the words of the engine or of the system, never translated),
+ * a number (written for the language), or a `ServerText`: a part translated on its own (how the engine exited, the
+ * reason after "Stopped from the Studio.").
+ *
+ * Only the Studio's own sentences have a code: what the engine says (its logs, `ignore_reason`, diagnostics, test
+ * failures) is shown as it comes.
+ */
+export interface ServerText {
+  code: string;
+  params?: ServerParams;
+}
+
+export type ServerParams = Record<string, string | number | ServerText>;
+
 // ───────────────────────────── Project ─────────────────────────────
 
 export type FileKind = 'config' | 'plan' | 'chain' | 'test';
@@ -184,7 +206,7 @@ export interface ProjectInfo {
   modules: ModuleInfo[];
   /** The engine's own schemas (dist/lib/schemas of the installed runnerty), as they are. */
   engineSchemas: { config?: JsonSchema; plan?: JsonSchema; chain?: JsonSchema; process?: JsonSchema };
-  run: { supported: boolean; reason?: string };
+  run: { supported: boolean; reason?: string; reasonCode?: string; reasonParams?: ServerParams };
   /** Set when the Studio found an interrupted save at start and undid it. */
   recovered?: { restored: string[]; untouched: string[] };
 }
@@ -532,6 +554,8 @@ export interface ProcessRunState {
    * run left out.
    */
   reason?: string;
+  reasonCode?: string;
+  reasonParams?: ServerParams;
   startedAt?: string;
   endedAt?: string;
   retries?: number;
@@ -553,6 +577,8 @@ export interface RowRunState {
   /** `waiting`: the row has not started yet. */
   status: ChainRunStatus | 'waiting';
   reason?: string;
+  reasonCode?: string;
+  reasonParams?: ServerParams;
   startedAt?: string;
   endedAt?: string;
   processes: ProcessRunState[];
@@ -565,6 +591,8 @@ export interface ForEachRunState {
   /** `skipped` / `ignored`: its `from` process did not run or did not end well, so there are no rows. */
   status: 'waiting' | 'running' | 'end' | 'error' | 'stopped' | 'skipped' | 'ignored' | 'unknown';
   reason?: string;
+  reasonCode?: string;
+  reasonParams?: ServerParams;
   total?: number;
   pending?: number;
   failed: number;
@@ -585,6 +613,8 @@ export interface RunSnapshot {
   status: ChainRunStatus;
   /** Explanation of `unknown`, `failed-to-start` or `stopped`. */
   reason?: string;
+  reasonCode?: string;
+  reasonParams?: ServerParams;
   /** `api`: states come from the engine's API. `logs`: only the log is known (states are `unknown`). */
   observation: 'api' | 'logs';
   startedAt: string;
@@ -600,7 +630,13 @@ export interface RunSnapshot {
    * With `forceChainDependents`: the chains that depend on this one and what the engine reported for each
    * (`unknown` when it was not seen). Their processes are not followed.
    */
-  dependents?: { chain: string; status: ChainRunStatus; reason?: string }[];
+  dependents?: {
+    chain: string;
+    status: ChainRunStatus;
+    reason?: string;
+    reasonCode?: string;
+    reasonParams?: ServerParams;
+  }[];
   /** Processes of the main chain, in the order of the chain file (for_each processes are in `forEach`). */
   processes: ProcessRunState[];
   forEach: ForEachRunState[];
@@ -626,10 +662,16 @@ export interface OccurrencesRequest extends DraftSet {
   chains?: string[];
 }
 
+/** The reason of an occurrence of a disabled chain (`disable: true`): the Studio's own text, a fixed value the web
+ * translates (the other reasons are the engine's). */
+export const DISABLED_OCCURRENCE_REASON = 'the chain is disabled';
+
 export interface ScheduleOccurrence {
   at: string;
   /** False when a calendar or `disable` keeps it from running. */
   runs: boolean;
+  /** Why it does not run: the reasons of the engine (its calendars, as it writes them), or the Studio's own
+   * `DISABLED_OCCURRENCE_REASON`. */
   reasons: string[];
   /** False when the calendars were not checked for it (calendars of chain deadlines): `runs` is then unknown. */
   checked?: boolean;
@@ -650,6 +692,8 @@ export interface ScheduleOccurrences {
   deadline?: string;
   /** Set when this schedule cannot be computed (a date, a recurrence object, an expression). */
   error?: string;
+  errorCode?: string;
+  errorParams?: ServerParams;
 }
 
 export interface DeadlineOccurrences {
@@ -662,6 +706,8 @@ export interface DeadlineOccurrences {
   due: ScheduleOccurrence[];
   truncatedAt?: string;
   error?: string;
+  errorCode?: string;
+  errorParams?: ServerParams;
 }
 
 export interface ChainOccurrences {
@@ -678,6 +724,8 @@ export interface OccurrencesResult {
   /** `engine`: computed with the project's engine. Unavailable with an engine whose schedule module is unknown. */
   source: 'engine';
   error?: string;
+  errorCode?: string;
+  errorParams?: ServerParams;
 }
 
 // ───────────────────────────── Durable scheduler (registry) ─────────────────────────────
@@ -731,6 +779,8 @@ export interface SchedulerList<T> {
   items: T[];
   /** Set when the registry cannot be read: not durable, no registry yet, a PostgreSQL store, another user. */
   error?: string;
+  errorCode?: string;
+  errorParams?: ServerParams;
   code?: 'not-durable' | 'no-registry' | 'postgres' | 'unreadable' | 'cli-error';
 }
 
@@ -743,6 +793,8 @@ export interface SchedulerStatusResult {
   registry?: string;
   exists?: boolean;
   error?: string;
+  errorCode?: string;
+  errorParams?: ServerParams;
   code?: SchedulerList<unknown>['code'];
 }
 
@@ -775,6 +827,8 @@ export interface SchedulerActionResult {
   /** The command as run, for the user to read. */
   command: string;
   error?: string;
+  errorCode?: string;
+  errorParams?: ServerParams;
 }
 
 // ───────────────────────────── Watching a running engine ─────────────────────────────
@@ -808,6 +862,8 @@ export interface EngineWatch {
   readAt?: string;
   chains: WatchedChain[];
   error?: string;
+  errorCode?: string;
+  errorParams?: ServerParams;
 }
 
 // ───────────────────────────── Events (SSE) ─────────────────────────────

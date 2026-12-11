@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Copy, FileJson, Info, PencilLine, Plus } from 'lucide-react';
 import {
-  chainIdProblem,
+  chainIdProblemText,
   createChain,
   duplicateChain,
   findChain,
@@ -10,7 +10,7 @@ import {
   type ChainTemplate,
   type ProjectOperationResult
 } from '../../../shared/model/index.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, modelText, useT } from '../../i18n/index.ts';
 import { Button, Dialog, Field, Input, cn } from '../../ui/index.ts';
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
 
@@ -46,9 +46,10 @@ interface Placement {
 
 function placementOf(result: ProjectOperationResult, typedPath: string | null, id: string): Placement {
   if (!result.ok) {
-    if (result.reason === 'invalid-value' && typedPath !== null) return { inline: false, pathError: result.message };
+    if (result.reason === 'invalid-value' && typedPath !== null)
+      return { inline: false, pathError: modelField(result, 'message') };
     if (result.reason === 'invalid-id' || result.reason === 'duplicate-id') return { inline: false };
-    return { inline: false, blocked: result.message };
+    return { inline: false, blocked: modelField(result, 'message') };
   }
   const created = result.create?.[0];
   const planEdit = result.preview.find(p => p.what === 'chain_path' || p.what === 'chain in the plan');
@@ -98,7 +99,8 @@ export function ChainFormDialog({
   const id = values.id.trim();
   const idProblem = useMemo(() => {
     if (mode === 'rename' && id === chainId) return t('form.sameId');
-    return chainIdProblem(project, id, mode === 'rename' ? chainId : undefined);
+    const problem = chainIdProblemText(project, id, mode === 'rename' ? chainId : undefined);
+    return problem ? modelText(problem) : null;
   }, [project, id, mode, chainId, t]);
 
   const placement = useMemo<Placement | null>(() => {

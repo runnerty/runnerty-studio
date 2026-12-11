@@ -72,7 +72,7 @@ export default {
   'form.file': 'Fichero',
   'form.fileHint': 'Ruta relativa al proyecto.',
   'form.chainPath': '{plan} recibe <code>"chain_path": "{path}"</code>.',
-  'form.useDefault': 'Usar la predeterminada',
+  'form.useDefault': 'Usar la ruta por defecto',
   'form.duplicateNote':
     'No se copian los triggers, los plazos ni depends_chains, así que la copia no arranca sola. A su nombre se le añade «(copy)».',
   'form.renameNote': 'El fichero conserva su nombre: <code>{file}</code>.',

@@ -50,7 +50,6 @@ export default {
   // Shared pieces (parts.tsx, UsageList.tsx).
   'copy.copied': 'Copied',
   'copy.label': 'Copy {text}',
-  'field.default': 'default',
   'field.remove': 'Remove {label}',
   'field.notSet': 'Not set',
   'field.writeJson': 'Write JSON',

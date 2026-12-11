@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DISABLED_OCCURRENCE_REASON } from '../shared/api.ts';
 import type {
   ChainOccurrences,
   DeadlineOccurrences,
@@ -10,13 +11,15 @@ import type {
   OccurrencesRequest,
   OccurrencesResult,
   ScheduleOccurrence,
-  ScheduleOccurrences
+  ScheduleOccurrences,
+  ServerParams
 } from '../shared/api.ts';
 import { unwrapConfig } from './config-paths.ts';
 import type { ProjectContext } from './context.ts';
 import { findChainFile, isPlainChainPath, isUrl, resolvePlanPath } from './documents.ts';
 import { runJson } from './engine.ts';
 import { HttpError } from './router.ts';
+import { errorFields, said, type Said } from './text.ts';
 import { cliEnv, opt, projectArgs } from './runnerty-cli.ts';
 import type { ChildItem, ChildResult } from './schedule-child.ts';
 import { createShadow, hasShadowDrafts, type Shadow } from './shadow.ts';
@@ -41,7 +44,81 @@ export const MAX_CALENDAR_CHECKS = 400;
 export const UNSUPPORTED_ENGINE =
   'This version of runnerty does not expose the schedule module the Studio uses: only the next occurrences (explain) are available.';
 
-const DISABLED_REASON = 'the chain is disabled';
+const DISABLED_REASON = DISABLED_OCCURRENCE_REASON;
+
+/**
+ * Why occurrences cannot be computed, in the Studio's own words (the web translates them: `error.<code>` of its
+ * `schedules` namespace). What the engine's schedule module answers is shown as it comes.
+ */
+export const OccurrencesError = {
+  unsupportedEngine: (): Said => said(UNSUPPORTED_ENGINE, 'unsupported-engine'),
+  noInterval: (): Said => said('The trigger has no schedule_interval.', 'no-interval'),
+  intervalExpression: (value: string): Said =>
+    said(
+      `"${value}" is an expression: its value is only known when the engine runs, so its occurrences cannot be computed here.`,
+      'interval-expression',
+      { value }
+    ),
+  recurrenceObject: (): Said =>
+    said(
+      'schedule_interval is a recurrence object: only the trigger module reads it, so its occurrences cannot be computed here.',
+      'recurrence-object'
+    ),
+  ruleExpression: (rule: string): Said =>
+    said(
+      `"${rule}" uses an expression: its value is only known when the engine runs, so its occurrences cannot be computed here.`,
+      'rule-expression',
+      { rule }
+    ),
+  notASchedule: (value: string): Said =>
+    said(`schedule_interval ${value} is not a schedule.`, 'not-a-schedule', { value }),
+  deadlineNoAt: (): Said => said('The deadline has no "at".', 'deadline-no-at'),
+  deadlineExpression: (at: string): Said =>
+    said(`"${at}" uses an expression: its value is only known when the engine runs.`, 'deadline-expression', { at }),
+  childTimeout: (signal: string): Said =>
+    said(`The occurrences could not be computed in time (${signal}).`, 'compute-timeout', { signal }),
+  childFailed: (code: number | null, detail: string): Said =>
+    said(`The occurrences could not be computed (code ${code}): ${detail}`, 'compute-failed', {
+      code: String(code),
+      detail
+    }),
+  tooManyChecks: (max: number): Said =>
+    said(
+      `The calendars of more than ${max} days would have to be checked: ask for a shorter period.`,
+      'too-many-checks',
+      { max }
+    ),
+  calendarsFailed: (detail: string): Said =>
+    said(`The calendars could not be checked: ${detail}`, 'calendars-failed', { detail }),
+  calendarsIncomplete: (): Said =>
+    said('The calendars could not be checked for every day: ask again.', 'calendars-incomplete'),
+  calendarsUnchecked: (calendars: string): Said =>
+    said(
+      `Its calendars (${calendars}) are not checked by the Studio: the due times are shown without them.`,
+      'calendars-unchecked',
+      { calendars }
+    )
+};
+
+/** An error of the Studio that carries its translatable form (the child that computes occurrences failed). */
+class SaidError extends Error {
+  readonly said: Said;
+  constructor(value: Said) {
+    super(value.text);
+    this.said = value;
+  }
+}
+
+/** Sets `error` (with its code and parameters) on an item: a `Said`, or a plain text (the engine's words). */
+function setError(
+  item: { error?: string; errorCode?: string; errorParams?: ServerParams },
+  error: Said | string
+): void {
+  delete item.errorCode;
+  delete item.errorParams;
+  if (typeof error === 'string') item.error = error;
+  else Object.assign(item, errorFields(error));
+}
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
@@ -153,21 +230,19 @@ export function effectiveProject(project: ProjectContext, docs: FileDoc[], resol
 // ───────────── what is computed ─────────────
 
 /** Why a schedule_interval cannot be computed before asking the engine, or undefined. */
-function precheck(interval: unknown): string | undefined {
-  if (interval === undefined || interval === null || interval === '') return 'The trigger has no schedule_interval.';
+function precheck(interval: unknown): Said | undefined {
+  if (interval === undefined || interval === null || interval === '') return OccurrencesError.noInterval();
   if (typeof interval === 'string') {
-    if (interval.includes('@'))
-      return `"${interval}" is an expression: its value is only known when the engine runs, so its occurrences cannot be computed here.`;
+    if (interval.includes('@')) return OccurrencesError.intervalExpression(interval);
     return undefined;
   }
   if (isObject(interval)) {
-    if (typeof interval.rule !== 'string')
-      return 'schedule_interval is a recurrence object: only the trigger module reads it, so its occurrences cannot be computed here.';
+    if (typeof interval.rule !== 'string') return OccurrencesError.recurrenceObject();
     if (interval.rule.includes('@') || (typeof interval.tz === 'string' && interval.tz.includes('@')))
-      return `"${interval.rule}" uses an expression: its value is only known when the engine runs, so its occurrences cannot be computed here.`;
+      return OccurrencesError.ruleExpression(interval.rule);
     return undefined;
   }
-  return `schedule_interval ${JSON.stringify(interval)} is not a schedule.`;
+  return OccurrencesError.notASchedule(JSON.stringify(interval));
 }
 
 function calendarText(calendars: unknown): string[] {
@@ -291,10 +366,10 @@ export class ScheduleOccurrencesService {
           resolve(JSON.parse(stdout) as { results?: ChildResult[]; unsupported?: string });
         } catch {
           reject(
-            new Error(
+            new SaidError(
               signal
-                ? `The occurrences could not be computed in time (${signal}).`
-                : `The occurrences could not be computed (code ${code}): ${stderr.trim().slice(0, 500)}`
+                ? OccurrencesError.childTimeout(signal)
+                : OccurrencesError.childFailed(code, stderr.trim().slice(0, 500))
             )
           );
         }
@@ -365,7 +440,7 @@ export class ScheduleOccurrencesService {
         if (trigger.deadline !== undefined && trigger.deadline !== null && trigger.deadline !== '')
           schedule.deadline = String(trigger.deadline);
         const problem = precheck(interval);
-        if (problem) schedule.error = problem;
+        if (problem) setError(schedule, problem);
         else {
           const days = hasCalendars(trigger.calendars) && !chain.disable;
           if (days) calendarTriggers.push(index);
@@ -387,9 +462,9 @@ export class ScheduleOccurrencesService {
         };
         if (typeof deadline.tz === 'string' && deadline.tz) item.tz = deadline.tz;
         if (deadline.within !== undefined && deadline.within !== null) item.within = String(deadline.within);
-        if (typeof deadline.at !== 'string' || !deadline.at.trim()) item.error = 'The deadline has no "at".';
+        if (typeof deadline.at !== 'string' || !deadline.at.trim()) setError(item, OccurrencesError.deadlineNoAt());
         else if (deadline.at.includes('@') || (typeof deadline.tz === 'string' && deadline.tz.includes('@')))
-          item.error = `"${deadline.at}" uses an expression: its value is only known when the engine runs.`;
+          setError(item, OccurrencesError.deadlineExpression(deadline.at));
         else
           items.push({
             key: `${id}\0d\0${index}`,
@@ -411,10 +486,12 @@ export class ScheduleOccurrencesService {
     try {
       answer = items.length ? await this.runChild(items) : { results: [] };
     } catch (error) {
-      return { ...base, error: (error as Error).message };
+      return error instanceof SaidError
+        ? { ...base, ...errorFields(error.said) }
+        : { ...base, error: (error as Error).message };
     }
     if (answer.unsupported !== undefined || !Array.isArray(answer.results))
-      return { ...base, error: UNSUPPORTED_ENGINE };
+      return { ...base, ...errorFields(OccurrencesError.unsupportedEngine()) };
     const results = new Map(answer.results.map(item => [item.key, item]));
 
     // Calendar verdicts: one explain per (chain, trigger, local day) that is not in the cache.
@@ -448,14 +525,11 @@ export class ScheduleOccurrencesService {
         });
       }
     }
-    const failed = new Map<string, string>();
+    const failed = new Map<string, Said>();
     const pending = [...checks.values()];
     const tooMany = pending.length > MAX_CALENDAR_CHECKS ? pending.slice(MAX_CALENDAR_CHECKS) : [];
     for (const check of tooMany) {
-      failed.set(
-        `${check.chain}\0${check.trigger}`,
-        `The calendars of more than ${MAX_CALENDAR_CHECKS} days would have to be checked: ask for a shorter period.`
-      );
+      failed.set(`${check.chain}\0${check.trigger}`, OccurrencesError.tooManyChecks(MAX_CALENDAR_CHECKS));
     }
     const toRun = pending.slice(0, MAX_CALENDAR_CHECKS);
     if (toRun.length) {
@@ -484,7 +558,7 @@ export class ScheduleOccurrencesService {
             const why = error ?? (isObject(entry) && typeof entry.note === 'string' ? entry.note : 'no verdict');
             failed.set(
               `${check.chain}\0${check.trigger}`,
-              `The calendars could not be checked: ${shadow ? shadow.mapText(why) : why}`
+              OccurrencesError.calendarsFailed(shadow ? shadow.mapText(why) : why)
             );
             return;
           }
@@ -509,7 +583,7 @@ export class ScheduleOccurrencesService {
         }
         const problem = failed.get(`${result.chain}\0${schedule.trigger}`);
         if (problem) {
-          schedule.error = problem;
+          setError(schedule, problem);
           continue;
         }
         if (found.truncatedAt) schedule.truncatedAt = found.truncatedAt;
@@ -520,7 +594,7 @@ export class ScheduleOccurrencesService {
             )
           : [];
         if (withCalendars && !result.disabled && verdicts.some(verdict => !verdict)) {
-          schedule.error = 'The calendars could not be checked for every day: ask again.';
+          setError(schedule, OccurrencesError.calendarsIncomplete());
           continue;
         }
         schedule.occurrences = found.occurrences.map((at, position) => {
@@ -545,7 +619,7 @@ export class ScheduleOccurrencesService {
         );
         const calendars = calendarText(meta.calendars);
         if (calendars.length && !result.disabled) {
-          deadline.error = `Its calendars (${calendars.join(', ')}) are not checked by the Studio: the due times are shown without them.`;
+          setError(deadline, OccurrencesError.calendarsUnchecked(calendars.join(', ')));
         }
       });
     }

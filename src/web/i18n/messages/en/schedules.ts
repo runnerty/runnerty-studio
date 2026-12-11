@@ -39,6 +39,7 @@ export default {
   // Legend and notes of the period views.
   'legend.runs': 'runs',
   'legend.skipped': 'skipped (calendar, disabled)',
+  'reason.chainDisabled': 'the chain is disabled',
   'legend.deadlineDue': 'deadline due',
   'legend.triggerDeadline': 'trigger deadline',
   'legend.now': 'now',
@@ -210,5 +211,26 @@ export default {
   'month.day': '{date}: {day}',
   'month.dayToday': '{date}: {day}, today',
   'month.dayOutside': '{date}: {day}, outside the month',
-  'month.outsideTitle': 'Outside the month: open the day to see it'
+  'month.outsideTitle': 'Outside the month: open the day to see it',
+
+  // Why occurrences cannot be computed, in the server's own words (`errorCode`). English shows the server's text.
+  'error.unsupported-engine':
+    'This version of runnerty does not expose the schedule module the Studio uses: only the next occurrences (explain) are available.',
+  'error.no-interval': 'The trigger has no schedule_interval.',
+  'error.interval-expression':
+    '"{value}" is an expression: its value is only known when the engine runs, so its occurrences cannot be computed here.',
+  'error.recurrence-object':
+    'schedule_interval is a recurrence object: only the trigger module reads it, so its occurrences cannot be computed here.',
+  'error.rule-expression':
+    '"{rule}" uses an expression: its value is only known when the engine runs, so its occurrences cannot be computed here.',
+  'error.not-a-schedule': 'schedule_interval {value} is not a schedule.',
+  'error.deadline-no-at': 'The deadline has no "at".',
+  'error.deadline-expression': '"{at}" uses an expression: its value is only known when the engine runs.',
+  'error.compute-timeout': 'The occurrences could not be computed in time ({signal}).',
+  'error.compute-failed': 'The occurrences could not be computed (code {code}): {detail}',
+  'error.too-many-checks': 'The calendars of more than {max} days would have to be checked: ask for a shorter period.',
+  'error.calendars-failed': 'The calendars could not be checked: {detail}',
+  'error.calendars-incomplete': 'The calendars could not be checked for every day: ask again.',
+  'error.calendars-unchecked':
+    'Its calendars ({calendars}) are not checked by the Studio: the due times are shown without them.'
 } as const satisfies SourceCatalog;

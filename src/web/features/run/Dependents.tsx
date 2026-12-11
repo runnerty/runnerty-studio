@@ -6,7 +6,7 @@ import { Network } from 'lucide-react';
 import type { RunSnapshot } from '../../../shared/api.ts';
 import { paths } from '../../app/router.ts';
 import { cn } from '../../ui/index.ts';
-import { useT } from '../../i18n/index.ts';
+import { serverReason, useT } from '../../i18n/index.ts';
 import { RunStatusPill, useModeParts } from './RunHeader.tsx';
 
 /** Whether the run asked for the chains that depend on it. */
@@ -49,8 +49,8 @@ export function DependentsList({
               </a>
               <RunStatusPill run={item} />
               {item.reason && (
-                <span className="max-w-[360px] truncate text-2xs text-fg-3" title={item.reason}>
-                  {item.reason}
+                <span className="max-w-[360px] truncate text-2xs text-fg-3" title={serverReason('run', item)}>
+                  {serverReason('run', item)}
                 </span>
               )}
             </li>

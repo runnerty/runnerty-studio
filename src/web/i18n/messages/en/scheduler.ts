@@ -260,6 +260,27 @@ export default {
   'step.interrupted': 'interrupted: it was running when the engine stopped, its result is unknown',
   'step.other': 'state {state}',
 
+  'firingState.pending': 'pending',
+  'firingState.claimed': 'claimed',
+  'firingState.running': 'running',
+  'firingState.end': 'end',
+  'firingState.error': 'error',
+  'firingState.skipped': 'skipped',
+  'firingState.interrupted': 'interrupted',
+  'firingOrigin.live': 'live',
+  'firingOrigin.recovered': 'recovered',
+  'firingOrigin.backfill': 'backfill',
+  'firingOrigin.event': 'event',
+  'stepState.waiting': 'waiting',
+  'stepState.running': 'running',
+  'stepState.end': 'end',
+  'stepState.failed': 'failed',
+  'stepState.error': 'error',
+  'stepState.notStarted': 'not_started',
+  'stepState.interrupted': 'interrupted',
+  'stepState.kept': 'kept',
+  'stepState.stopped': 'stopped',
+
   // A firing.
   'detail.title': 'Firing #{id}',
   'detail.description': '<mono>{chain}</mono> scheduled at {at} ({relative}) · {help}',
@@ -408,5 +429,20 @@ export default {
   'backfill.done':
     '✔ {created} registered, {retried} asked to run again, {unchanged} left as they were, {excluded} excluded by calendars.',
   'backfill.done.now': 'The engine runs them now, one at a time.',
-  'backfill.done.whenStarts': 'The engine runs them when it starts.'
+  'backfill.done.whenStarts': 'The engine runs them when it starts.',
+
+  // Why the Studio cannot read the registry, in the server's own words (`errorCode`). English shows the server's text.
+  'error.config-unreadable': 'The config cannot be read: {detail}',
+  'error.path-not-a-path': 'general.scheduler.path is not a path.',
+  'error.path-expression': 'general.scheduler.path uses an expression ({path}): the Studio cannot locate it.',
+  'error.registry-in-memory': 'The registry is in memory: there is no file to read.',
+  'error.registry-postgres':
+    'The registry of this project is in PostgreSQL (general.scheduler.store.type): the Studio only reads a SQLite registry. Use runnerty scheduler or the API of the engine.',
+  'error.scheduler-off':
+    'The durable scheduler is not enabled: set "durable": true in general.scheduler of config.json and start runnerty; it creates the registry and registers there what it schedules.',
+  'error.registry-unreachable': 'The registry {registry} cannot be reached by this user.',
+  'error.registry-missing':
+    'There is no registry yet ({registry}): runnerty creates it when it starts with the durable scheduler.',
+  'error.registry-unreadable':
+    'The registry {registry} cannot be read by this user: it is only for the user of runnerty.'
 } as const satisfies SourceCatalog;

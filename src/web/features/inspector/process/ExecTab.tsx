@@ -1,6 +1,7 @@
 import { isObject } from '../../../../shared/jsonedit.ts';
 import { useProject } from '../../../client/queries.ts';
-import { useT } from '../../../i18n/index.ts';
+import { getT, useT } from '../../../i18n/index.ts';
+
 import { Select } from '../../../ui/index.ts';
 import { FieldFrame, JsonWidget, Note, SchemaForm, hintsFor, objectShape, useFormEnv } from '../../forms/index.ts';
 import { schemaFromValue, useElement, useModuleOf } from '../model.ts';
@@ -47,7 +48,7 @@ export function ExecTab() {
   if (executorId && !executors.some(executor => executor.id === executorId))
     options.push({
       value: executorId,
-      label: <span className="font-mono text-error">{t('notInConfig', { id: executorId })}</span>,
+      label: <span className="font-mono text-error">{getT('common')('word.notInConfig', { id: executorId })}</span>,
       hint: undefined
     });
 

@@ -4,12 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import type { LogLine, RunPreview, RunPreviewRequest, RunRequest, RunSnapshot } from '../../shared/api.ts';
 import type { ProjectContext } from '../context.ts';
+import { reasonFields } from '../text.ts';
 import { opt, projectArgs, runRunnerty } from '../runnerty-cli.ts';
 import { ChainShapeError, loadChainShape, loadDependentShapes, type ChainShape } from './chain-shape.ts';
 import { SOCKET_DIR_PREFIX, writeDerivedConfig } from './derived-config.ts';
 import { chainFields } from './fields.ts';
 import { RunHistory, type RunHistoryOptions } from './history.ts';
 import { parsePreview } from './preview.ts';
+import { RunReason } from './reasons.ts';
 import {
   delay,
   isAlive,
@@ -415,8 +417,7 @@ export class RunManager implements RunService {
         id: record.id,
         chain: record.chain,
         status: 'unknown',
-        reason:
-          'The Studio that started this run stopped (it crashed or was killed) before the run was over: a later Studio ended its engine. The result is not known.',
+        ...reasonFields(RunReason.orphan()),
         observation: 'logs',
         startedAt,
         endedAt: now,

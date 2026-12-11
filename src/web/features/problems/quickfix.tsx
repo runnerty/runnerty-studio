@@ -15,7 +15,7 @@ import {
   type ProjectOperationResult,
   type QuickFix
 } from '../../../shared/model/index.ts';
-import { getT, useT } from '../../i18n/index.ts';
+import { getT, modelField, useT } from '../../i18n/index.ts';
 import { editorDocuments, useDocuments } from '../../store/documents.ts';
 import { toast, Tooltip, cn } from '../../ui/index.ts';
 import { applyProjectResult, useProjectModel } from '../chain-editor/useChainEditor.ts';
@@ -69,10 +69,10 @@ export async function runFix(
   const t = getT('problems');
   const result = applyFix(project, diagnostic, fix.id);
   if (result.ok && !touchesOneFile(result))
-    return confirmProjectChange(result, { title: fix.title, confirmLabel: t('fix.apply') });
-  const applied = applyProjectResult(result, { label: fix.title });
+    return confirmProjectChange(result, { title: modelField(fix, 'title'), confirmLabel: t('fix.apply') });
+  const applied = applyProjectResult(result, { label: modelField(fix, 'title') });
   if (!applied.ok) return null;
-  toast({ tone: 'success', title: t('fix.done'), description: applied.summary });
+  toast({ tone: 'success', title: t('fix.done'), description: modelField(applied, 'summary') });
   return applied;
 }
 
@@ -94,10 +94,10 @@ export function fixAll(diagnostics: Diagnostic[]): FixAllOutcome {
     const fix = safeFixes(project, diagnostic)[0];
     if (!fix) return { applied, stopped: { diagnostic, message: t('fix.gone') } };
     const result = applyFix(project, diagnostic, fix.id);
-    if (!result.ok) return { applied, stopped: { diagnostic, message: result.message } };
+    if (!result.ok) return { applied, stopped: { diagnostic, message: modelField(result, 'message') } };
     if (!touchesOneFile(result)) return { applied, stopped: { diagnostic, message: t('fix.severalFiles') } };
-    const done = applyProjectResult(result, { label: fix.title, silent: true });
-    if (!done.ok) return { applied, stopped: { diagnostic, message: done.message } };
+    const done = applyProjectResult(result, { label: modelField(fix, 'title'), silent: true });
+    if (!done.ok) return { applied, stopped: { diagnostic, message: modelField(done, 'message') } };
     applied++;
   }
   return { applied };
@@ -126,7 +126,7 @@ export function QuickFixButtons({
   return (
     <div className={cn('flex flex-wrap items-center gap-1', className)}>
       {fixes.map(fix => (
-        <Tooltip key={fix.id} content={fix.description}>
+        <Tooltip key={fix.id} content={modelField(fix, 'description')}>
           <button
             type="button"
             disabled={disabled || busy}
@@ -141,7 +141,7 @@ export function QuickFixButtons({
             )}
           >
             <Wand2 aria-hidden="true" className="shrink-0" />
-            <span className="truncate">{t('fix.button', { title: fix.title })}</span>
+            <span className="truncate">{t('fix.button', { title: modelField(fix, 'title') })}</span>
           </button>
         </Tooltip>
       ))}

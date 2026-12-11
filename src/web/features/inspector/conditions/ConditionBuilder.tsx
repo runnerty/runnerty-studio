@@ -29,7 +29,7 @@ import {
   Select,
   cn
 } from '../../../ui/index.ts';
-import { getT, useT } from '../../../i18n/index.ts';
+import { getT, modelField, useT } from '../../../i18n/index.ts';
 import { ExpressionField } from '../../expr/index.ts';
 import { Note, useFormEnv } from '../../forms/index.ts';
 import { LinkButton } from '../parts.tsx';
@@ -555,7 +555,7 @@ function RowView({
           <code className="block rounded-small bg-canvas px-2 py-1 font-mono text-[11px] break-all text-fg-2">
             {JSON.stringify(node.value)}
           </code>
-          <p className="text-2xs text-warning">{node.reason}</p>
+          <p className="text-2xs text-warning">{modelField(node, 'reason')}</p>
           {env.onEditJson && (
             <LinkButton onClick={env.onEditJson}>
               <Braces />

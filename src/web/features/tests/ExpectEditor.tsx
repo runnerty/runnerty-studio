@@ -26,7 +26,7 @@ import { typing, type CaseContext } from './context.ts';
 import { CommitInput, JsonField, KvEditor, LevelToggle, Row, TextValue } from './fields.tsx';
 import { renameKeyAt } from './fixes.ts';
 import { expectableProcesses, forEachesOf } from './model.ts';
-import { useT } from '../../i18n/index.ts';
+import { modelField, useT } from '../../i18n/index.ts';
 
 const PROCESS_FIELDS = ['attempts', 'received', 'outputs', 'msg_output', 'err_output', 'ignored_by'] as const;
 type ProcessField = (typeof PROCESS_FIELDS)[number];
@@ -248,7 +248,7 @@ function ProcessExpectation({
             <ProblemLine
               key={problem.message}
               context={context}
-              message={problem.message}
+              message={modelField(problem, 'message')}
               path={problem.path}
               suggestion={problem.suggestion}
             />
@@ -545,7 +545,13 @@ export function ExpectEditor({ context, selectedId }: { context: CaseContext; se
           <p className="rounded-control bg-tile px-2.5 py-2 text-2xs text-fg-3">{t('expect.none')}</p>
         )}
         {topProblems.map(p => (
-          <ProblemLine key={p.message} context={context} message={p.message} path={p.path} suggestion={p.suggestion} />
+          <ProblemLine
+            key={p.message}
+            context={context}
+            message={modelField(p, 'message')}
+            path={p.path}
+            suggestion={p.suggestion}
+          />
         ))}
         <Section title={t('expect.chainStatus')}>
           <SegmentedControl

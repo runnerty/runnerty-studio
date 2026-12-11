@@ -46,7 +46,6 @@ export default {
 
   'copy.copied': 'Copiado',
   'copy.label': 'Copiar {text}',
-  'field.default': 'predeterminado',
   'field.remove': 'Quitar {label}',
   'field.notSet': 'Sin definir',
   'field.writeJson': 'Escribir JSON',
@@ -56,10 +55,10 @@ export default {
   'usage.chain': 'cadena',
 
   'kind.executor.description':
-    'Lo que ejecuta los procesos. Un proceso nombra uno en exec.id; los ajustes de aquí son sus valores predeterminados.',
+    'Lo que ejecuta los procesos. Un proceso nombra uno en exec.id; los ajustes de aquí son sus valores por defecto.',
   'kind.executor.usedAs': 'exec.id de un proceso',
   'kind.notifier.description':
-    'Adónde van las notificaciones. Una notificación nombra uno en su id; los ajustes de aquí son sus valores predeterminados.',
+    'Adónde van las notificaciones. Una notificación nombra uno en su id; los ajustes de aquí son sus valores por defecto.',
   'kind.notifier.usedAs': 'el id de una notificación',
   'kind.trigger.description': 'Lo que inicia las cadenas: horarios, webhooks… Una cadena nombra uno en triggers[].id.',
   'kind.trigger.usedAs': 'triggers[].id de una cadena',
@@ -96,7 +95,7 @@ export default {
   'decl.history.duplicate': 'Duplicar {kind} {id}',
   'decl.removed': 'Se ha quitado {id}',
   'decl.removedDescription': 'Sin guardar: guarda para escribir config.json.',
-  'decl.usedBy.none': 'Sin usar: ninguna cadena, valor predeterminado ni test lo nombra ({usedAs}).',
+  'decl.usedBy.none': 'Sin usar: ninguna cadena, valor por defecto ni test lo nombra ({usedAs}).',
   'decl.usedBy.places': {
     one: 'Se usa en {count} sitio',
     many: 'Se usa en {count} de sitios',
@@ -184,10 +183,10 @@ export default {
   'scheduler.missed.notDurable': 'Se aplican cuando el planificador es durable.',
   'scheduler.missed': 'Ocurrencias perdidas',
   'scheduler.missed.help':
-    'Mientras Runnerty estaba detenido: last ejecuta solo la más reciente (predeterminado), all ejecuta cada una, de la más antigua a la más nueva, skip no ejecuta ninguna.',
+    'Mientras Runnerty estaba detenido: last ejecuta solo la más reciente (por defecto), all ejecuta cada una, de la más antigua a la más nueva, skip no ejecuta ninguna.',
   'scheduler.interrupted': 'Cadenas interrumpidas',
   'scheduler.interrupted.help':
-    'Una cadena en ejecución cuando Runnerty se detuvo: hold la deja interrumpida para que la vea una persona (predeterminado), rerun la vuelve a ejecutar en el siguiente arranque.',
+    'Una cadena en ejecución cuando Runnerty se detuvo: hold la deja interrumpida para que la vea una persona (por defecto), rerun la vuelve a ejecutar en el siguiente arranque.',
   'scheduler.threshold': 'Umbral de pérdida',
   'scheduler.threshold.help': 'Una ocurrencia que se encuentra más tarde que esto cuenta como perdida.',
   'scheduler.maxAge': 'Antigüedad máxima',
@@ -403,7 +402,7 @@ export default {
     'Firma los tokens: un valor aleatorio largo de .env (openssl rand -hex 32). Sin él, los tokens caducan en cada reinicio.',
   'api.secret.notSet': 'Sin definir: los tokens caducan en cada reinicio.',
   'api.tokenLifetime': 'Duración del token',
-  'api.tokenLifetime.help': 'Segundos o un texto de tiempo. Deja el predeterminado salvo que necesites otro.',
+  'api.tokenLifetime.help': 'Segundos o un texto de tiempo. Deja el valor por defecto salvo que necesites otro.',
   'api.tokenNever': 'Los tokens no caducan nunca: evítalo.',
   'api.tls': 'TLS y proxy',
   'api.more': 'Más',
@@ -453,14 +452,14 @@ export default {
   'defaults.none': 'ninguna',
   'defaults.retryDelay.help': 'Entre intentos: 30s, 5m o milisegundos.',
   'defaults.actionOnFail': 'Acción de la cadena al fallar',
-  'defaults.action.abort': 'abort: la cadena se detiene y falla (lo predeterminado).',
+  'defaults.action.abort': 'abort: la cadena se detiene y falla (por defecto).',
   'defaults.action.continue': 'continue: la cadena sigue; lo que depende del proceso espera a que termine y se omite.',
   'defaults.action.retry': 'retry: la cadena vuelve a empezar (con sus reintentos).',
   'defaults.action.legacy': '«{action}» es un valor antiguo.',
   'defaults.onlyLastFail': 'Notificar solo el último fallo',
   'defaults.onlyLastFail.help': 'on_fail solo en el último intento, no en cada reintento.',
   'defaults.ignoreInStatus': 'Dejar los fallos fuera del resultado de la cadena',
-  'defaults.ignoreInStatus.help': 'Predeterminado: sí con continue; si no, no.',
+  'defaults.ignoreInStatus.help': 'Por defecto: sí con continue; si no, no.',
   'defaults.output': 'Ficheros de log (output)',
   'defaults.output.help':
     'Una lista de { "file_name", "write": [...], "concat", "maxsize" }: lo que cada proceso añade a un fichero.',

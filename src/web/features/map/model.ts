@@ -13,12 +13,16 @@ import type { FileState } from '../../store/documents.ts';
 import { useDiagnostics, useProblemsByChain } from '../../store/project.ts';
 import type { ProblemCount } from '../../store/project.ts';
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
+import { modelStarts, useLanguage } from '../../i18n/index.ts';
 
 export type MapStartKind = 'schedule' | 'webhook' | 'after' | 'manual' | 'trigger' | 'disabled';
 
 export interface MapStart {
   kind: MapStartKind;
+  /** In the active language. */
   text: string;
+  /** What an `after` start waits for: `CHAIN` or `CHAIN › PROCESS`. */
+  after?: string;
 }
 
 export interface MapChain {
@@ -93,6 +97,7 @@ export function useMapData(): MapData {
   const diagnostics = useDiagnostics();
   const drafts = useDocuments(s => s.drafts);
   const created = useDocuments(s => s.created);
+  const language = useLanguage();
   return useMemo(() => {
     const graph = deriveProjectGraph(project);
     const ids = new Set(graph.nodes.map(node => node.id));
@@ -117,7 +122,13 @@ export function useMapData(): MapData {
         id: node.id,
         ...(node.name !== undefined ? { name: node.name } : {}),
         fileId: node.fileId,
-        starts: node.starts.map(text => ({ kind: startKindOf(text), text })),
+        starts: (() => {
+          const shown = modelStarts(node, language);
+          return node.starts.map((text, index) => {
+            const kind = startKindOf(text);
+            return { kind, text: shown[index], ...(kind === 'after' ? { after: text.slice('after '.length) } : {}) };
+          });
+        })(),
         ...(node.queue ? { queue: node.queue } : {}),
         ...(node.namespace ? { namespace: node.namespace } : {}),
         disabled: node.disabled,
@@ -152,7 +163,7 @@ export function useMapData(): MapData {
         })),
       namespaces: graph.namespaces.map(namespace => namespace.name)
     };
-  }, [project, problems, diagnostics, drafts, created]);
+  }, [project, problems, diagnostics, drafts, created, language]);
 }
 
 /** The group of a chain under a grouping ('' = none). */

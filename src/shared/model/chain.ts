@@ -10,6 +10,7 @@
  */
 import { FOR_EACH_KEY_ORDER, isObject, PROCESS_KEY_ORDER, CHAIN_KEY_ORDER, type JsonPath } from '../jsonedit.ts';
 import { dependencyTerms, parseCondition, type DependencyTerm } from './conditions.ts';
+import { list, say, withText, type ModelText, type Texted } from './messages.ts';
 
 export type ProcessPlacement =
   | { kind: 'processes'; index: number }
@@ -175,7 +176,7 @@ export type ViolationCode =
   | 'when-status';
 
 /** Something in a chain that the engine refuses, ignores or never runs. */
-export interface Violation {
+export interface Violation extends Texted {
   code: ViolationCode;
   level: 'error' | 'warning';
   /** Key of the process it is about. */
@@ -198,17 +199,11 @@ export function chainViolations(index: ChainIndex): Violation[] {
     level: Violation['level'],
     entry: ProcessEntry | undefined,
     path: JsonPath,
-    message: string,
+    message: ModelText,
     detail = ''
   ): void => {
-    found.push({
-      code,
-      level,
-      process: entry?.key,
-      path,
-      message,
-      signature: `${code}|${entry?.id ?? ''}|${entry?.scope ?? ''}|${detail}`
-    });
+    const violation = withText({ code, level, process: entry?.key, path }, { message });
+    found.push(Object.assign(violation, { signature: `${code}|${entry?.id ?? ''}|${entry?.scope ?? ''}|${detail}` }));
   };
 
   const scopes: (string | null)[] = [null, ...index.rows.keys()];
@@ -217,11 +212,18 @@ export function chainViolations(index: ChainIndex): Violation[] {
     const seen = new Set<string>();
     for (const entry of scopeEntries(index, scope)) {
       if (!entry.id) {
-        add('missing-id', 'error', entry, entry.path, 'The process has no "id".', entry.path.join('.'));
+        add('missing-id', 'error', entry, entry.path, say('chain.missingId'), entry.path.join('.'));
         continue;
       }
       if (seen.has(entry.id))
-        add('duplicate-id', 'error', entry, [...entry.path, 'id'], `The id "${entry.id}" is used twice.`, entry.id);
+        add(
+          'duplicate-id',
+          'error',
+          entry,
+          [...entry.path, 'id'],
+          say('chain.duplicateId', { id: entry.id }),
+          entry.id
+        );
       seen.add(entry.id);
       if (scope !== null && mainIds.has(entry.id)) {
         add(
@@ -229,7 +231,7 @@ export function chainViolations(index: ChainIndex): Violation[] {
           'warning',
           entry,
           [...entry.path, 'id'],
-          `The row process "${entry.id}" has the id of a process of the chain: @OUT(${entry.id}, …) in its rows reads the row process.`,
+          say('chain.shadowedId', { id: entry.id }),
           entry.id
         );
       }
@@ -243,86 +245,45 @@ export function chainViolations(index: ChainIndex): Violation[] {
         'error',
         entry,
         [...entry.path, 'depends_process'],
-        `The step ${entry.id || entry.placement.step} of the sequence declares "depends_process": every step runs after the previous one.`
+        say('chain.stepDependency', { step: entry.id || String(entry.placement.step) })
       );
     }
     if (entry.forEach) {
       if (entry.placement.kind === 'sequence') {
-        add(
-          'for-each-in-sequence',
-          'error',
-          entry,
-          [...entry.path, 'for_each'],
-          'A for_each process goes in "processes", not in "sequence".'
-        );
+        add('for-each-in-sequence', 'error', entry, [...entry.path, 'for_each'], say('chain.forEachInSequence'));
       }
       if (entry.scope !== null) {
-        add(
-          'nested-for-each',
-          'warning',
-          entry,
-          [...entry.path, 'for_each'],
-          'A for_each inside the rows of another for_each is ignored by the engine.'
-        );
+        add('nested-for-each', 'warning', entry, [...entry.path, 'for_each'], say('chain.nestedForEach'));
       }
       if (entry.value.depends_process !== undefined && entry.scope === null) {
-        add(
-          'for-each-dependency',
-          'error',
-          entry,
-          [...entry.path, 'depends_process'],
-          'A for_each waits for its "from" process: it cannot also declare "depends_process".'
-        );
+        add('for-each-dependency', 'error', entry, [...entry.path, 'depends_process'], say('chain.forEachDependency'));
       }
       if (entry.scope === null && entry.placement.kind === 'processes') {
         const forEach = entry.value.for_each;
         const from = isObject(forEach) ? forEach.from : undefined;
         const source = typeof from === 'string' ? resolveInScope(index, null, from) : undefined;
-        let problem = '';
-        if (!isObject(forEach))
-          problem = '"for_each" must be an object: { "from": "<process whose output is the list>" }.';
-        else if (typeof from !== 'string' || from === '')
-          problem = '"for_each" needs "from": the process whose output is the list of rows.';
-        else if (from === entry.id) problem = '"for_each.from" cannot be the process itself.';
-        else if (!source) problem = `"for_each.from" names the process "${from}", which is not in the chain.`;
-        else if (source.forEach)
-          problem = `"for_each.from" names "${from}", which is another for_each: its rows are not a result.`;
+        let problem: ModelText | null = null;
+        if (!isObject(forEach)) problem = say('chain.forEachNotObject');
+        else if (typeof from !== 'string' || from === '') problem = say('chain.forEachNoFrom');
+        else if (from === entry.id) problem = say('chain.forEachFromItself');
+        else if (!source) problem = say('chain.forEachFromUnknown', { from });
+        else if (source.forEach) problem = say('chain.forEachFromForEach', { from });
         if (problem) add('for-each-from', 'error', entry, [...entry.path, 'for_each', 'from'], problem, String(from));
         const hasBody = isObject(forEach) && Array.isArray(forEach.processes) && forEach.processes.length > 0;
         if (hasBody && entry.value.exec !== undefined) {
-          add(
-            'for-each-body',
-            'error',
-            entry,
-            entry.path,
-            'It has both "exec" and "for_each.processes": use one of them.',
-            'both'
-          );
+          add('for-each-body', 'error', entry, entry.path, say('chain.forEachBoth'), 'both');
         } else if (!hasBody && entry.value.exec === undefined) {
-          add(
-            'for-each-body',
-            'error',
-            entry,
-            entry.path,
-            'It needs what to do with each row: "exec" or "for_each.processes".',
-            'none'
-          );
+          add('for-each-body', 'error', entry, entry.path, say('chain.forEachNone'), 'none');
         }
       }
     }
     if (entry.value.when !== undefined && whenNamesStatus(entry.value.when)) {
-      add(
-        'when-status',
-        'error',
-        entry,
-        [...entry.path, 'when'],
-        '"when" cannot depend on the status of a process: use "depends_process".'
-      );
+      add('when-status', 'error', entry, [...entry.path, 'when'], say('chain.whenStatus'));
     }
     for (const term of termsOf(entry)) {
       if (term.ignored) continue;
       if (term.process === entry.id) {
-        add('self-dependency', 'error', entry, term.path, 'It depends on itself: it would never start.', term.process);
+        add('self-dependency', 'error', entry, term.path, say('chain.selfDependency'), term.process);
       } else if (!resolveInScope(index, entry.scope, term.process)) {
         const outside =
           entry.scope !== null ? resolveInScope(index, null, term.process) : findInRows(index, term.process);
@@ -332,8 +293,8 @@ export function chainViolations(index: ChainIndex): Violation[] {
           entry,
           term.path,
           outside
-            ? `It depends on "${term.process}", which is on the other side of a for_each border: the engine answers unknown-process.`
-            : `It depends on the process "${term.process}", which is not in the chain: that condition is never met.`,
+            ? say('chain.acrossBorder', { process: term.process })
+            : say('chain.unknownProcess', { process: term.process }),
           term.process
         );
       }
@@ -349,7 +310,7 @@ export function chainViolations(index: ChainIndex): Violation[] {
         'error',
         entry,
         entry ? [...entry.path, 'depends_process'] : [],
-        `Circular dependency: ${cycle.join(' → ')}.`,
+        say('chain.cycle', { cycle: list(cycle, 'arrow') }),
         [...cycle].sort().join(',')
       );
     }

@@ -50,6 +50,8 @@ export default {
     'The module is not in the list of official modules: the Studio only adds those. Install others with npm.',
   'code.unsupported-module': "The module has no version for this project's Runnerty yet.",
   'code.closing': 'The Studio is closing.',
+  'code.cli-failed': 'A command of runnerty failed: {detail}',
+  'code.internal': 'Internal error of the Studio server: {detail}',
   'code.bad-target': 'The engine to watch is not valid: {detail}',
   'code.not-local':
     'Only a local engine can be watched: http(s)://127.0.0.1, localhost or [::1], with an optional port and base path.'

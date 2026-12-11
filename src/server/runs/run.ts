@@ -17,6 +17,8 @@ import {
   treeOf,
   type ProcessEntry
 } from './process-tree.ts';
+import { setReason, withReason, type Said } from '../text.ts';
+import { RunReason } from './reasons.ts';
 import { chainStatus, degrade, initialObservation, observe, type Observation } from './snapshot.ts';
 
 /**
@@ -204,7 +206,7 @@ export class ActiveRun {
     try {
       child = spawnRunnerty(this.#project, args);
     } catch (error) {
-      await this.#failedToStart(`The engine could not be started: ${(error as Error).message}`);
+      await this.#failedToStart(RunReason.engineNotStarted((error as Error).message));
       return;
     }
     this.#child = child;
@@ -213,7 +215,7 @@ export class ActiveRun {
     const closed = new Promise<void>(resolve => child.once('close', () => resolve()));
     child.once('error', error => {
       // (spawn failed: there is no process; 'exit' may not come)
-      if (child.pid === undefined) void this.#failedToStart(`The engine could not be started: ${error.message}`);
+      if (child.pid === undefined) void this.#failedToStart(RunReason.engineNotStarted(error.message));
     });
     child.once('exit', (code, signal) => {
       this.#exited = { code, signal };
@@ -238,12 +240,13 @@ export class ActiveRun {
   async #observe(): Promise<void> {
     const timings = this.#timings;
     if (this.shape.iterable) {
-      const reason =
-        'The iterations of an iterable chain are not visible through the API of the engine: only the log shows them.';
+      const reason = RunReason.iterationsHidden();
       this.snapshot.observation = 'logs';
       this.snapshot.status = 'running';
-      this.snapshot.processes = this.snapshot.processes.map(process => ({ ...process, status: 'unknown', reason }));
-      this.#note(reason);
+      this.snapshot.processes = this.snapshot.processes.map(process =>
+        withReason({ ...process, status: 'unknown' }, reason)
+      );
+      this.#note(reason.text);
       this.#changed();
       return;
     }
@@ -254,7 +257,7 @@ export class ActiveRun {
         this.#everLoggedIn = true;
       } catch {
         if (Date.now() - spawnedAt > timings.apiTimeoutMs) {
-          this.#logsOnly(`The API of the engine did not answer within ${Math.round(timings.apiTimeoutMs / 1000)} s.`);
+          this.#logsOnly(RunReason.apiTimeout(Math.round(timings.apiTimeoutMs / 1000)));
           return;
         }
         await delay(100);
@@ -299,9 +302,7 @@ export class ActiveRun {
         failingSince ??= Date.now();
         if (!this.#lost && Date.now() - failingSince > timings.apiLostAfterMs) {
           this.#lost = true;
-          this.#unknown(
-            `The API of the engine stopped answering (${(error as Error).message}): the states are not known.`
-          );
+          this.#unknown(RunReason.apiLost((error as Error).message));
         }
         interval = Math.max(timings.pollIntervalMs, 500);
       }
@@ -324,8 +325,7 @@ export class ActiveRun {
     snapshot.forEach = observation.forEach;
     snapshot.status = observation.status === 'stopped' && !this.#stopRequested ? 'running' : observation.status;
     if (observation.executionId) snapshot.executionId = observation.executionId;
-    if (snapshot.status === 'stopped') snapshot.reason = 'Stopped from the Studio.';
-    else delete snapshot.reason;
+    setReason(snapshot, snapshot.status === 'stopped' ? RunReason.stopped() : undefined);
     this.#changed();
   }
 
@@ -349,11 +349,7 @@ export class ActiveRun {
       else {
         this.#note('The chains that depend on it do not start: it did not end well.');
         for (const item of this.#dependents)
-          this.#setDependent(
-            item.id,
-            'unknown',
-            `Not started: ${this.shape.id} did not end well (the engine starts it only when it does).`
-          );
+          this.#setDependent(item.id, 'unknown', RunReason.dependentParentFailed(this.shape.id));
       }
       if (this.#exited || this.#finalized) return;
     }
@@ -390,11 +386,7 @@ export class ActiveRun {
               if (!done.has(item.id)) {
                 done.set(item.id, 'unknown');
                 this.#note(`${item.id}: not known (${(error as Error).message}).`, 'warn');
-                this.#setDependent(
-                  item.id,
-                  'unknown',
-                  `The API of the engine stopped answering (${(error as Error).message}): its state is not known.`
-                );
+                this.#setDependent(item.id, 'unknown', RunReason.dependentApiLost((error as Error).message));
               }
           }
           break;
@@ -416,8 +408,7 @@ export class ActiveRun {
         if (started && raw) {
           // Not over yet: what the engine says now (an `end` / `error` without its end is still running).
           const now = chainStatus(raw, this.#stopRequested);
-          if (now === 'unknown')
-            this.#setDependent(dependent.id, now, `The engine reported the status ${JSON.stringify(status)}.`);
+          if (now === 'unknown') this.#setDependent(dependent.id, now, RunReason.engineStatus(JSON.stringify(status)));
           else this.#setDependent(dependent.id, now === 'stopped' ? now : 'running');
           continue;
         }
@@ -428,11 +419,7 @@ export class ActiveRun {
         ) {
           done.set(dependent.id, 'not-started');
           this.#note(`${dependent.id} did not start: a chain it depends on did not end well.`);
-          this.#setDependent(
-            dependent.id,
-            'unknown',
-            'Not started: a chain it depends on did not end well (or its end is not known).'
-          );
+          this.#setDependent(dependent.id, 'unknown', RunReason.dependentBlocked());
           continue;
         }
         if (parents.every(id => done.get(id) === 'end')) {
@@ -440,11 +427,7 @@ export class ActiveRun {
           if (Date.now() - since > DEPENDENT_START_GRACE_MS) {
             done.set(dependent.id, 'not-started');
             this.#note(`${dependent.id} did not start within ${DEPENDENT_START_GRACE_MS / 1000} s.`, 'warn');
-            this.#setDependent(
-              dependent.id,
-              'unknown',
-              `The engine did not start it within ${DEPENDENT_START_GRACE_MS / 1000} s of the end of what it waits for.`
-            );
+            this.#setDependent(dependent.id, 'unknown', RunReason.dependentLate(DEPENDENT_START_GRACE_MS / 1000));
           }
         }
       }
@@ -454,12 +437,11 @@ export class ActiveRun {
   }
 
   /** Sets what is known of a dependent chain (a new revision when it changes). */
-  #setDependent(chain: string, status: ChainRunStatus, reason?: string): void {
+  #setDependent(chain: string, status: ChainRunStatus, reason?: Said): void {
     const item = this.snapshot.dependents?.find(entry => entry.chain === chain);
     if (!item) return;
     item.status = status;
-    if (reason) item.reason = reason;
-    else delete item.reason;
+    setReason(item, reason);
     this.#changed();
   }
 
@@ -470,49 +452,46 @@ export class ActiveRun {
         this.#setDependent(
           item.chain,
           'unknown',
-          item.status === 'running'
-            ? 'The run ended before the engine reported its end.'
-            : 'The run ended before the engine started it.'
+          item.status === 'running' ? RunReason.dependentEndUnseen() : RunReason.dependentStartUnseen()
         );
   }
 
-  #logsOnly(reason: string): void {
+  #logsOnly(reason: Said): void {
     this.snapshot.observation = 'logs';
-    this.#unknown(`${reason} Only the log is known; stop the run when it is over.`);
+    this.#unknown(RunReason.logsOnly(reason));
   }
 
   /** States not seen final become `unknown`, and so does the run (it may still be running). */
-  #unknown(reason: string): void {
+  #unknown(reason: Said): void {
     const degraded = degrade(this.#last, reason);
     this.snapshot.processes = degraded.processes;
     this.snapshot.forEach = degraded.forEach;
     this.snapshot.status = 'unknown';
-    this.snapshot.reason = reason;
-    this.#note(reason, 'warn');
+    setReason(this.snapshot, reason);
+    this.#note(reason.text, 'warn');
     this.#changed();
   }
 
   async #notQueued(): Promise<void> {
     this.#finalized = true;
     this.snapshot.status = 'failed-to-start';
-    this.snapshot.reason = `The engine did not start the chain ${this.shape.id}: see the log.`;
-    this.snapshot.processes = this.snapshot.processes.map(process => ({
-      ...process,
-      status: 'unknown',
-      reason: 'The chain was not started.'
-    }));
-    this.#note(this.snapshot.reason, 'error');
+    const reason = RunReason.notQueued(this.shape.id);
+    setReason(this.snapshot, reason);
+    this.snapshot.processes = this.snapshot.processes.map(process =>
+      withReason({ ...process, status: 'unknown' }, RunReason.chainNotStarted())
+    );
+    this.#note(reason.text, 'error');
     this.#changed();
     await this.#shutdownEngine();
   }
 
-  async #failedToStart(reason: string): Promise<void> {
+  async #failedToStart(reason: Said): Promise<void> {
     if (this.#closed) return;
     this.#finalized = true;
     this.snapshot.status = 'failed-to-start';
-    this.snapshot.reason = reason;
+    setReason(this.snapshot, reason);
     this.snapshot.endedAt = new Date().toISOString();
-    this.#note(reason, 'error');
+    this.#note(reason.text, 'error');
     await this.#cleanup();
   }
 
@@ -520,48 +499,44 @@ export class ActiveRun {
     if (this.#closed) return;
     const exit = this.#exited ?? { code: null, signal: null };
     this.#emitLog(this.log.flush());
-    const how = exit.signal ? `signal ${exit.signal}` : `code ${exit.code}`;
+    const how = exit.signal ? RunReason.exitSignal(exit.signal) : RunReason.exitCode(exit.code);
     this.snapshot.exitCode = exit.code;
     this.snapshot.exitSignal = exit.signal;
     if (!this.#finalized && this.shape.iterable) {
       this.#finalized = true;
       if (this.#stopRequested) {
         this.snapshot.status = 'stopped';
-        this.snapshot.reason = 'Stopped from the Studio.';
+        setReason(this.snapshot, RunReason.stopped());
       } else if (exit.code === 0) {
         this.snapshot.status = 'end';
-        this.snapshot.reason = 'Reported by the exit code of the engine (--end): every iteration ended well.';
+        setReason(this.snapshot, RunReason.iterationsEnded());
       } else {
         this.snapshot.status = 'unknown';
-        this.snapshot.reason = `The engine exited (${how}): an iteration failed, or the engine did. See the log.`;
+        setReason(this.snapshot, RunReason.iterationsExited(how));
       }
     } else if (!this.#finalized) {
       this.#finalized = true;
       if (!this.#everLoggedIn) {
         this.snapshot.observation = 'logs';
-        const reason = `The engine exited (${how}) before its API answered: the run was not observed. See the log.`;
-        this.snapshot.processes = this.snapshot.processes.map(process => ({
-          ...process,
-          status: 'unknown',
-          reason: 'Not observed: the API of the engine never answered.'
-        }));
-        this.snapshot.forEach = this.snapshot.forEach.map(item => ({ ...item, status: 'unknown', reason }));
+        const reason = RunReason.exitedBeforeApi(how);
+        this.snapshot.processes = this.snapshot.processes.map(process =>
+          withReason({ ...process, status: 'unknown' }, RunReason.notObserved())
+        );
+        this.snapshot.forEach = this.snapshot.forEach.map(item => withReason({ ...item, status: 'unknown' }, reason));
         this.snapshot.status = this.#stopRequested ? 'stopped' : 'unknown';
-        this.snapshot.reason = this.#stopRequested ? `Stopped from the Studio. ${reason}` : reason;
-        this.#note(reason, 'warn');
+        setReason(this.snapshot, this.#stopRequested ? RunReason.stoppedAnd(reason) : reason);
+        this.#note(reason.text, 'warn');
       } else {
-        const reason = this.#forced
-          ? `The engine was killed from the Studio (${how}) before the final states were read.`
-          : `The engine exited (${how}) before the Studio read the final state.`;
+        const reason = this.#forced ? RunReason.killedBeforeFinal(how) : RunReason.exitedBeforeFinal(how);
         const degraded = degrade(this.#last, reason);
         this.snapshot.processes = degraded.processes;
         this.snapshot.forEach = degraded.forEach;
         this.snapshot.status = this.#stopRequested ? 'stopped' : 'unknown';
-        this.snapshot.reason = this.#stopRequested ? `Stopped from the Studio. ${reason}` : reason;
-        this.#note(reason, 'warn');
+        setReason(this.snapshot, this.#stopRequested ? RunReason.stoppedAnd(reason) : reason);
+        this.#note(reason.text, 'warn');
       }
     }
-    this.#note(`The engine exited (${how}).`);
+    this.#note(`The engine exited (${how.text}).`);
     this.snapshot.endedAt ??= new Date().toISOString();
     await this.#cleanup();
   }
@@ -598,14 +573,14 @@ export class ActiveRun {
     if (force || this.#stopRequested) {
       this.#stopRequested = true;
       this.#forced = true;
-      this.snapshot.reason = 'Stopped from the Studio.';
+      setReason(this.snapshot, RunReason.stopped());
       this.#note('Killing the engine and every process it started.', 'warn');
       await this.#killTree();
       await this.#waitDone(this.#timings.exitTimeoutMs);
       return;
     }
     this.#stopRequested = true;
-    this.snapshot.reason = 'Stopped from the Studio.';
+    setReason(this.snapshot, RunReason.stopped());
     this.#note('Stop requested.');
     this.#changed();
     await this.#refreshTree();

@@ -1,7 +1,8 @@
 import { Plus, X } from 'lucide-react';
 import { isObject, type JsonPath } from '../../../../shared/jsonedit.ts';
 import { indexChain } from '../../../../shared/model/index.ts';
-import { useT } from '../../../i18n/index.ts';
+import { getT, useT } from '../../../i18n/index.ts';
+
 import { IconButton, Select } from '../../../ui/index.ts';
 import {
   AddButton,
@@ -102,7 +103,7 @@ function TriggerCard({ index, trigger, onRemove }: { index: number; trigger: unk
     hint: item.type?.replace('@runnerty-trigger-', '')
   }));
   if (id && !options.some(option => option.value === id))
-    options.push({ value: id, label: t('notInConfig', { id }), hint: undefined });
+    options.push({ value: id, label: getT('common')('word.notInConfig', { id }), hint: undefined });
   return (
     <div
       className="flex flex-col gap-3 rounded-control border border-line bg-tile/30 p-2.5"
@@ -204,7 +205,7 @@ function ServerForm({ index, trigger }: { index: number; trigger: Record<string,
   const serverId = typeof server?.id === 'string' ? server.id : undefined;
   const options = servers.map(item => ({ value: item.id, label: item.id, hint: item.endpoint }));
   if (serverId && !servers.some(item => item.id === serverId))
-    options.push({ value: serverId, label: t('notInConfig', { id: serverId }), hint: undefined });
+    options.push({ value: serverId, label: getT('common')('word.notInConfig', { id: serverId }), hint: undefined });
   const endpoint = servers.find(item => item.id === serverId)?.endpoint ?? '';
   const method = typeof server?.method === 'string' ? server.method.toLowerCase() : undefined;
   return (

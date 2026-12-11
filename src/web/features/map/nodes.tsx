@@ -135,7 +135,7 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
             <StartIcon kind={start.kind} />
             <span className="truncate font-mono text-[10.5px] text-fg-2" title={start.text}>
               {chain.iterable && start.kind === 'after'
-                ? t('node.eachRowOf', { source: start.text.slice('after '.length) })
+                ? t('node.eachRowOf', { source: start.after ?? start.text })
                 : start.kind === 'manual'
                   ? t('node.onDemand')
                   : start.text}

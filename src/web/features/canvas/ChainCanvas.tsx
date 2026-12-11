@@ -28,6 +28,7 @@ import {
   START_KEY,
   applyFix as applyModelFix,
   connect,
+  copyTexts,
   deriveDataFlow,
   disconnect,
   setEdgeStatus,
@@ -39,7 +40,7 @@ import {
   type ProjectOperationResult,
   type QuickFix
 } from '../../../shared/model/index.ts';
-import { getT, useT } from '../../i18n/index.ts';
+import { getT, modelField, useT } from '../../i18n/index.ts';
 import { Button, EmptyState, IconButton, Kbd, Skeleton, StatusDot, toast } from '../../ui/index.ts';
 import { announce } from '../../ui/announce.tsx';
 import { inTextField, matches } from '../../app/keymap.ts';
@@ -552,7 +553,7 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
         return;
       }
       if (!result.ok) {
-        toast({ tone: 'warning', title: t('canvas.notPossible'), description: result.message });
+        toast({ tone: 'warning', title: t('canvas.notPossible'), description: modelField(result, 'message') });
         return;
       }
       const changes = result.changes.filter(change => change.edits.length > 0);
@@ -563,12 +564,13 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
         !result.remove?.length;
       if (oneFile) {
         const applied = editor.apply(
-          { ok: true, edits: changes[0].edits, summary: result.summary },
-          { label: fix.title }
+          copyTexts(result, { ok: true as const, edits: changes[0].edits, summary: result.summary }),
+          { label: modelField(fix, 'title') }
         );
-        if (applied.ok) toast({ tone: 'success', title: t('canvas.fixed'), description: result.summary });
+        if (applied.ok)
+          toast({ tone: 'success', title: t('canvas.fixed'), description: modelField(result, 'summary') });
       } else {
-        void confirmProjectChange(result, { title: fix.title, confirmLabel: t('canvas.applyFix') });
+        void confirmProjectChange(result, { title: modelField(fix, 'title'), confirmLabel: t('canvas.applyFix') });
       }
     },
     [editor, editable]
@@ -631,7 +633,8 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
                 announce(t('canvas.linked', { link: dependencyName(target, source, 'end') }));
                 // The link exists in the next graph: it is selected (and focused) then.
                 pendingLink.current = { source, target };
-              } else toast({ tone: 'warning', title: t('canvas.notPossible'), description: result.message });
+              } else
+                toast({ tone: 'warning', title: t('canvas.notPossible'), description: modelField(result, 'message') });
             },
             selectEdge,
             forEach: (mode, keys) => setForEach({ mode, keys }),
@@ -867,7 +870,7 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
         key: node.id,
         target: cached.target,
         ok: cached.result.ok,
-        message: cached.result.ok ? cached.done : cached.result.message
+        message: cached.result.ok ? cached.done : modelField(cached.result, 'message')
       };
       dropping.current = { result: cached.result, state };
       setDrop(previous =>
@@ -890,7 +893,7 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
     if (!done || !editor) return;
     if (done.result && done.result.ok) run(done.result, { announce: true });
     else if (done.result && !done.result.ok)
-      toast({ tone: 'warning', title: t('canvas.notPossible'), description: done.result.message });
+      toast({ tone: 'warning', title: t('canvas.notPossible'), description: modelField(done.result, 'message') });
   }, [editor, run]);
 
   // Marquee (shift + drag on the pane): the blocks inside the box become the selection.
