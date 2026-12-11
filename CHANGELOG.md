@@ -43,8 +43,11 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
 - **Config and modules.** `config.json` with forms: executors, notifiers and triggers from their module's schema
   (renamed everywhere, kept while in use), global values, defaults, queues, the durable scheduler, servers, the API
   and calendars. Modules are added from the official list of Runnerty modules with the project's `runnerty add`,
-  then declared from the module's sample, with secrets as `@ENV(...)`. The environment page shows the names of the
-  env file and whether each one is set, never their values.
+  then declared from the module's sample, with secrets as `@ENV(...)`. The executor picker of a process (its Exec tab
+  and the add-process menu) also lists installed executor modules not declared yet and the official executors not
+  installed: picking one declares it (installing it first, after a confirmation that it becomes a dependency of the
+  project) and uses it, as an unsaved change. The environment page shows the names of the env file and whether each
+  one is set, never their values.
 - **Schedules.** Day, week and month views of every occurrence in a period, computed by the project's own engine,
   with calendars and deadlines; the next occurrences from `runnerty explain`; a schedule builder (presets or cron
   fields, time zone, the next occurrences of the draft).

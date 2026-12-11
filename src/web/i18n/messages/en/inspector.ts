@@ -284,6 +284,11 @@ export default {
   'exec.change': 'Change executor',
   'exec.notInstalled': 'The module {type} is not installed in the project: the form shows the params as written.',
   'exec.params': 'Params',
+  'exec.group.declared': 'Declared in config.json',
+  'exec.group.installed': 'Installed, not declared',
+  'exec.group.official': 'Official, not installed',
+  'exec.declareHint': 'declare',
+  'exec.installHint': 'install…',
 
   // process/DataTab.tsx
   'outputs.title': 'Outputs',

@@ -12,7 +12,7 @@ export type { SegmentOption, SegmentedControlProps } from './SegmentedControl.ts
 export { ToggleGrid } from './ToggleGrid.tsx';
 export type { ToggleGridOption, ToggleGridProps } from './ToggleGrid.tsx';
 export { Select } from './Select.tsx';
-export type { SelectOption, SelectProps } from './Select.tsx';
+export type { SelectOption, SelectOptionGroup, SelectProps } from './Select.tsx';
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './Tabs.tsx';
 export { Card, CardHeader, CardBody, CardFooter, SectionLabel } from './Card.tsx';
 export type { CardHeaderProps } from './Card.tsx';
@@ -31,6 +31,7 @@ export {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
   DropdownMenuSeparator,
   DropdownMenuLabel
 } from './DropdownMenu.tsx';

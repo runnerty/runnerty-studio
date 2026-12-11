@@ -146,5 +146,44 @@ export default {
   },
   'declare.done': '{id} declarado',
   'declare.done.description': 'En config.json, sin guardar: guarda para escribirlo.',
-  'declare.openInConfig': 'Abrir en Configuración'
+  'declare.openInConfig': 'Abrir en Configuración',
+
+  'useExecutor.title': 'Instalar {name} como executor',
+  'useExecutor.dependency': 'Esto añade <code>{name}</code> como dependencia del proyecto.',
+  'useExecutor.npm':
+    '<em>runnerty add</em> ejecuta <em>npm install</em>: cambia <mono>package.json</mono> y <mono>package-lock.json</mono> y necesita la red (el registro de npm).',
+  'useExecutor.offline':
+    'La lista oficial que ves es la copia incluida (sin conexión). La instalación en sí sigue necesitando la red.',
+  'useExecutor.then': 'Después',
+  'useExecutor.then.switch':
+    'El Studio lo declara en config.json a partir del ejemplo del módulo, con los secretos como <code>@ENV(NAME)</code> (tú rellenas .env), y cambia <mono>{process}</mono> a él.',
+  'useExecutor.then.add':
+    'El Studio lo declara en config.json a partir del ejemplo del módulo, con los secretos como <code>@ENV(NAME)</code> (tú rellenas .env), y añade un proceso con él.',
+  'useExecutor.then.draft':
+    'Ambos son cambios sin guardar que revisas y guardas como siempre. Descartarlos después no desinstala el módulo: la dependencia se queda en package.json.',
+  'useExecutor.install': 'Instalar y usar',
+  'useExecutor.saveAndContinue': 'Guardar y continuar',
+  'useExecutor.declaring': 'Declarándolo en config.json…',
+  'useExecutor.done.switch': '<code>{id}</code> declarado en config.json y <mono>{process}</mono> cambiado a él.',
+  'useExecutor.done.add': '<code>{id}</code> declarado en config.json y <mono>{process}</mono> añadido con él.',
+  'useExecutor.envNames': {
+    one: 'Su declaración lee {names} de .env: añádelo allí (NAME=value) antes de ejecutar.',
+    many: 'Su declaración lee {names} de .env: añádelos allí (NAME=value) antes de ejecutar.',
+    other: 'Su declaración lee {names} de .env: añádelos allí (NAME=value) antes de ejecutar.'
+  },
+  'useExecutor.unsaved':
+    'Son cambios sin guardar: guarda para escribirlos. Si los descartas, el módulo sigue instalado (package.json conserva la dependencia).',
+  'useExecutor.kept.switch': 'No se ha declarado nada: {process} conserva su executor.',
+  'useExecutor.kept.add': 'No se ha declarado nada ni se ha añadido ningún proceso.',
+  'useExecutor.notListed':
+    '{name} se ha instalado, pero el proyecto no lo lista como módulo executor: decláralo en Configuración.',
+  'useExecutor.noConfig': 'No hay config.json donde declarar el executor.',
+  'useExecutor.chainGone': 'La cadena {chain} ya no está en el proyecto.',
+  'useExecutor.processGone': 'El proceso {process} ya no está en {chain}.',
+  'useExecutor.undo': 'Usar el executor {id} en {process}',
+  'useExecutor.toast.done': 'Executor {id} instalado y en uso',
+  'useExecutor.toast.declared': 'Executor {id} declarado y en uso',
+  'useExecutor.toast.unsaved': 'Cambios sin guardar en config.json y en la cadena: guarda para escribirlos.',
+  'useExecutor.toast.failed': 'No se ha podido añadir {name}',
+  'useExecutor.toast.show': 'Mostrar'
 } satisfies Translation<typeof en>;

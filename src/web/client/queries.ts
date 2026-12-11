@@ -129,12 +129,16 @@ export function useRunTests() {
   return useMutation({ mutationFn: (request: TestRunRequest = {}) => runTests(request) });
 }
 
-/** The official modules, installed or not, with where the list comes from (`ModuleCatalog`). */
-export function useModuleCatalog() {
+/**
+ * The official modules, installed or not, with where the list comes from (`ModuleCatalog`). `enabled: false` reads
+ * nothing until it is wanted (the executor picker asks for it only when it opens).
+ */
+export function useModuleCatalog(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: keys.catalog,
     queryFn: ({ signal }) => api.moduleCatalog({}, signal),
-    staleTime: 5 * 60_000
+    staleTime: 5 * 60_000,
+    enabled: options.enabled ?? true
   });
 }
 
