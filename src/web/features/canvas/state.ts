@@ -147,6 +147,20 @@ export interface ChainEdgeData extends Record<string, unknown> {
   edge: GraphEdge;
   /** The source finished in the run overlay. */
   emphasis?: 'end' | 'error' | null;
+  /** The target is running in the run overlay (as the engine reported it): the link carries the flow into it. */
+  flowing?: boolean;
+  /** Part of the cascade of the selected block (see cascade.ts): how it is drawn, and when its light leaves. */
+  cascade?: EdgeCascade;
+}
+
+/** A link of the cascade of the selected block, for its edge. */
+export interface EdgeCascade {
+  direction: 'down' | 'up';
+  tone: 'accent' | 'fail' | 'rows';
+  /** ms after the selection when its light leaves its source. */
+  delay: number;
+  /** A new value for every new selection: the light plays again. */
+  run: number;
 }
 
 /** A line of the data-flow layer: what a reader reads from one producer (one or more `@OUT/@FILE` reads). */

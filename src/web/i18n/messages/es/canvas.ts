@@ -421,5 +421,17 @@ export default {
   'preview.descriptionSaved':
     'Lo que haría una ejecución, tal como lo imprime runnerty -f {chain} --preview (de los ficheros guardados).',
   'preview.failed': 'La vista previa ha fallado.',
-  'preview.skipped': '{label} · omitido'
+  'preview.skipped': '{label} · omitido',
+
+  'cascade.down': {
+    one: 'Pone en marcha {count} proceso',
+    many: 'Pone en marcha {count} de procesos',
+    other: 'Pone en marcha {count} procesos'
+  },
+  'cascade.onlyOnFail': { one: '{count} solo si falla', many: '{count} solo si falla', other: '{count} solo si falla' },
+  'cascade.up': {
+    one: 'Antes se ejecuta {count} proceso',
+    many: 'Antes se ejecutan {count} de procesos',
+    other: 'Antes se ejecutan {count} procesos'
+  }
 } satisfies Translation<typeof en>;
