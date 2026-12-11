@@ -57,7 +57,13 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
 - **Runs.** Preview what a forced run would execute; run a whole chain, until a process, only one process or with
   the chains that depend on it, with custom values or input values; follow it on the same graph with the state of
   each process and of each row of a `for_each`, its log, outputs and files; stop it. Runs are kept between sessions.
-  A state is only ever one the engine reported: when the Studio cannot know it, it says `unknown`.
+  A state is only ever one the engine reported: when the Studio cannot know it, it says `unknown`. The custom values
+  are a form of the names the chain reads that nothing defines (required ones marked, from `@REQUIRED`), in step
+  with the JSON; the input values of an iterable chain are a table; sets of values are saved by name per chain in
+  `.runnerty/studio/`, never in the project's files.
+- **Test connection** (provisional) of a declared MySQL or SQL Server executor, in Config and after the executor
+  picker: a forced run of a shadow chain with `SELECT 1` and the saved config, answering "Connected (n ms)" or the
+  module's error with the env values hidden; 15 s at most, nothing left behind.
 - **Watching an instance.** An instance of the project that is already running on this machine can be watched
   read-only through its API.
 - **Tests.** `runnerty test` on the draft, each case painted on the chain's graph with its failures as the CLI words
