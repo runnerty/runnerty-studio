@@ -419,13 +419,21 @@ async function tabTo(page: Page, target: Locator, options: { back?: boolean; max
 
 /** Presses `key` until the focused element's accessible name matches `name`. */
 async function pressUntil(page: Page, key: string, name: RegExp, max = 30): Promise<void> {
-  for (let i = 0; i < max; i++) {
-    const label = await focused(page)
+  const label = (): Promise<string> =>
+    focused(page)
       .first()
-      .evaluate(el => el.getAttribute('aria-label') ?? el.textContent ?? '')
+      .evaluate(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim())
       .catch(() => '');
-    if (name.test(label.trim())) return;
+  for (let i = 0; i < max; i++) {
+    const before = await label();
+    if (name.test(before)) return;
     await page.keyboard.press(key);
+    // The canvas moves the focus on the next frame: wait for it to land before reading it again, or a fast loop
+    // reads the old block, presses once more and walks past the one it wanted.
+    await expect
+      .poll(label, { timeout: 1_000 })
+      .not.toBe(before)
+      .catch(() => undefined);
   }
   throw new Error(`${key} never reached ${name}`);
 }
