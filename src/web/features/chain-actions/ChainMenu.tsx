@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { ContextMenu as RContext } from 'radix-ui';
 import { Copy, CopyPlus, Ellipsis, ExternalLink, Network, PencilLine, Play, Trash2 } from 'lucide-react';
 import { navigate, paths } from '../../app/router.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,23 +35,35 @@ export interface ChainMenuOptions {
 
 /** The actions of a chain, in menu order: Open, Show on map, Run…, Rename…, Duplicate…, Delete…, Copy id. */
 export function chainMenuItems(chainId: string, options: ChainMenuOptions = {}): ChainMenuItem[] {
+  const t = getT('chain-actions');
   const items: ChainMenuItem[] = [];
   if (!options.hideOpen)
-    items.push({ id: 'open', label: 'Open', icon: <ExternalLink />, run: () => navigate(paths.chain(chainId)) });
+    items.push({
+      id: 'open',
+      label: getT('common')('action.open'),
+      icon: <ExternalLink />,
+      run: () => navigate(paths.chain(chainId))
+    });
   if (!options.hideMap)
-    items.push({ id: 'map', label: 'Show on map', icon: <Network />, run: () => navigate(paths.map(chainId)) });
+    items.push({ id: 'map', label: t('menu.map'), icon: <Network />, run: () => navigate(paths.map(chainId)) });
   items.push(
-    { id: 'run', label: 'Run…', icon: <Play />, run: () => openRunDialog(chainId) },
+    { id: 'run', label: t('menu.run'), icon: <Play />, run: () => openRunDialog(chainId) },
     {
       id: 'rename',
-      label: 'Rename…',
+      label: t('menu.rename'),
       icon: <PencilLine />,
       run: () => void openRenameChain(chainId),
       separated: true
     },
-    { id: 'duplicate', label: 'Duplicate…', icon: <CopyPlus />, run: () => void openDuplicateChain(chainId) },
-    { id: 'delete', label: 'Delete…', icon: <Trash2 />, run: () => void openDeleteChain(chainId), danger: true },
-    { id: 'copy', label: 'Copy id', icon: <Copy />, run: () => copyChainId(chainId), separated: true }
+    { id: 'duplicate', label: t('menu.duplicate'), icon: <CopyPlus />, run: () => void openDuplicateChain(chainId) },
+    {
+      id: 'delete',
+      label: t('menu.delete'),
+      icon: <Trash2 />,
+      run: () => void openDeleteChain(chainId),
+      danger: true
+    },
+    { id: 'copy', label: t('menu.copyId'), icon: <Copy />, run: () => copyChainId(chainId), separated: true }
   );
   return items;
 }
@@ -67,13 +80,14 @@ export function ChainActionsButton({
   className?: string;
   size?: 'xs' | 'sm';
 }) {
+  const t = useT('chain-actions');
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Actions of ${chainId}`}
-          title="Actions"
+          aria-label={t('menu.actionsOf', { chain: chainId })}
+          title={t('menu.actions')}
           onClick={event => event.stopPropagation()}
           onKeyDown={event => event.stopPropagation()}
           className={cn(

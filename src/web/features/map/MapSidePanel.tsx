@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeftToLine, ArrowRightFromLine, CopyPlus, ExternalLink, PencilLine, Play, Trash2, X } from 'lucide-react';
 import { LevelIcon } from '../../app/diagnostics.tsx';
 import { navigate, paths } from '../../app/router.ts';
+import { useT } from '../../i18n/index.ts';
 import { Badge, Button, IconButton, cn } from '../../ui/index.ts';
 import { openRunDialog } from '../run/index.ts';
 import { openDeleteChain, openDuplicateChain, openRenameChain } from '../chain-actions/index.ts';
@@ -39,6 +40,7 @@ function EdgeRow({
   known: boolean;
   onSelect: (id: string) => void;
 }) {
+  const t = useT('map');
   return (
     <li>
       <button
@@ -53,15 +55,15 @@ function EdgeRow({
       >
         <span className="min-w-0 flex-1 truncate font-medium text-fg">{chain}</span>
         {edge.process && <span className="shrink-0 font-mono text-2xs text-fg-3">› {edge.process}</span>}
-        {edge.rows && <span className="shrink-0 text-2xs text-cyan">rows</span>}
-        {!edge.known && <span className="shrink-0 text-2xs text-error">unknown</span>}
+        {edge.rows && <span className="shrink-0 text-2xs text-cyan">{t('edge.rows')}</span>}
+        {!edge.known && <span className="shrink-0 text-2xs text-error">{t('edge.unknown')}</span>}
       </button>
       {!edge.known && (
         <p className="mt-1 px-1 text-2xs leading-4 text-error/90">
           {edge.problem ??
             (edge.process
-              ? `${edge.from} has no process ${edge.process} in its main chain.`
-              : `${edge.from} is not a chain of the plan.`)}
+              ? t('edge.noProcess', { chain: edge.from, process: edge.process })
+              : t('edge.notInPlan', { chain: edge.from }))}
         </p>
       )}
     </li>
@@ -81,30 +83,30 @@ export function MapSidePanel({
   onSelect: (id: string | undefined) => void;
   onClose: () => void;
 }) {
+  const t = useT('map');
+  const common = useT('common');
   const ids = new Set(data.chains.map(c => c.id));
   if (!chain) {
     const by = data.edges.filter(e => e.from === unknown);
     return (
       <aside
-        aria-label={`Unknown chain ${unknown}`}
+        aria-label={t('node.unknown', { chain: unknown ?? '' })}
         className="flex w-[320px] shrink-0 flex-col overflow-y-auto rounded-card border border-line bg-card"
       >
         <header className="flex items-start gap-2 px-4 pt-3.5 pb-3">
           <div className="min-w-0 flex-1">
             <h2 className="truncate font-mono text-sm font-semibold text-fg">{unknown}</h2>
-            <p className="mt-0.5 text-xs text-error">Not a chain of the plan</p>
+            <p className="mt-0.5 text-xs text-error">{t('panel.notInPlan')}</p>
           </div>
-          <IconButton label="Close" size="sm" icon={<X />} onClick={onClose} />
+          <IconButton label={common('action.close')} size="sm" icon={<X />} onClick={onClose} />
         </header>
-        <Section title="Named in depends_chains of">
+        <Section title={t('panel.namedIn')}>
           <ul className="flex flex-col gap-1.5">
             {by.map(edge => (
               <EdgeRow key={edge.id} chain={edge.to} edge={edge} known onSelect={onSelect} />
             ))}
           </ul>
-          <p className="text-2xs leading-4 text-fg-3">
-            The engine answers unknown-chain: those chains never start. Fix the id there, or create the chain.
-          </p>
+          <p className="text-2xs leading-4 text-fg-3">{t('panel.unknownHint')}</p>
         </Section>
       </aside>
     );
@@ -115,7 +117,7 @@ export function MapSidePanel({
   const p = chain.problems;
   return (
     <aside
-      aria-label={`Chain ${chain.id}`}
+      aria-label={t('node.chain', { chain: chain.id })}
       className="flex w-[320px] shrink-0 flex-col overflow-y-auto rounded-card border border-line bg-card"
     >
       <header className="flex items-start gap-2 px-4 pt-3.5 pb-3">
@@ -126,31 +128,31 @@ export function MapSidePanel({
           </div>
           {chain.name && <p className="mt-0.5 line-clamp-2 text-xs text-fg-3">{chain.name}</p>}
         </div>
-        <IconButton label="Close" size="sm" icon={<X />} onClick={onClose} />
+        <IconButton label={common('action.close')} size="sm" icon={<X />} onClick={onClose} />
       </header>
       <div className="flex flex-wrap gap-1.5 px-4 pb-3.5">
         <Button size="sm" variant="primary" icon={<ExternalLink />} onClick={() => navigate(paths.chain(chain.id))}>
-          Open
+          {common('action.open')}
         </Button>
         <Button size="sm" icon={<Play />} onClick={() => openRunDialog(chain.id)}>
-          Run…
+          {t('panel.run')}
         </Button>
         <IconButton
-          label="Rename…"
+          label={t('panel.rename')}
           variant="ghost"
           size="sm"
           icon={<PencilLine />}
           onClick={() => void openRenameChain(chain.id)}
         />
         <IconButton
-          label="Duplicate…"
+          label={t('panel.duplicate')}
           variant="ghost"
           size="sm"
           icon={<CopyPlus />}
           onClick={() => void openDuplicateChain(chain.id)}
         />
         <IconButton
-          label="Delete…"
+          label={t('panel.delete')}
           variant="ghost"
           size="sm"
           icon={<Trash2 />}
@@ -159,28 +161,29 @@ export function MapSidePanel({
         />
       </div>
 
-      <Section title="How it starts">
+      <Section title={t('panel.howItStarts')}>
         <ul className="flex flex-col gap-1">
           {chain.starts.map((start, index) => (
             <li key={index} className="flex min-w-0 items-center gap-2">
               <StartIcon kind={start.kind} />
-              <span className="min-w-0 break-words font-mono text-[11px] text-fg-2">{start.text}</span>
+              <span className="min-w-0 break-words font-mono text-[11px] text-fg-2">
+                {start.kind === 'manual' ? t('node.onDemand') : start.text}
+              </span>
             </li>
           ))}
         </ul>
         {chain.iterable && (
           <p className="text-2xs leading-4 text-fg-3">
-            Legacy iterable chain ({chain.iterable.mode}): it runs once per row of{' '}
-            <span className="font-mono text-fg-2">
-              {chain.iterable.source ?? '?'}
-              {chain.iterable.process ? ` › ${chain.iterable.process}` : ''}
-            </span>
-            .
+            {t.rich('panel.legacyIterable', {
+              mode: chain.iterable.mode,
+              source: `${chain.iterable.source ?? '?'}${chain.iterable.process ? ` › ${chain.iterable.process}` : ''}`,
+              code: text => <span className="font-mono text-fg-2">{text}</span>
+            })}
           </p>
         )}
       </Section>
 
-      <Section title="Starts after">
+      <Section title={t('panel.startsAfter')}>
         {after.length ? (
           <ul className="flex flex-col gap-1.5">
             {after.map(edge => (
@@ -189,12 +192,12 @@ export function MapSidePanel({
           </ul>
         ) : (
           <p className="flex items-center gap-1.5 text-xs text-fg-3">
-            <ArrowLeftToLine className="size-3.5" aria-hidden="true" /> No depends_chains
+            <ArrowLeftToLine className="size-3.5" aria-hidden="true" /> {t('panel.noDepends')}
           </p>
         )}
       </Section>
 
-      <Section title="Starts next">
+      <Section title={t('panel.startsNext')}>
         {next.length ? (
           <ul className="flex flex-col gap-1.5">
             {next.map(edge => (
@@ -203,32 +206,32 @@ export function MapSidePanel({
           </ul>
         ) : (
           <p className="flex items-center gap-1.5 text-xs text-fg-3">
-            <ArrowRightFromLine className="size-3.5" aria-hidden="true" /> No chain waits for it
+            <ArrowRightFromLine className="size-3.5" aria-hidden="true" /> {t('panel.nothingWaits')}
           </p>
         )}
       </Section>
 
-      <Section title="Details">
-        <Fact label="File">
+      <Section title={t('panel.details')}>
+        <Fact label={t('panel.file')}>
           <span className="font-mono text-[11px]">{chain.fileId}</span>
         </Fact>
-        <Fact label="State">
+        <Fact label={t('panel.state')}>
           {chain.fileState === 'new'
-            ? 'new · not on disk yet'
+            ? t('panel.stateNew')
             : chain.fileState === 'modified'
-              ? 'unsaved changes'
+              ? t('panel.stateUnsaved')
               : chain.disabled
-                ? 'disabled'
-                : 'saved'}
+                ? t('panel.stateDisabled')
+                : t('panel.stateSaved')}
         </Fact>
-        <Fact label="Queue">{chain.queue ? <Badge mono>{chain.queue}</Badge> : '—'}</Fact>
+        <Fact label={t('panel.queue')}>{chain.queue ? <Badge mono>{chain.queue}</Badge> : '—'}</Fact>
         {chain.namespace && (
-          <Fact label="Namespace">
+          <Fact label={t('panel.namespace')}>
             <Badge mono>{chain.namespace}</Badge>
           </Fact>
         )}
-        <Fact label="Processes">{chain.processes}</Fact>
-        <Fact label="Problems">
+        <Fact label={t('panel.processes')}>{chain.processes}</Fact>
+        <Fact label={t('panel.problems')}>
           {p && (p.error || p.warning || p.info) ? (
             <a href={paths.problems()} className="inline-flex items-center gap-2 hover:text-fg">
               {p.error > 0 && (
@@ -251,12 +254,12 @@ export function MapSidePanel({
               )}
             </a>
           ) : (
-            'none'
+            t('panel.none')
           )}
         </Fact>
       </Section>
 
-      <Section title={`Tests (${chain.tests.length})`}>
+      <Section title={t('panel.tests', { count: chain.tests.length })}>
         {chain.tests.length ? (
           <ul className="flex flex-col gap-1">
             {chain.tests.map(test => (
@@ -266,7 +269,7 @@ export function MapSidePanel({
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-fg-3">No test runs it</p>
+          <p className="text-xs text-fg-3">{t('panel.noTests')}</p>
         )}
       </Section>
     </aside>

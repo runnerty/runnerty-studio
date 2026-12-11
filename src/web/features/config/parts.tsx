@@ -23,6 +23,7 @@ import {
   useFormEnv
 } from '../forms/index.ts';
 import { useConfig } from './model.tsx';
+import { useT } from '../../i18n/index.ts';
 
 // ───────────────────────────── Layout ─────────────────────────────
 
@@ -95,6 +96,7 @@ export function ReadOnlyBanner({ reason }: { reason: string }) {
 
 /** `@GV(name)`, `@ENV(NAME)`… with a copy button. */
 export function CopyText({ text, className }: { text: string; className?: string }) {
+  const t = useT('config');
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -105,7 +107,7 @@ export function CopyText({ text, className }: { text: string; className?: string
       </code>
       <IconButton
         size="sm"
-        label={copied ? 'Copied' : `Copy ${text}`}
+        label={copied ? t('copy.copied') : t('copy.label', { text })}
         icon={copied ? <Check /> : <Copy />}
         className="size-6 text-fg-3 [&_svg]:size-3"
         onClick={() => {
@@ -302,6 +304,7 @@ export function NumberField(props: FieldProps & { integer?: boolean; text?: bool
 
 /** true / false / not set; an expression (`@ENV(DURABLE)`) stays an expression. */
 export function SwitchField(props: FieldProps & { defaultOn?: boolean }) {
+  const t = useT('config');
   const { set, config } = useConfig();
   const { disabled } = useFormEnv();
   const { path, label, help, note, noteTone, className, defaultOn } = props;
@@ -342,7 +345,7 @@ export function SwitchField(props: FieldProps & { defaultOn?: boolean }) {
       <FieldFrame label={label} path={path} help={help} note={note} noteTone={noteTone} className={className} inline>
         {ids => (
           <span className="inline-flex items-center gap-1.5">
-            <span className="text-2xs text-fg-3">default</span>
+            <span className="text-2xs text-fg-3">{t('field.default')}</span>
             <Switch
               id={ids.id}
               aria-label={label}
@@ -372,6 +375,7 @@ export function SwitchField(props: FieldProps & { defaultOn?: boolean }) {
 
 /** One of a few values; another text (an expression, a legacy value) is shown as a text (fx). */
 export function ChoiceField(props: FieldProps & { options: { value: string; label?: string }[] }) {
+  const t = useT('config');
   const { set, config } = useConfig();
   const { disabled } = useFormEnv();
   const { path, label, help, note, noteTone, className, options } = props;
@@ -390,7 +394,11 @@ export function ChoiceField(props: FieldProps & { options: { value: string; labe
       actions={
         <>
           {value !== undefined && !fx && (
-            <ResetButton label={`Remove ${label}`} onClick={() => set(path, undefined)} disabled={disabled} />
+            <ResetButton
+              label={t('field.remove', { label })}
+              onClick={() => set(path, undefined)}
+              disabled={disabled}
+            />
           )}
           <FxToggle on={fx || !known} onChange={setFx} disabled={disabled || !known} />
         </>
@@ -449,6 +457,8 @@ export function SecretField(props: FieldProps) {
 
 /** A value edited as JSON (objects and lists without a form of their own). */
 export function JsonField(props: FieldProps & { lines?: number; template?: unknown }) {
+  const t = useT('config');
+  const common = useT('common');
   const { set, config } = useConfig();
   const { disabled } = useFormEnv();
   const { path, label, help, note, noteTone, className, lines, template } = props;
@@ -459,11 +469,13 @@ export function JsonField(props: FieldProps & { lines?: number; template?: unkno
       {ids =>
         value === undefined && !editing ? (
           <div className="flex h-8 items-center gap-2 rounded-control border border-dashed border-line px-2.5">
-            <span className="flex-1 text-xs text-fg-3">Not set</span>
+            <span className="flex-1 text-xs text-fg-3">{t('field.notSet')}</span>
             <button
               type="button"
               disabled={disabled}
-              aria-label={`${template !== undefined ? 'Add' : 'Write JSON'}: ${label}`}
+              aria-label={
+                template !== undefined ? t('field.addLabel', { label }) : t('field.writeJsonLabel', { label })
+              }
               aria-describedby={ids.describedBy}
               className="text-2xs font-medium text-fg-2 hover:text-fg disabled:opacity-40"
               onClick={() => {
@@ -471,7 +483,7 @@ export function JsonField(props: FieldProps & { lines?: number; template?: unkno
                 else setEditing(true);
               }}
             >
-              {template !== undefined ? 'Add' : 'Write JSON'}
+              {template !== undefined ? common('action.add') : t('field.writeJson')}
             </button>
           </div>
         ) : (

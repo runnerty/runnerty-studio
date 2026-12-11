@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { FileText, KeyRound, ShieldCheck, TriangleAlert } from 'lucide-react';
 import type { FileKind } from '../../../shared/api.ts';
@@ -8,6 +9,7 @@ import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { paths } from '../../app/router.ts';
 import { useProject } from '../../client/queries.ts';
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
+import { getT, useLanguage, useT } from '../../i18n/index.ts';
 
 /** One place of the project that reads an environment variable. */
 export interface EnvUse {
@@ -41,7 +43,7 @@ function configLabel(config: unknown, path: JsonPath): string {
     const servers = isObject(config.general) ? config.general.servers : undefined;
     const server = Array.isArray(servers) ? servers[rest[0]] : undefined;
     if (isObject(server) && typeof server.id === 'string')
-      return `server ${server.id}${rest.length > 1 ? ` › ${pathToString(rest.slice(1))}` : ''}`;
+      return `${getT('project')('env.use.server', { id: server.id })}${rest.length > 1 ? ` › ${pathToString(rest.slice(1))}` : ''}`;
   }
   return pathToString(path);
 }
@@ -98,27 +100,29 @@ export function scanEnvUses(project: ProjectModel): EnvUse[] {
 
 function useEnvUses(): Map<string, EnvUse[]> {
   const project = useProjectModel();
+  const language = useLanguage(); // the labels have words (`server main`)
   return useMemo(() => {
+    void language;
     const map = new Map<string, EnvUse[]>();
     for (const use of scanEnvUses(project)) map.set(use.name, [...(map.get(use.name) ?? []), use]);
     return map;
-  }, [project]);
+  }, [project, language]);
 }
 
 function SetBadge({ set }: { set: boolean }) {
-  return set ? <Badge tone="success">set</Badge> : <Badge tone="warning">empty</Badge>;
+  const t = useT('project');
+  return set ? <Badge tone="success">{t('env.set')}</Badge> : <Badge tone="warning">{t('env.empty')}</Badge>;
 }
 
 /** Names of the env file with set / empty (Overview). */
 export function EnvList({ compact }: { compact?: boolean }) {
+  const t = useT('project');
   const project = useProject();
   if (project.isLoading) return <Skeleton className="h-32" />;
   const names = project.data?.env.names ?? [];
   if (!names.length)
     return (
-      <p className="text-xs text-fg-3">
-        {project.data?.env.file ? 'The env file has no variables.' : 'The project has no env file.'}
-      </p>
+      <p className="text-xs text-fg-3">{project.data?.env.file ? t('env.list.fileEmpty') : t('env.list.noFile')}</p>
     );
   return (
     <ul className={cn('grid gap-1.5', compact ? 'grid-cols-1' : 'grid-cols-2')}>
@@ -155,52 +159,40 @@ function UseList({ uses }: { uses: EnvUse[] }) {
 }
 
 export function EnvironmentPage() {
+  const t = useT('project');
+  const app = useT('app');
   const project = useProject();
   const uses = useEnvUses();
   const env = project.data?.env;
   const names = env?.names ?? [];
   const missing = [...uses.keys()].filter(name => !names.some(n => n.name === name)).sort();
   const file = env?.file ?? '.env';
+  const code = (text: ReactNode) => <code className="font-mono text-fg">{text}</code>;
   return (
     <Page>
-      <PageHeader
-        title="Environment"
-        description={`Variables of ${file} and where the project reads them with @ENV. Values never reach this page.`}
-      />
+      <PageHeader title={app('page.environment')} description={t('env.description', { file })} />
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="flex items-start gap-2.5 rounded-card border border-line bg-card px-4 py-3 text-xs leading-[18px] text-fg-2">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-end" aria-hidden="true" />
-          <p>
-            Only names reach this page: whether each one has a value is checked on the server, and values never leave
-            it. Secrets belong in {file}, read with <code className="font-mono text-fg">@ENV(NAME)</code>, never written
-            in config.json or a chain.
-          </p>
+          <p>{t.rich('env.namesOnly', { file, code })}</p>
         </div>
         <div className="flex items-start gap-2.5 rounded-card border border-line bg-card px-4 py-3 text-xs leading-[18px] text-fg-2">
           <FileText className="mt-0.5 size-4 shrink-0 text-fg-3" aria-hidden="true" />
-          <p>
-            To add one, write a line <code className="font-mono text-fg">NAME=value</code> in {file} with your editor:
-            the Studio never writes it, and reads the names again when the file changes. Keep {file} out of version
-            control.
-          </p>
+          <p>{t.rich('env.howToAdd', { file, code })}</p>
         </div>
       </div>
       {missing.length > 0 && (
         <Card className="border-[color-mix(in_srgb,var(--rs-warning)_30%,transparent)]">
           <CardHeader
             icon={<TriangleAlert className="text-warning" />}
-            title={
-              missing.length === 1
-                ? 'Read but not in the env file'
-                : `${missing.length} names read but not in the env file`
-            }
-            description={`The project reads them with @ENV, but ${file} does not define them: an unset @ENV is an empty text. A likely mistake, unless the shell that starts runnerty sets them.`}
+            title={t('env.missing.title', { count: missing.length })}
+            description={t('env.missing.description', { file })}
           />
           <Table>
             <THead>
               <tr>
-                <Th className="w-64">Name</Th>
-                <Th>Read in</Th>
+                <Th className="w-64">{t('env.column.name')}</Th>
+                <Th>{t('env.column.readIn')}</Th>
               </tr>
             </THead>
             <TBody>
@@ -220,8 +212,8 @@ export function EnvironmentPage() {
       )}
       <Card>
         <CardHeader
-          title="Variables"
-          description={env?.file ?? 'No env file'}
+          title={t('env.variables')}
+          description={env?.file ?? t('env.noFile')}
           actions={<Badge>{names.length}</Badge>}
         />
         {project.isLoading ? (
@@ -233,27 +225,23 @@ export function EnvironmentPage() {
             compact
             tone="error"
             icon={<TriangleAlert />}
-            title="Could not load the environment"
+            title={t('env.loadError')}
             description={project.error.message}
           />
         ) : names.length === 0 ? (
           <EmptyState
             compact
             icon={<KeyRound />}
-            title={env?.file ? 'No variables' : 'No env file'}
-            description={
-              env?.file
-                ? `${env.file} has no variables.`
-                : 'Create a .env where runnerty starts, with one NAME=value per line.'
-            }
+            title={env?.file ? t('env.noVariables') : t('env.noFile')}
+            description={env?.file ? t('env.fileEmpty', { file: env.file }) : t('env.createFile')}
           />
         ) : (
           <Table>
             <THead>
               <tr>
-                <Th className="w-64">Name</Th>
-                <Th className="w-36">Value</Th>
-                <Th>Read in</Th>
+                <Th className="w-64">{t('env.column.name')}</Th>
+                <Th className="w-36">{t('env.column.value')}</Th>
+                <Th>{t('env.column.readIn')}</Th>
               </tr>
             </THead>
             <TBody>
@@ -267,15 +255,11 @@ export function EnvironmentPage() {
                     <Td className="pt-2 align-top">
                       <SetBadge set={n.set} />
                       {!n.set && list.length > 0 && (
-                        <p className="mt-1 text-2xs whitespace-nowrap text-warning">read as an empty text</p>
+                        <p className="mt-1 text-2xs whitespace-nowrap text-warning">{t('env.readAsEmpty')}</p>
                       )}
                     </Td>
                     <Td className="py-2">
-                      {list.length ? (
-                        <UseList uses={list} />
-                      ) : (
-                        <span className="text-fg-3">Not read by the project files.</span>
-                      )}
+                      {list.length ? <UseList uses={list} /> : <span className="text-fg-3">{t('env.notRead')}</span>}
                     </Td>
                   </Tr>
                 );

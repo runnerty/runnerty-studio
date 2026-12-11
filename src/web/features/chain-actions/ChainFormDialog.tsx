@@ -10,6 +10,7 @@ import {
   type ChainTemplate,
   type ProjectOperationResult
 } from '../../../shared/model/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { Button, Dialog, Field, Input, cn } from '../../ui/index.ts';
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
 
@@ -81,6 +82,8 @@ export function ChainFormDialog({
   initial: ChainFormValues;
   onDone: (values: ChainFormValues | null) => void;
 }) {
+  const t = useT('chain-actions');
+  const common = useT('common');
   const project = useProjectModel();
   const [open, setOpen] = useState(true);
   const [values, setValues] = useState<ChainFormValues>(initial);
@@ -94,9 +97,9 @@ export function ChainFormDialog({
 
   const id = values.id.trim();
   const idProblem = useMemo(() => {
-    if (mode === 'rename' && id === chainId) return 'This is its id now: type a new one.';
+    if (mode === 'rename' && id === chainId) return t('form.sameId');
     return chainIdProblem(project, id, mode === 'rename' ? chainId : undefined);
-  }, [project, id, mode, chainId]);
+  }, [project, id, mode, chainId, t]);
 
   const placement = useMemo<Placement | null>(() => {
     if (mode === 'rename') return null;
@@ -124,13 +127,18 @@ export function ChainFormDialog({
     if (canSubmit) finish({ ...values, id, name: values.name.trim() });
   };
 
-  const title = mode === 'create' ? 'New chain' : mode === 'duplicate' ? `Duplicate ${chainId}` : `Rename ${chainId}`;
+  const title =
+    mode === 'create'
+      ? t('form.createTitle')
+      : mode === 'duplicate'
+        ? t('form.duplicateTitle', { chain: chainId ?? '' })
+        : t('form.renameTitle', { chain: chainId ?? '' });
   const description =
     mode === 'create'
-      ? 'A chain of its own, added to the plan. You see every change before it is applied.'
+      ? t('form.createDescription')
       : mode === 'duplicate'
-        ? 'The same processes under a new id, in a file of its own.'
-        : 'Changes its id and every place that names it: other chains and tests.';
+        ? t('form.duplicateDescription')
+        : t('form.renameDescription');
   const icon = mode === 'create' ? <Plus /> : mode === 'duplicate' ? <Copy /> : <PencilLine />;
   const fileOfSource = source?.fileId;
 
@@ -144,9 +152,9 @@ export function ChainFormDialog({
       size="md"
       footer={
         <>
-          <Button onClick={() => finish(null)}>Cancel</Button>
+          <Button onClick={() => finish(null)}>{common('action.cancel')}</Button>
           <Button variant="primary" type="submit" form="chain-form" disabled={touchedId && !canSubmit}>
-            Review changes
+            {t('form.review')}
           </Button>
         </>
       }
@@ -160,15 +168,9 @@ export function ChainFormDialog({
         }}
       >
         <Field
-          label={mode === 'rename' ? 'New id' : 'Id'}
+          label={mode === 'rename' ? t('form.newId') : t('form.id')}
           error={showIdError}
-          hint={
-            showIdError
-              ? undefined
-              : mode === 'rename'
-                ? 'Written in depends_chains of other chains and in tests: they change with it.'
-                : 'Letters, digits, _ and -, as in NIGHTLY_EXPORT. Tests name it as CHAIN/PROCESS.'
-          }
+          hint={showIdError ? undefined : mode === 'rename' ? t('form.newIdHint') : t('form.idHint')}
         >
           {ids => (
             <Input
@@ -193,33 +195,33 @@ export function ChainFormDialog({
 
         {mode === 'create' && (
           <>
-            <Field label="Name" hint="Optional: one line that says what it does.">
+            <Field label={t('form.name')} hint={t('form.nameHint')}>
               {ids => (
                 <Input
                   id={ids.id}
                   aria-describedby={ids.describedBy}
                   autoComplete="off"
-                  placeholder="Nightly export of orders"
+                  placeholder={t('form.namePlaceholder')}
                   value={values.name}
                   onChange={event => setValues(v => ({ ...v, name: event.target.value }))}
                 />
               )}
             </Field>
             <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1.5 text-xs font-medium text-fg-2">Start from</legend>
-              <div role="radiogroup" aria-label="Template" className="grid grid-cols-2 gap-2">
+              <legend className="mb-1.5 text-xs font-medium text-fg-2">{t('form.startFrom')}</legend>
+              <div role="radiogroup" aria-label={t('form.template')} className="grid grid-cols-2 gap-2">
                 <TemplateCard
                   selected={values.template === 'empty'}
                   onSelect={() => setValues(v => ({ ...v, template: 'empty' }))}
-                  title="Empty"
-                  description="One process to start from."
+                  title={t('form.empty')}
+                  description={t('form.emptyHint')}
                   picture={<TemplatePicture steps={1} />}
                 />
                 <TemplateCard
                   selected={values.template === 'sequence'}
                   onSelect={() => setValues(v => ({ ...v, template: 'sequence' }))}
-                  title="Sequence"
-                  description="Two steps that run one after the other."
+                  title={t('form.sequence')}
+                  description={t('form.sequenceHint')}
                   picture={<TemplatePicture steps={2} numbered />}
                 />
               </div>
@@ -235,24 +237,29 @@ export function ChainFormDialog({
 
         {placement && !placement.blocked && placement.inline && (
           <Note>
-            The plan holds its chains inline: the {mode === 'create' ? 'new chain' : 'copy'} goes into{' '}
-            <span className="font-mono text-fg-2">{placement.planFile ?? 'the plan'}</span>.
+            {t.rich(mode === 'create' ? 'form.inlineNew' : 'form.inlineCopy', {
+              file: placement.planFile ?? t('form.thePlan'),
+              code: text => <span className="font-mono text-fg-2">{text}</span>
+            })}
           </Note>
         )}
 
         {placement && !placement.blocked && !placement.inline && (
           <Field
-            label="File"
+            label={t('form.file')}
             error={placement.pathError}
             hint={
               placement.pathError ? undefined : (
                 <>
-                  Relative to the project.
+                  {t('form.fileHint')}
                   {placement.chainPath && placement.planFile && (
                     <>
                       {' '}
-                      {placement.planFile} gets <span className="font-mono">"chain_path": "{placement.chainPath}"</span>
-                      .
+                      {t.rich('form.chainPath', {
+                        plan: placement.planFile,
+                        path: placement.chainPath,
+                        code: text => <span className="font-mono">{text}</span>
+                      })}
                     </>
                   )}
                   {values.filePath !== null && (
@@ -263,7 +270,7 @@ export function ChainFormDialog({
                         className="text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg"
                         onClick={() => setValues(v => ({ ...v, filePath: null }))}
                       >
-                        Use the default
+                        {t('form.useDefault')}
                       </button>
                     </>
                   )}
@@ -288,18 +295,16 @@ export function ChainFormDialog({
           </Field>
         )}
 
-        {mode === 'duplicate' && (
-          <Note>
-            Triggers, deadlines and depends_chains are not copied, so the copy does not start by itself. Its name gets
-            “(copy)”.
-          </Note>
-        )}
+        {mode === 'duplicate' && <Note>{t('form.duplicateNote')}</Note>}
         {mode === 'rename' && fileOfSource && (
           <Note>
-            The file keeps its name: <span className="font-mono text-fg-2">{fileOfSource}</span>.
+            {t.rich('form.renameNote', {
+              file: fileOfSource,
+              code: text => <span className="font-mono text-fg-2">{text}</span>
+            })}
           </Note>
         )}
-        <p className="text-2xs text-fg-3">Nothing is written to disk until you save.</p>
+        <p className="text-2xs text-fg-3">{t('form.nothingWritten')}</p>
       </form>
     </Dialog>
   );

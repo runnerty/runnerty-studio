@@ -16,7 +16,10 @@ import {
   type TestCaseInfo,
   type TestFileInfo
 } from '../../../shared/model/index.ts';
+import { getT } from '../../i18n/index.ts';
 import type { NodeRunState, RunOverlay } from '../chain-editor/contracts.ts';
+
+const t = getT('tests');
 
 // ───────────────────────────── Cases ─────────────────────────────
 
@@ -120,14 +123,17 @@ export function targetsOf(project: ProjectModel): { value: string; chain: string
 /** What a simulated answer says: the kinds the editor offers. */
 export type AnswerKind = 'none' | 'null' | 'ok' | 'output' | 'fail' | 'list';
 
-export const ANSWER_LABEL: Record<AnswerKind, string> = {
-  none: 'No simulation',
-  null: 'No simulation (overrides the shared one)',
-  ok: 'Ends well',
-  output: 'Ends well with output',
-  fail: 'Fails',
-  list: 'Several executions'
-};
+const ANSWER_KEY = {
+  none: 'answer.none',
+  null: 'answer.null',
+  ok: 'answer.ok',
+  output: 'answer.output',
+  fail: 'answer.fail',
+  list: 'answer.list'
+} as const satisfies Record<AnswerKind, string>;
+
+/** The label of a kind of answer, in the language of the interface. */
+export const answerLabel = (kind: AnswerKind): string => t(ANSWER_KEY[kind]);
 
 export function answerKind(answer: unknown): AnswerKind {
   if (answer === undefined) return 'none';
@@ -164,23 +170,22 @@ export function answerSummary(answer: unknown): string {
   const kind = answerKind(answer);
   if (kind === 'list') {
     const list = answer as unknown[];
-    return `${list.length} execution${list.length === 1 ? '' : 's'}: ${list.map(item => answerSummary(item)).join(' → ')}`;
+    return t('summary.list', { count: list.length, items: list.map(item => answerSummary(item)).join(' → ') });
   }
   if (kind === 'fail') {
     const error = (answer as Record<string, unknown>).error;
-    return error === true ? 'fails' : `fails: ${String(error)}`;
+    return error === true ? t('summary.fails') : t('summary.failsWith', { error: String(error) });
   }
   if (kind === 'output') {
     const a = answer as Record<string, unknown>;
     const parts: string[] = [];
     if (a.msg_output !== undefined) parts.push(`msg ${JSON.stringify(a.msg_output)}`);
-    if (Array.isArray(a.data_output))
-      parts.push(`${a.data_output.length} row${a.data_output.length === 1 ? '' : 's'} of data`);
+    if (Array.isArray(a.data_output)) parts.push(t('summary.dataRows', { count: a.data_output.length }));
     if (isObject(a.extra_output)) parts.push(Object.keys(a.extra_output).join(', '));
-    return `ends well · ${parts.join(' · ')}`;
+    return t('summary.endsWellWith', { parts: parts.join(' · ') });
   }
-  if (kind === 'ok') return 'ends well';
-  return 'no simulation';
+  if (kind === 'ok') return t('summary.endsWell');
+  return t('summary.none');
 }
 
 // ───────────────────────────── Failures ─────────────────────────────
@@ -221,7 +226,7 @@ export function caseOverlay(graph: ChainGraph, outcome: TestCaseOutcome): RunOve
   const nodes: Record<string, NodeRunState> = {};
   for (const [key, state] of Object.entries(painted.nodes)) {
     const reason = [
-      state.attempts !== undefined && state.attempts > 1 ? `${state.attempts} attempts` : '',
+      state.attempts !== undefined && state.attempts > 1 ? t('overlay.attempts', { count: state.attempts }) : '',
       state.reason ?? ''
     ]
       .filter(Boolean)
@@ -302,8 +307,6 @@ export function caseRuns(info: TestCaseInfo, entry: ProcessEntry): boolean {
 }
 
 // ───────────────────────────── Texts ─────────────────────────────
-
-export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /** A value as one line of JSON (texts with their quotes), cut. */
 export function short(value: unknown, max = 80): string {

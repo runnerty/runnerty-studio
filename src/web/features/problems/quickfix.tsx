@@ -15,6 +15,7 @@ import {
   type ProjectOperationResult,
   type QuickFix
 } from '../../../shared/model/index.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { editorDocuments, useDocuments } from '../../store/documents.ts';
 import { toast, Tooltip, cn } from '../../ui/index.ts';
 import { applyProjectResult, useProjectModel } from '../chain-editor/useChainEditor.ts';
@@ -65,12 +66,13 @@ export async function runFix(
   fix: QuickFix,
   project: ProjectModel = currentProject()
 ): Promise<Extract<ProjectOperationResult, { ok: true }> | null> {
+  const t = getT('problems');
   const result = applyFix(project, diagnostic, fix.id);
   if (result.ok && !touchesOneFile(result))
-    return confirmProjectChange(result, { title: fix.title, confirmLabel: 'Apply fix' });
+    return confirmProjectChange(result, { title: fix.title, confirmLabel: t('fix.apply') });
   const applied = applyProjectResult(result, { label: fix.title });
   if (!applied.ok) return null;
-  toast({ tone: 'success', title: 'Fixed', description: applied.summary });
+  toast({ tone: 'success', title: t('fix.done'), description: applied.summary });
   return applied;
 }
 
@@ -85,15 +87,15 @@ export interface FixAllOutcome {
  * after the previous one. Stops at the first that has no fix any more or is refused.
  */
 export function fixAll(diagnostics: Diagnostic[]): FixAllOutcome {
+  const t = getT('problems');
   let applied = 0;
   for (const diagnostic of diagnostics) {
     const project = currentProject();
     const fix = safeFixes(project, diagnostic)[0];
-    if (!fix) return { applied, stopped: { diagnostic, message: 'It has no fix any more (or it moved).' } };
+    if (!fix) return { applied, stopped: { diagnostic, message: t('fix.gone') } };
     const result = applyFix(project, diagnostic, fix.id);
     if (!result.ok) return { applied, stopped: { diagnostic, message: result.message } };
-    if (!touchesOneFile(result))
-      return { applied, stopped: { diagnostic, message: 'Its fix changes several files: apply it on its own.' } };
+    if (!touchesOneFile(result)) return { applied, stopped: { diagnostic, message: t('fix.severalFiles') } };
     const done = applyProjectResult(result, { label: fix.title, silent: true });
     if (!done.ok) return { applied, stopped: { diagnostic, message: done.message } };
     applied++;
@@ -116,6 +118,7 @@ export function QuickFixButtons({
   className?: string;
   size?: 'sm' | 'md';
 }) {
+  const t = useT('problems');
   const asked = useQuickFixes(known ? undefined : diagnostic);
   const fixes = known ?? asked;
   const [busy, setBusy] = useState(false);
@@ -138,7 +141,7 @@ export function QuickFixButtons({
             )}
           >
             <Wand2 aria-hidden="true" className="shrink-0" />
-            <span className="truncate">Fix: {fix.title}</span>
+            <span className="truncate">{t('fix.button', { title: fix.title })}</span>
           </button>
         </Tooltip>
       ))}

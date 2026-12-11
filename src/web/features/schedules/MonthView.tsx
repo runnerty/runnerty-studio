@@ -7,17 +7,29 @@ import { useMemo } from 'react';
 import { cn, seriesFill } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { time } from '../../lib/format.ts';
+import { formatDate, getT, useT } from '../../i18n/index.ts';
 import { count, knownUntil, statsByDay, within } from './model.ts';
 import type { DayStats, Lane } from './model.ts';
 import { DeadlineMark, hatch } from './marks.tsx';
 import { dayBounds, parseKey, shortDay, todayKey } from './period.ts';
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** `Mon` … `Sun` / `lun` … `dom`: the week from 7 Dec 2026, a Monday. */
+function weekdays(): string[] {
+  return Array.from({ length: 7 }, (_, i) =>
+    formatDate(new Date(Date.UTC(2026, 11, 7 + i, 12)), { weekday: 'short' }, 'UTC')
+  );
+}
+
+/** `holidays` from `the date is in the calendar "holidays" (disallow)`: the calendars named in the reasons. */
+function calendarNames(reasons: string[]): string {
+  const names = reasons.map(r => /calendar "([^"]+)"/.exec(r)?.[1]).filter((n): n is string => Boolean(n));
+  return [...new Set(names)].join(', ');
+}
 
 /** ` · holidays` from `the date is in the calendar "holidays" (disallow)`. */
 export function calendarOf(reasons: string[]): string {
-  const names = reasons.map(r => /calendar "([^"]+)"/.exec(r)?.[1]).filter(Boolean);
-  return names.length ? ` · ${[...new Set(names)].join(', ')}` : '';
+  const names = calendarNames(reasons);
+  return names ? ` · ${names}` : '';
 }
 const DOTS = 8;
 
@@ -53,6 +65,7 @@ function merge(list: DayStats[], key: string): DayStats {
 }
 
 function LaneLine({ item, max }: { item: LaneDay; max: number }) {
+  const t = useT('schedules');
   const { lane, stats } = item;
   const tone = seriesFill[lane.tone];
   if (stats.unknown) {
@@ -60,10 +73,10 @@ function LaneLine({ item, max }: { item: LaneDay; max: number }) {
       <div
         className="flex h-4 items-center gap-1.5 rounded-[3px] px-1 text-[10px] text-fg-3"
         style={hatch}
-        title={`${lane.chain}: not computed`}
+        title={t('month.chainNotComputed', { chain: lane.chain })}
       >
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-[1px]" style={{ background: tone }} />
-        not computed
+        {t('month.notComputed')}
       </div>
     );
   }
@@ -72,12 +85,15 @@ function LaneLine({ item, max }: { item: LaneDay; max: number }) {
   // One dot per occurrence up to DOTS; beyond that, scaled to the chain's busiest day of the month.
   const lit = stats.runs <= DOTS ? stats.runs : Math.max(1, Math.round((stats.runs / Math.max(max, DOTS)) * DOTS));
   const title = [
-    `${lane.chain}: ${stats.count} occurrence${stats.count === 1 ? '' : 's'}`,
-    stats.skipped ? `${stats.skipped} skipped (${stats.reasons.join('; ')})` : '',
+    t('month.title', { chain: lane.chain, count: stats.count }),
+    stats.skipped ? t('month.titleSkipped', { count: stats.skipped, reasons: stats.reasons.join('; ') }) : '',
     item.deadlines.length
-      ? `deadline${item.deadlines.length > 1 ? 's' : ''} due ${item.deadlines.map(d => `${d.id} ${time(new Date(d.at), lane.tz)}`).join(', ')}`
+      ? t('month.titleDeadlines', {
+          count: item.deadlines.length,
+          list: item.deadlines.map(d => `${d.id} ${time(new Date(d.at), lane.tz)}`).join(', ')
+        })
       : '',
-    stats.complete ? '' : 'part of the day is past the server limit'
+    stats.complete ? '' : t('month.titlePartial')
   ]
     .filter(Boolean)
     .join(' · ');
@@ -97,7 +113,10 @@ function LaneLine({ item, max }: { item: LaneDay; max: number }) {
         </span>
       )}
       {excluded ? (
-        <span className="truncate text-[10px] text-fg-3">excluded{calendarOf(stats.reasons)}</span>
+        <span className="truncate text-[10px] text-fg-3">
+          {t('month.excluded')}
+          {calendarOf(stats.reasons)}
+        </span>
       ) : (
         stats.count > 0 && (
           <svg width={DOTS * 5 - 1} height={4} aria-hidden="true" className="shrink-0">
@@ -115,7 +134,9 @@ function LaneLine({ item, max }: { item: LaneDay; max: number }) {
           </svg>
         )
       )}
-      {stats.skipped > 0 && !excluded && <span className="text-[10px] text-fg-3">+{stats.skipped} skipped</span>}
+      {stats.skipped > 0 && !excluded && (
+        <span className="text-[10px] text-fg-3">{t('month.skipped', { count: stats.skipped })}</span>
+      )}
       {!stats.complete && <span className="text-[10px] text-warning">+?</span>}
       {item.deadlines.length > 0 && (
         <span className="ml-auto flex shrink-0 items-center gap-0.5 text-[10px] text-warning">
@@ -132,16 +153,26 @@ function LaneLine({ item, max }: { item: LaneDay; max: number }) {
  * say (skipped and why, deadlines due, not computed).
  */
 function dayText({ lane, stats, deadlines }: LaneDay): string {
-  if (stats.unknown) return `${lane.chain}: not computed`;
+  const t = getT('schedules');
+  if (stats.unknown) return t('month.chainNotComputed', { chain: lane.chain });
   if (!stats.count && !deadlines.length) return `${lane.chain} 0`;
   const parts: string[] = [];
+  const calendars = calendarNames(stats.reasons);
   if (stats.count > 0 && stats.runs === 0)
-    parts.push(`none runs, excluded${calendarOf(stats.reasons).replace(' · ', ' by ')}`);
-  else if (stats.skipped) parts.push(`${stats.skipped} skipped${calendarOf(stats.reasons).replace(' · ', ' by ')}`);
-  if (!stats.complete) parts.push('part of the day not computed');
+    parts.push(calendars ? t('month.noneRunsBy', { calendars }) : t('month.noneRuns'));
+  else if (stats.skipped)
+    parts.push(
+      calendars
+        ? t('month.skippedBy', { count: stats.skipped, calendars })
+        : t('month.skippedText', { count: stats.skipped })
+    );
+  if (!stats.complete) parts.push(t('month.partial'));
   if (deadlines.length)
     parts.push(
-      `deadline${deadlines.length > 1 ? 's' : ''} due ${deadlines.map(d => `${d.id} at ${time(new Date(d.at), lane.tz)}`).join(', ')}`
+      t('month.deadlinesDue', {
+        count: deadlines.length,
+        list: deadlines.map(d => t('month.deadlineAt', { id: d.id, time: time(new Date(d.at), lane.tz) })).join(', ')
+      })
     );
   return `${lane.chain} ${stats.count}${parts.length ? `, ${parts.join(', ')}` : ''}`;
 }
@@ -188,15 +219,13 @@ export function MonthView({
   }, [lanes, covered]);
   const today = todayKey(lanes[0]?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const open = (key: string) => navigate(paths.schedules(undefined, { view: 'day', date: key, tz: tzParam }));
+  const t = useT('schedules');
 
   return (
     <div className="border-t border-line">
-      <p className="sr-only">
-        A calendar of the month. Each day button says, per chain, its occurrences that day, the skipped ones and the
-        calendar that excludes them, and the deadlines due; it opens the day.
-      </p>
+      <p className="sr-only">{t('month.summary')}</p>
       <div className="grid grid-cols-7 border-b border-line" aria-hidden="true">
-        {WEEKDAYS.map(d => (
+        {weekdays().map(d => (
           <div key={d} className="px-3 py-2 text-2xs font-medium text-fg-3">
             {d}
           </div>
@@ -207,18 +236,19 @@ export function MonthView({
           const inMonth = key.startsWith(month);
           const items = byDay.get(key) ?? [];
           const { d } = parseKey(key);
+          const date = { date: key, day: shortDay(key, true) };
           const label = inMonth
-            ? `${key}: ${shortDay(key, true)}${key === today ? ', today' : ''}${items.length ? '. ' : ''}${items
+            ? `${key === today ? t('month.dayToday', date) : t('month.day', date)}${items.length ? '. ' : ''}${items
                 .map(dayText)
                 .filter(Boolean)
                 .join('; ')}`
-            : `${key}: ${shortDay(key, true)}, outside the month`;
+            : t('month.dayOutside', date);
           return (
             // The whole cell opens the day on click; the day number is the button for the keyboard and screen readers.
             <div
               key={key}
               onClick={() => open(key)}
-              title={inMonth ? undefined : 'Outside the month: open the day to see it'}
+              title={inMonth ? undefined : t('month.outsideTitle')}
               className={cn(
                 'flex min-h-[112px] min-w-0 cursor-pointer flex-col gap-1 border-line p-1.5 text-left transition-colors hover:bg-tile/60',
                 i % 7 !== 6 && 'border-r',

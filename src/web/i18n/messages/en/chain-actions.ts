@@ -1,4 +1,78 @@
 import type { SourceCatalog } from '../../types.ts';
 
 /** Messages of features/chain-actions/. */
-export default {} as const satisfies SourceCatalog;
+export default {
+  // The menu of a chain.
+  'menu.map': 'Show on map',
+  'menu.run': 'Run…',
+  'menu.rename': 'Rename…',
+  'menu.duplicate': 'Duplicate…',
+  'menu.delete': 'Delete…',
+  'menu.copyId': 'Copy id',
+  'menu.actionsOf': 'Actions of {chain}',
+  'menu.actions': 'Actions',
+
+  // Toasts and confirmations.
+  'undo.laterChanges': 'Other changes came after it',
+  'undo.laterChangesHint': 'Use Undo in the editor (⌘Z) step by step.',
+  notPossible: 'Not possible',
+  noSuchChain: 'There is no chain "{chain}".',
+  'create.label': 'Create chain {id}',
+  'create.title': 'New chain {id}',
+  'create.confirm': 'Create chain',
+  'create.done': 'Created in the draft · Save to write it',
+  'duplicate.label': 'Duplicate {chain} as {id}',
+  'duplicate.done': 'Duplicated in the draft · Save to write it',
+  'rename.label': 'Rename chain {chain} to {id}',
+  'rename.title': 'Rename {chain} to {id}',
+  'rename.done': 'Renamed in the draft · Save to write it',
+  'delete.description': 'Removes its entry from the plan.',
+  'delete.descriptionFile': 'Removes its entry from the plan and the file {file}.',
+  'delete.label': 'Delete chain {id}',
+  'delete.title': 'Delete {id}',
+  'delete.confirm': 'Delete chain',
+  'delete.tests': { one: 'A test runs this chain', other: 'Tests run this chain' },
+  'delete.testsHint': {
+    one: 'It would fail once the chain is deleted: remove or update it by hand.',
+    other: 'They would fail once it is deleted: remove or update them by hand.'
+  },
+  'delete.done': 'Deleted in the draft · Save to remove it',
+  'inUse.title': '{chain} cannot be deleted yet',
+  'inUse.description': 'Other chains start after it. Change their depends_chains first.',
+  'copy.done': 'Id copied',
+  'copy.unavailable': 'The clipboard is not available',
+
+  // The form of a new chain, a copy or a new id.
+  'form.createTitle': 'New chain',
+  'form.duplicateTitle': 'Duplicate {chain}',
+  'form.renameTitle': 'Rename {chain}',
+  'form.createDescription': 'A chain of its own, added to the plan. You see every change before it is applied.',
+  'form.duplicateDescription': 'The same processes under a new id, in a file of its own.',
+  'form.renameDescription': 'Changes its id and every place that names it: other chains and tests.',
+  'form.review': 'Review changes',
+  'form.sameId': 'This is its id now: type a new one.',
+  'form.id': 'Id',
+  'form.newId': 'New id',
+  'form.idHint': 'Letters, digits, _ and -, as in NIGHTLY_EXPORT. Tests name it as CHAIN/PROCESS.',
+  'form.newIdHint': 'Written in depends_chains of other chains and in tests: they change with it.',
+  'form.name': 'Name',
+  'form.nameHint': 'Optional: one line that says what it does.',
+  'form.namePlaceholder': 'Nightly export of orders',
+  'form.startFrom': 'Start from',
+  'form.template': 'Template',
+  'form.empty': 'Empty',
+  'form.emptyHint': 'One process to start from.',
+  'form.sequence': 'Sequence',
+  'form.sequenceHint': 'Two steps that run one after the other.',
+  'form.inlineNew': 'The plan holds its chains inline: the new chain goes into <code>{file}</code>.',
+  'form.inlineCopy': 'The plan holds its chains inline: the copy goes into <code>{file}</code>.',
+  'form.thePlan': 'the plan',
+  'form.file': 'File',
+  'form.fileHint': 'Relative to the project.',
+  'form.chainPath': '{plan} gets <code>"chain_path": "{path}"</code>.',
+  'form.useDefault': 'Use the default',
+  'form.duplicateNote':
+    'Triggers, deadlines and depends_chains are not copied, so the copy does not start by itself. Its name gets “(copy)”.',
+  'form.renameNote': 'The file keeps its name: <code>{file}</code>.',
+  'form.nothingWritten': 'Nothing is written to disk until you save.'
+} as const satisfies SourceCatalog;

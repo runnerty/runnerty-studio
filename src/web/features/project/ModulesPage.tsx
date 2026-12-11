@@ -7,13 +7,14 @@ import { useProject } from '../../client/queries.ts';
 import { useFileText } from '../../store/documents.ts';
 import { readConfig } from '../../lib/config.ts';
 import type { DeclaredModule } from '../../lib/config.ts';
+import { useT } from '../../i18n/index.ts';
 
-const kindLabel: Record<ModuleKind, string> = {
-  executor: 'Executors',
-  notifier: 'Notifiers',
-  trigger: 'Triggers',
-  unknown: 'Other'
-};
+const kindLabel = {
+  executor: 'modules.kind.executor',
+  notifier: 'modules.kind.notifier',
+  trigger: 'modules.kind.trigger',
+  unknown: 'modules.kind.unknown'
+} as const satisfies Record<ModuleKind, string>;
 const kindIcon: Record<ModuleKind, ReactNode> = {
   executor: <Cog />,
   notifier: <Bell />,
@@ -44,12 +45,13 @@ function shortName(module: ModuleInfo): string {
 
 /** Installed modules in three columns by kind (Overview) or with their declarations. */
 export function ModulesByKind({ compact, stacked }: { compact?: boolean; stacked?: boolean }) {
+  const t = useT('project');
   const project = useProject();
   const { byType } = useDeclarations();
   if (project.isLoading) return <Skeleton className="h-32" />;
-  if (project.isError) return <p className="text-xs text-fg-3">The project information could not be loaded.</p>;
+  if (project.isError) return <p className="text-xs text-fg-3">{t('modules.loadError')}</p>;
   const modules = project.data?.modules ?? [];
-  if (!modules.length) return <p className="text-xs text-fg-3">No Runnerty module is installed in node_modules.</p>;
+  if (!modules.length) return <p className="text-xs text-fg-3">{t('modules.none')}</p>;
   const kinds = (['executor', 'notifier', 'trigger', 'unknown'] as const).filter(k => modules.some(m => m.kind === k));
   return (
     <div
@@ -60,7 +62,7 @@ export function ModulesByKind({ compact, stacked }: { compact?: boolean; stacked
         <div key={kind} className="min-w-0">
           <h3 className="mb-2 flex items-center gap-1.5 text-2xs font-medium text-fg-3 [&_svg]:size-3">
             {kindIcon[kind]}
-            {kindLabel[kind]}
+            {t(kindLabel[kind])}
             <span className="tabular text-fg-3">{modules.filter(m => m.kind === kind).length}</span>
           </h3>
           <ul className={stacked ? 'grid grid-cols-2 gap-1.5' : 'flex flex-col gap-1.5'}>
@@ -73,15 +75,11 @@ export function ModulesByKind({ compact, stacked }: { compact?: boolean; stacked
                     {used.length ? (
                       <CircleCheck
                         role="img"
-                        aria-label="Declared in config.json"
+                        aria-label={t('modules.declared')}
                         className="size-3 shrink-0 text-accent-text"
                       />
                     ) : (
-                      <Circle
-                        role="img"
-                        aria-label="Not declared in config.json"
-                        className="size-3 shrink-0 text-fg-3"
-                      />
+                      <Circle role="img" aria-label={t('modules.notDeclared')} className="size-3 shrink-0 text-fg-3" />
                     )}
                     <span
                       className="min-w-0 flex-1 truncate text-xs font-medium text-fg"

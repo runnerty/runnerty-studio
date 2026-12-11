@@ -5,6 +5,7 @@ import { Badge, Button, Card, StatusDot, Tooltip } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { relative } from '../../lib/format.ts';
 import { useTestResults } from './store.ts';
+import { useT } from '../../i18n/index.ts';
 import { countStates, useTests } from './useTests.ts';
 
 function Stat({ label, value, tone }: { label: string; value: string | number; tone?: 'error' | 'warning' }) {
@@ -27,6 +28,7 @@ function Stat({ label, value, tone }: { label: string; value: string | number; t
 }
 
 export function TestsOverviewCard() {
+  const t = useT('tests');
   const { project, files, states } = useTests();
   const last = useTestResults(s => s.last);
   const counts = countStates(states.values());
@@ -39,37 +41,40 @@ export function TestsOverviewCard() {
     <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
       <span className="flex items-center gap-2">
         <FlaskConical className="size-4 text-fg-3" aria-hidden="true" />
-        <h2 className="text-[13px] font-semibold text-fg">Tests</h2>
+        <h2 className="text-[13px] font-semibold text-fg">{t('overview.title')}</h2>
         {counts.failed ? (
-          <Badge tone="error">{counts.failed} failing</Badge>
+          <Badge tone="error">{t('overview.failing', { count: counts.failed })}</Badge>
         ) : counts.passed && counts.passed === cases ? (
-          <Badge tone="success">all passed</Badge>
+          <Badge tone="success">{t('overview.allPassed')}</Badge>
         ) : (
-          <Badge>{counts.passed ? `${counts.passed} of ${cases} passed` : 'not run'}</Badge>
+          <Badge>
+            {counts.passed ? t('overview.passedOf', { passed: counts.passed, count: cases }) : t('overview.notRun')}
+          </Badge>
         )}
       </span>
-      <Stat label={files.length === 1 ? 'file' : 'files'} value={files.length} />
-      <Stat label={cases === 1 ? 'case' : 'cases'} value={cases} />
+      <Stat label={t('overview.files', { count: files.length })} value={files.length} />
+      <Stat label={t('overview.cases', { count: cases })} value={cases} />
       {last && (
         <span className="flex items-center gap-1.5 text-xs text-fg-3">
           <StatusDot status={last.failed || last.error ? 'error' : 'end'} size="xs" label={null} />
-          last run {relative(new Date(last.at))}
-          {last.draft ? ' on the draft' : ''}: {last.passed} passed, {last.failed} failed
+          {t(last.draft ? 'overview.lastRunDraft' : 'overview.lastRun', {
+            time: relative(new Date(last.at)),
+            passed: last.passed,
+            failed: last.failed
+          })}
         </span>
       )}
-      {counts.stale > 0 && <Stat label="stale" value={counts.stale} tone="warning" />}
-      <Tooltip content={untested.length ? untested.join(', ') : 'Every chain has a case.'}>
+      {counts.stale > 0 && (
+        <Stat label={t('overview.stale', { count: counts.stale })} value={counts.stale} tone="warning" />
+      )}
+      <Tooltip content={untested.length ? untested.join(', ') : t('overview.allHaveCases')}>
         <span tabIndex={0} className="flex">
-          <Stat
-            label={untested.length === 1 ? 'chain without tests' : 'chains without tests'}
-            value={untested.length}
-            tone="warning"
-          />
+          <Stat label={t('overview.untested', { count: untested.length })} value={untested.length} tone="warning" />
         </span>
       </Tooltip>
       <span className="flex-1" />
       <Button size="sm" variant="subtle" trailing={<ArrowUpRight />} onClick={() => navigate(paths.tests())}>
-        Tests
+        {t('overview.title')}
       </Button>
     </Card>
   );

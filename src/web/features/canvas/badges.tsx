@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { InspectedProcess } from '../../../shared/api.ts';
 import type { ProcessBadges } from '../../../shared/model/index.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { Tooltip, cn } from '../../ui/index.ts';
 
 export interface BadgeSpec {
@@ -35,6 +36,7 @@ const text = (value: unknown): string =>
 
 /** The badges of a process, in the order they are shown. */
 export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess): BadgeSpec[] {
+  const t = getT('canvas');
   const inherited = new Set(inspected?.inherited ?? []);
   const out: BadgeSpec[] = [];
   if (badges.when) {
@@ -42,7 +44,7 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
       key: 'when',
       icon: <Filter />,
       text: badges.when.short,
-      title: `Runs only when ${badges.when.text}${badges.when.ignoredParts ? ' (parts of it are not read by the engine)' : ''}`,
+      title: t(badges.when.ignoredParts ? 'badge.whenIgnored' : 'badge.when', { text: badges.when.text }),
       side: 'entry',
       tone: badges.when.ignoredParts || badges.when.opaque ? 'warning' : undefined
     });
@@ -52,14 +54,22 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
       key: 'retries',
       icon: <RotateCw />,
       text: text(badges.retries),
-      title: `Retries: ${text(badges.retries)}${badges.retryDelay !== undefined ? `, every ${text(badges.retryDelay)}` : ''}`
+      title:
+        badges.retryDelay !== undefined
+          ? t('badge.retriesEvery', { retries: text(badges.retries), delay: text(badges.retryDelay) })
+          : t('badge.retries', { retries: text(badges.retries) })
     });
   } else if (inspected?.retries !== undefined && inherited.has('retries')) {
     out.push({
       key: 'retries',
       icon: <RotateCw />,
       text: `${inspected.retries}`,
-      title: `Retries: ${inspected.retries}${inspected.retry_delay !== undefined ? `, every ${inspected.retry_delay}` : ''} (inherited from defaults)`,
+      title: t('badge.inherited', {
+        text:
+          inspected.retry_delay !== undefined
+            ? t('badge.retriesEvery', { retries: text(inspected.retries), delay: text(inspected.retry_delay) })
+            : t('badge.retries', { retries: text(inspected.retries) })
+      }),
       inherited: true
     });
   }
@@ -68,25 +78,36 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
       key: 'timeout',
       icon: <Timer />,
       text: text(badges.timeout.delay),
-      title: `Timeout ${text(badges.timeout.delay)}${badges.timeout.action ? `, then ${text(badges.timeout.action)}` : ''}`
+      title: badges.timeout.action
+        ? t('badge.timeoutThen', { delay: text(badges.timeout.delay), action: text(badges.timeout.action) })
+        : t('badge.timeout', { delay: text(badges.timeout.delay) })
     });
   } else if (inspected?.timeout && inherited.has('timeout')) {
     out.push({
       key: 'timeout',
       icon: <Timer />,
       text: String(inspected.timeout.delay),
-      title: `Timeout ${inspected.timeout.delay}${inspected.timeout.action ? `, then ${inspected.timeout.action}` : ''} (inherited from defaults)`,
+      title: t('badge.inherited', {
+        text: inspected.timeout.action
+          ? t('badge.timeoutThen', { delay: text(inspected.timeout.delay), action: text(inspected.timeout.action) })
+          : t('badge.timeout', { delay: text(inspected.timeout.delay) })
+      }),
       inherited: true
     });
   }
   if (badges.queue !== undefined) {
-    out.push({ key: 'queue', icon: <Layers />, text: text(badges.queue), title: `Queue ${text(badges.queue)}` });
+    out.push({
+      key: 'queue',
+      icon: <Layers />,
+      text: text(badges.queue),
+      title: t('badge.queue', { queue: text(badges.queue) })
+    });
   } else if (inspected?.queue && inherited.has('queue')) {
     out.push({
       key: 'queue',
       icon: <Layers />,
       text: inspected.queue,
-      title: `Queue ${inspected.queue} (inherited from defaults)`,
+      title: t('badge.inherited', { text: t('badge.queue', { queue: inspected.queue }) }),
       inherited: true
     });
   }
@@ -95,7 +116,7 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
       key: 'outputs',
       icon: <ArrowRightFromLine />,
       text: String(badges.outputs.length),
-      title: `Outputs: ${badges.outputs.join(', ')}`
+      title: t('badge.outputs', { list: badges.outputs.join(', ') })
     });
   }
   if (badges.files.length) {
@@ -103,7 +124,7 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
       key: 'files',
       icon: <FileText />,
       text: String(badges.files.length),
-      title: `Files: ${badges.files.join(', ')}`
+      title: t('badge.files', { list: badges.files.join(', ') })
     });
   }
   const written = Object.entries(badges.notifications);
@@ -112,9 +133,9 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
   const fromDefaults = (inspected?.notifications ?? []).filter(event => !(event in badges.notifications));
   if (own.length || silenced.length || fromDefaults.length) {
     const parts = [
-      own.length ? `Notifications on ${own.join(', ')}` : '',
-      fromDefaults.length ? `inherited: ${fromDefaults.join(', ')}` : '',
-      silenced.length ? `silenced: ${silenced.join(', ')}` : ''
+      own.length ? t('badge.notificationsOn', { list: own.join(', ') }) : '',
+      fromDefaults.length ? t('badge.notificationsInherited', { list: fromDefaults.join(', ') }) : '',
+      silenced.length ? t('badge.notificationsSilenced', { list: silenced.join(', ') }) : ''
     ].filter(Boolean);
     out.push({
       key: 'notifications',
@@ -130,8 +151,8 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
     out.push({
       key: 'action',
       icon: <OctagonAlert />,
-      text: badges.chainActionOnFail.length > 10 ? 'on fail' : badges.chainActionOnFail,
-      title: `On fail the chain does: ${badges.chainActionOnFail}`,
+      text: badges.chainActionOnFail.length > 10 ? t('badge.onFail') : badges.chainActionOnFail,
+      title: t('badge.onFailHint', { action: badges.chainActionOnFail }),
       tone: 'warning'
     });
   }
@@ -140,7 +161,7 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
       key: 'expect',
       icon: <CircleCheckBig />,
       text: badges.expect.short,
-      title: `Expects ${badges.expect.text}${badges.expect.ignoredParts ? ' (parts of it are not read by the engine)' : ''}`,
+      title: t(badges.expect.ignoredParts ? 'badge.expectIgnored' : 'badge.expect', { text: badges.expect.text }),
       side: 'exit',
       tone: badges.expect.ignoredParts || badges.expect.opaque ? 'warning' : undefined
     });
@@ -198,10 +219,11 @@ export function BadgeChip({ spec }: { spec: BadgeSpec }) {
 }
 
 export function BadgeRow({ specs, available }: { specs: BadgeSpec[]; available: number }) {
+  const t = useT('canvas');
   const { shown, hidden } = fitBadges(specs, available);
   const more = hidden.length ? (
     <Tooltip content={hidden.map(spec => spec.title).join('\n')}>
-      <span tabIndex={-1} className="rs-badge" aria-label={`${hidden.length} more`}>
+      <span tabIndex={-1} className="rs-badge" aria-label={t('badge.more', { count: hidden.length })}>
         +{hidden.length}
       </span>
     </Tooltip>

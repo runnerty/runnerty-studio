@@ -8,7 +8,8 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { cn, seriesFill } from '../../ui/index.ts';
 import { paths } from '../../app/router.ts';
 import { time, zoneName } from '../../lib/format.ts';
-import { DENSE_FROM, count, knownUntil, within } from './model.ts';
+import { useT } from '../../i18n/index.ts';
+import { DENSE_FROM, knownUntil, within } from './model.ts';
 import type { Lane, LaneDeadline, LaneSchedule, Occ } from './model.ts';
 import { DeadlineMark, SlotPopover, hatch } from './marks.tsx';
 import { HOUR, dayBounds, hourTicks, shortDay } from './period.ts';
@@ -141,6 +142,7 @@ function ScheduleTrack({
   now: number;
   deadlinesOfDay: { id: string; at: number; within?: string }[];
 }) {
+  const t = useT('schedules');
   const until = knownUntil(schedule);
   const day = useMemo(() => within(schedule.occurrences, frame.start, frame.end), [schedule, frame]);
   const dense = day.length > DENSE_FROM;
@@ -158,8 +160,8 @@ function ScheduleTrack({
   const notComputed =
     until < frame.end - 1
       ? schedule.error
-        ? 'Not computed: see the coverage note'
-        : `Not computed after ${time(new Date(until), frame.tz)} (server limit)`
+        ? t('day.notComputedError')
+        : t('day.notComputedAfter', { time: time(new Date(until), frame.tz) })
       : null;
   const deadlinesIn = (slot: number) => deadlinesOfDay.filter(d => d.at >= slot && d.at < slot + HOUR);
 
@@ -174,7 +176,7 @@ function ScheduleTrack({
             return (
               <SlotPopover
                 key={tick.at}
-                label={`${slotTitle(lane, frame, tick.at)}: ${list.length} occurrences`}
+                label={t('day.slotLabel', { slot: slotTitle(lane, frame, tick.at), count: list.length })}
                 title={slotTitle(lane, frame, tick.at)}
                 subtitle={schedule.rule}
                 occurrences={list}
@@ -208,7 +210,15 @@ function ScheduleTrack({
                   />
                 )}
                 <SlotPopover
-                  label={`${lane.chain} at ${time(o.iso, frame.tz)}${o.runs ? '' : `, skipped: ${o.reasons.join('; ')}`}`}
+                  label={
+                    o.runs
+                      ? t('day.occurrenceLabel', { chain: lane.chain, time: time(o.iso, frame.tz) })
+                      : t('day.occurrenceLabelSkipped', {
+                          chain: lane.chain,
+                          time: time(o.iso, frame.tz),
+                          reasons: o.reasons.join('; ')
+                        })
+                  }
                   title={slotTitle(lane, frame, slot)}
                   subtitle={schedule.rule}
                   occurrences={byHour.get(slot) ?? [o]}
@@ -218,7 +228,7 @@ function ScheduleTrack({
                   trigger={
                     <button
                       type="button"
-                      title={`${time(o.iso, frame.tz)} ${zoneName(o.iso, frame.tz)}${o.runs ? '' : ` · skipped: ${o.reasons.join('; ') || 'no reason given'}`}`}
+                      title={`${time(o.iso, frame.tz)} ${zoneName(o.iso, frame.tz)}${o.runs ? '' : ` · ${t('day.occurrenceSkipped', { reasons: o.reasons.join('; ') || t('verdict.noReason') })}`}`}
                       className="absolute top-1/2 z-[6] flex size-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[3px] hover:bg-tile-hover"
                       style={{ left: `${pct(frame, o.at)}%` }}
                     >
@@ -271,6 +281,7 @@ function HourDots({ list, tone }: { list: Occ[]; tone: string }) {
 }
 
 function DeadlineTrack({ frame, now, deadlines }: { frame: Frame; now: number; deadlines: LaneDeadline[] }) {
+  const t = useT('schedules');
   const due = deadlines.flatMap(d => {
     const until = knownUntil(d);
     return within(d.due, frame.start, frame.end)
@@ -292,12 +303,17 @@ function DeadlineTrack({ frame, now, deadlines }: { frame: Frame; now: number; d
                 key={tick.at}
                 className="absolute inset-y-0 flex items-center justify-center gap-1"
                 style={{ left: `${pct(frame, tick.at)}%`, width: `${width}%` }}
-                title={`${n} deadline${n === 1 ? '' : 's'} due between ${time(new Date(tick.at), frame.tz)} and ${time(new Date(Math.min(tick.at + HOUR, frame.end)), frame.tz)} ${zoneName(new Date(tick.at), frame.tz)}`}
+                title={t('day.deadlinesBetween', {
+                  count: n,
+                  from: time(new Date(tick.at), frame.tz),
+                  to: time(new Date(Math.min(tick.at + HOUR, frame.end)), frame.tz),
+                  zone: zoneName(new Date(tick.at), frame.tz)
+                })}
               >
                 <DeadlineMark size={6} />
                 <span className="tabular text-[9.5px] text-warning">
                   <span className="sr-only">
-                    Deadlines due between {time(new Date(tick.at), frame.tz)} and the next hour:{' '}
+                    {t('day.deadlinesBetweenSr', { time: time(new Date(tick.at), frame.tz) })}{' '}
                   </span>
                   {n}
                 </span>
@@ -309,11 +325,20 @@ function DeadlineTrack({ frame, now, deadlines }: { frame: Frame; now: number; d
               key={`${d.key}${o.iso}`}
               className="absolute top-1/2 z-[6] flex -translate-y-1/2 items-center gap-1"
               style={{ left: `calc(${pct(frame, o.at)}% - 4px)` }}
-              title={`Deadline ${d.id}: due ${time(o.iso, frame.tz)} ${zoneName(o.iso, frame.tz)}. An execution${d.within ? ` asked within ${d.within} before` : ''} must have ended well by then.${o.checked ? '' : ' Its calendars were not checked: it may not be expected that day.'}`}
+              title={`${
+                d.within
+                  ? t('day.deadlineTitleWithin', {
+                      id: d.id,
+                      time: time(o.iso, frame.tz),
+                      zone: zoneName(o.iso, frame.tz),
+                      within: d.within
+                    })
+                  : t('day.deadlineTitle', { id: d.id, time: time(o.iso, frame.tz), zone: zoneName(o.iso, frame.tz) })
+              }${o.checked ? '' : ` ${t('day.deadlineNotChecked')}`}`}
             >
               <DeadlineMark size={8} />
               <span className="sr-only">
-                Deadline {d.id} due at {time(o.iso, frame.tz)} {zoneName(o.iso, frame.tz)}
+                {t('day.deadlineSr', { id: d.id, time: time(o.iso, frame.tz), zone: zoneName(o.iso, frame.tz) })}
               </span>
               {due.length <= 12 && (
                 <span aria-hidden="true" className="whitespace-nowrap font-mono text-[10px] text-warning">
@@ -326,7 +351,7 @@ function DeadlineTrack({ frame, now, deadlines }: { frame: Frame; now: number; d
         <NotComputed
           frame={frame}
           from={Math.max(Math.min(...deadlines.map(knownUntil)), frame.start)}
-          text="Due times not computed: see the coverage note"
+          text={t('day.dueNotComputed')}
         />
       )}
     </div>
@@ -334,6 +359,7 @@ function DeadlineTrack({ frame, now, deadlines }: { frame: Frame; now: number; d
 }
 
 function LaneRows({ lane, frame, now, highlighted }: { lane: Lane; frame: Frame; now: number; highlighted: boolean }) {
+  const t = useT('schedules');
   const dayCount = lane.schedules.reduce((n, s) => n + within(s.occurrences, frame.start, frame.end).length, 0);
   const deadlinesOfDay = lane.deadlines.flatMap(d =>
     within(d.due, frame.start, frame.end).map(o => ({ id: d.id, at: o.at, within: d.within, checked: o.checked }))
@@ -355,19 +381,19 @@ function LaneRows({ lane, frame, now, highlighted }: { lane: Lane; frame: Frame;
             style={{ background: seriesFill[lane.tone] }}
           />
           <span className="truncate font-mono text-[11.5px]">{lane.chain}</span>
-          {lane.disabled && <span className="text-2xs font-normal text-warning">disabled</span>}
+          {lane.disabled && <span className="text-2xs font-normal text-warning">{t('day.disabled')}</span>}
         </a>
         {lane.schedules.map(s => (
           <span key={s.key} className="flex min-w-0 items-center gap-1.5 pl-4 text-2xs text-fg-3">
             <span className="truncate font-mono">{s.error ? s.id : s.rule}</span>
-            {s.deadline && <span className="shrink-0 text-warning">· deadline {s.deadline}</span>}
+            {s.deadline && (
+              <span className="shrink-0 text-warning">{t('day.scheduleDeadline', { deadline: s.deadline })}</span>
+            )}
           </span>
         ))}
         <span className="tabular pl-4 text-2xs text-fg-3">
-          {count(dayCount)} occurrence{dayCount === 1 ? '' : 's'}
-          {deadlinesOfDay.length
-            ? ` · ${count(deadlinesOfDay.length)} deadline${deadlinesOfDay.length === 1 ? '' : 's'} due`
-            : ''}
+          {t('day.occurrences', { count: dayCount })}
+          {deadlinesOfDay.length ? ` · ${t('day.deadlinesDue', { count: deadlinesOfDay.length })}` : ''}
         </span>
       </div>
       <div className="flex min-w-0 flex-col justify-center py-1 pr-4">
@@ -381,6 +407,7 @@ function LaneRows({ lane, frame, now, highlighted }: { lane: Lane; frame: Frame;
 }
 
 export function DayView({ lanes, day, highlight }: { lanes: Lane[]; day: string; highlight?: string }) {
+  const t = useT('schedules');
   const now = useNow();
   const groups = useMemo(() => {
     const map = new Map<string, Lane[]>();
@@ -389,16 +416,17 @@ export function DayView({ lanes, day, highlight }: { lanes: Lane[]; day: string;
   }, [lanes, day]);
   return (
     <div className="flex flex-col">
-      <p className="sr-only">
-        One row per chain, hours across. Each occurrence, or each hour when there are many, is a button that lists the
-        occurrences with their time, whether they run or are skipped and why, and the deadlines due.
-      </p>
+      <p className="sr-only">{t('day.summary')}</p>
       {groups.map(({ frame, lanes: list }) => {
         const hours = Math.round((frame.end - frame.start) / HOUR);
         const first = zoneName(new Date(frame.start), frame.tz);
         const last = zoneName(new Date(frame.end - 1), frame.tz);
         return (
-          <section key={frame.tz} aria-label={`${shortDay(day, true)} in ${frame.tz}`} className="border-t border-line">
+          <section
+            key={frame.tz}
+            aria-label={t('day.section', { day: shortDay(day, true), zone: frame.tz })}
+            className="border-t border-line"
+          >
             <div
               className="sticky top-0 z-20 grid bg-card/95 backdrop-blur-sm"
               style={{ gridTemplateColumns: `${LABEL_WIDTH}px minmax(0,1fr)` }}
@@ -406,7 +434,7 @@ export function DayView({ lanes, day, highlight }: { lanes: Lane[]; day: string;
               <div className="flex min-w-0 flex-col justify-center py-1.5 pl-4 pr-3">
                 <span className="truncate text-2xs font-medium text-fg-2">{frame.tz}</span>
                 <span className={cn('truncate text-2xs', hours === 24 ? 'text-fg-3' : 'text-warning')}>
-                  {first === last ? first : `${first} → ${last}`} · {hours} hours
+                  {first === last ? first : `${first} → ${last}`} · {t('day.hours', { count: hours })}
                 </span>
               </div>
               <div className="pr-4">

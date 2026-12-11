@@ -11,6 +11,7 @@ import { scheduleHints } from './schedule.ts';
 import { serverHints } from './server.ts';
 import { shellHints } from './shell.ts';
 import { waitHints } from './wait.ts';
+import { localized, text } from './text.ts';
 
 const ALL: ModuleHints[] = [
   shellHints,
@@ -28,19 +29,19 @@ const BY_TYPE = new Map(ALL.map(hints => [hints.type, hints]));
 /** Other SQL executors: their query is still a SQL field. */
 const SQL_EXECUTOR = /executor-(sqlserver|postgres|oracle|sqlite|mssql|mariadb|redshift)/;
 
-const sqlCommand: FieldHint = { label: 'Query', widget: 'sql', rows: 4 };
+const sqlCommand: FieldHint = { label: text('label.query'), widget: 'sql', rows: 4 };
 
 export function hintsFor(type: string | null | undefined): ModuleHints | undefined {
   if (!type) return undefined;
   const found = BY_TYPE.get(type);
   if (found) return found;
   if (SQL_EXECUTOR.test(type)) {
-    return {
+    return localized({
       type,
-      title: 'SQL',
+      title: text('title.sql'),
       order: ['command', 'command_file'],
-      fields: { command: sqlCommand, command_file: { label: 'SQL file' } }
-    };
+      fields: { command: sqlCommand, command_file: { label: text('label.sqlFile') } }
+    });
   }
   return undefined;
 }

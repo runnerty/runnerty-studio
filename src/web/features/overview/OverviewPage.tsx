@@ -20,7 +20,8 @@ import { useProject } from '../../client/queries.ts';
 import { useDocuments, useFileText } from '../../store/documents.ts';
 import { countByLevel, useDiagnostics } from '../../store/project.ts';
 import { readConfig, shortType } from '../../lib/config.ts';
-import { dayWord, relative, time, zoneName } from '../../lib/format.ts';
+import { dayWord, list, relative, time, zoneName } from '../../lib/format.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { ChainsTable } from '../chains/ChainsTable.tsx';
 import { useChainRows } from '../chains/model.ts';
 import { ModulesByKind } from '../project/ModulesPage.tsx';
@@ -32,10 +33,9 @@ import { SchedulerOverviewCard } from '../scheduler/index.ts';
 import { TestsOverviewCard } from '../tests/index.ts';
 
 function mapDescription(chains: number, after: number): string {
-  if (!chains) return 'No chains yet.';
-  return after
-    ? 'How chains start after each other, and their queues.'
-    : 'Each chain starts on its own: by schedule, hook or by hand.';
+  const t = getT('overview');
+  if (!chains) return t('map.empty');
+  return after ? t('map.after') : t('map.alone');
 }
 
 function KpiSkeleton() {
@@ -55,6 +55,7 @@ function KpiSkeleton() {
 }
 
 export function OverviewPage() {
+  const t = useT('overview');
   const status = useDocuments(s => s.status);
   const loadError = useDocuments(s => s.loadError);
   const validation = useDocuments(s => s.validation);
@@ -73,11 +74,11 @@ export function OverviewPage() {
   const startParts = useMemo<BarPart[]>(() => {
     const n = (k: string) => rows.filter(r => r.primaryStart === k).length;
     return [
-      { value: n('schedule'), tone: 'accent', label: 'Scheduled' },
-      { value: n('webhook'), tone: 'cyan', label: 'Webhook' },
-      { value: n('after') + n('trigger') + n('manual'), tone: 'white', label: 'On demand or after a chain' }
+      { value: n('schedule'), tone: 'accent', label: t('chains.scheduled') },
+      { value: n('webhook'), tone: 'cyan', label: t('chains.webhook') },
+      { value: n('after') + n('trigger') + n('manual'), tone: 'white', label: t('chains.onDemand') }
     ];
-  }, [rows]);
+  }, [rows, t]);
 
   const processes = rows.reduce((n, r) => n + r.processCount + r.rowProcessCount, 0);
   const byExecutor = useMemo(() => {
@@ -93,7 +94,7 @@ export function OverviewPage() {
   const tones = ['accent', 'cyan', 'white'] as const;
   const executorParts: BarPart[] = [
     ...byExecutor.slice(0, 3).map(([label, value], i) => ({ label, value, tone: tones[i] })),
-    { label: 'other', value: byExecutor.slice(3).reduce((n, [, v]) => n + v, 0), tone: 'muted' as const }
+    { label: t('processes.other'), value: byExecutor.slice(3).reduce((n, [, v]) => n + v, 0), tone: 'muted' as const }
   ];
 
   const nextRuns = rows
@@ -110,9 +111,9 @@ export function OverviewPage() {
         <EmptyState
           icon={<TriangleAlert />}
           tone="error"
-          title="The project files could not be read"
+          title={t('page.loadFailed')}
           description={loadError}
-          actions={<Button onClick={() => void useDocuments.getState().load()}>Try again</Button>}
+          actions={<Button onClick={() => void useDocuments.getState().load()}>{t('page.tryAgain')}</Button>}
         />
       </Page>
     );
@@ -122,8 +123,8 @@ export function OverviewPage() {
   return (
     <Page>
       <PageHeader
-        title="Overview"
-        description="The chains of this project, how they start, what runs next and what needs attention."
+        title={t('page.title')}
+        description={t('page.description')}
         toolbar={
           <>
             <Button
@@ -131,7 +132,7 @@ export function OverviewPage() {
               onClick={() => useDocuments.getState().validateNow()}
               loading={validation.status === 'pending'}
             >
-              Validate
+              {getT('common')('action.validate')}
             </Button>
             <Button
               icon={<Copy />}
@@ -139,27 +140,27 @@ export function OverviewPage() {
                 if (project.data)
                   void navigator.clipboard
                     ?.writeText(project.data.root)
-                    .then(() => toast({ title: 'Path copied', duration: 1500 }));
+                    .then(() => toast({ title: t('page.pathCopied'), duration: 1500 }));
               }}
             >
-              Copy path
+              {t('page.copyPath')}
             </Button>
             <Button icon={<CalendarClock />} onClick={() => navigate(paths.schedules())}>
-              Next occurrences
+              {t('page.nextOccurrences')}
             </Button>
             <Button icon={<Plus />} onClick={() => void openCreateChain()}>
-              New chain
+              {t('page.newChain')}
             </Button>
           </>
         }
         actions={
           total > 0 ? (
             <Button variant="primary" icon={<TriangleAlert />} onClick={() => navigate(paths.problems())}>
-              Review {total === 1 ? '1 problem' : `${total} problems`}
+              {t('page.review', { count: total })}
             </Button>
           ) : (
             <Button variant="primary" icon={<Workflow />} onClick={() => navigate(paths.chains())}>
-              Open chains
+              {t('page.openChains')}
             </Button>
           )
         }
@@ -178,24 +179,28 @@ export function OverviewPage() {
         ) : (
           <>
             <KpiCard
-              title="Chains"
+              title={t('chains.title')}
               marker="accent"
-              label="Chains in the plan"
+              label={t('chains.label')}
               value={rows.length}
-              bar={{ label: 'How they start', value: `${scheduledCount} scheduled`, parts: startParts }}
+              bar={{
+                label: t('chains.howTheyStart'),
+                value: t('chains.scheduledCount', { count: scheduledCount }),
+                parts: startParts
+              }}
               tiles={[
-                { label: 'Scheduled', value: startParts[0].value, tone: 'accent' },
-                { label: 'Webhook', value: startParts[1].value, tone: 'cyan' },
-                { label: 'Other', value: startParts[2].value, tone: 'white' }
+                { label: t('chains.scheduled'), value: startParts[0].value, tone: 'accent' },
+                { label: t('chains.webhook'), value: startParts[1].value, tone: 'cyan' },
+                { label: t('chains.other'), value: startParts[2].value, tone: 'white' }
               ]}
             />
             <KpiCard
-              title="Processes"
+              title={t('processes.title')}
               marker="cyan"
-              label="Processes across chains"
+              label={t('processes.label')}
               value={processes}
               bar={{
-                label: 'By executor',
+                label: t('processes.byExecutor'),
                 value: byExecutor[0]
                   ? `${byExecutor[0][0]} ${Math.round((byExecutor[0][1] / Math.max(1, processes)) * 100)}%`
                   : undefined,
@@ -205,47 +210,47 @@ export function OverviewPage() {
               tiles={byExecutor.slice(0, 3).map(([label, value], i) => ({ label, value, tone: tones[i] }))}
             />
             <KpiCard
-              title="Problems"
+              title={t('problems.title')}
               marker={counts.error ? 'error' : counts.warning ? 'warning' : 'end'}
               badge={
                 validation.ofDrafts ? (
-                  <Badge tone="accent">Unsaved drafts</Badge>
+                  <Badge tone="accent">{t('problems.drafts')}</Badge>
                 ) : validation.status === 'failed' ? (
-                  <Badge tone="error">Validate failed</Badge>
+                  <Badge tone="error">{t('problems.validateFailed')}</Badge>
                 ) : (
                   <Badge>runnerty validate</Badge>
                 )
               }
-              label={total ? 'Diagnostics to look at' : 'Nothing to fix'}
+              label={total ? t('problems.label') : t('problems.nothing')}
               value={total}
               bar={{
-                label: 'Errors · warnings · info',
+                label: t('problems.levels'),
                 value: total ? `${counts.error} · ${counts.warning} · ${counts.info}` : '0',
                 parts: [
-                  { value: counts.error, tone: 'error', label: 'Errors' },
-                  { value: counts.warning, tone: 'warning', label: 'Warnings' },
-                  { value: counts.info, tone: 'info', label: 'Info' }
+                  { value: counts.error, tone: 'error', label: t('problems.errors') },
+                  { value: counts.warning, tone: 'warning', label: t('problems.warnings') },
+                  { value: counts.info, tone: 'info', label: t('problems.info') }
                 ]
               }}
               tiles={[
-                { label: 'Errors', value: counts.error, tone: 'error' },
-                { label: 'Warnings', value: counts.warning, tone: 'warning' },
-                { label: 'Info', value: counts.info, tone: 'info' }
+                { label: t('problems.errors'), value: counts.error, tone: 'error' },
+                { label: t('problems.warnings'), value: counts.warning, tone: 'warning' },
+                { label: t('problems.info'), value: counts.info, tone: 'info' }
               ]}
             />
             <KpiCard
-              title="Next run"
+              title={t('next.title')}
               marker="white"
               badge={soonest ? <Badge>{relative(soonest.at)}</Badge> : undefined}
-              label={soonest ? soonest.row.chain.id : anyNextLoading ? 'Asking the scheduler…' : 'No scheduled chain'}
+              label={soonest ? soonest.row.chain.id : anyNextLoading ? t('next.asking') : t('next.none')}
               value={soonest ? time(soonest.at) : '—'}
               unit={soonest ? zoneName(soonest.at) : undefined}
               bar={
                 soonest
                   ? {
-                      label: 'Scheduled chains',
-                      value: `${scheduledCount} of ${rows.length}`,
-                      parts: [{ value: scheduledCount, tone: 'white', label: 'Scheduled' }],
+                      label: t('next.scheduledChains'),
+                      value: t('next.ofTotal', { count: scheduledCount, total: rows.length }),
+                      parts: [{ value: scheduledCount, tone: 'white', label: t('chains.scheduled') }],
                       total: rows.length
                     }
                   : undefined
@@ -253,14 +258,14 @@ export function OverviewPage() {
               tiles={
                 soonest
                   ? [
-                      { label: 'Day', value: dayWord(soonest.at) },
+                      { label: t('next.day'), value: dayWord(soonest.at) },
                       {
-                        label: 'Chain zone',
+                        label: t('next.chainZone'),
                         value: soonest.row.tz
                           ? `${time(soonest.at, soonest.row.tz)} ${zoneName(soonest.at, soonest.row.tz)}`
-                          : 'local'
+                          : getT('common')('word.local')
                       },
-                      ...(nextRuns[1] ? [{ label: 'After it', value: time(nextRuns[1].at) }] : [])
+                      ...(nextRuns[1] ? [{ label: t('next.afterIt'), value: time(nextRuns[1].at) }] : [])
                     ]
                   : undefined
               }
@@ -274,11 +279,11 @@ export function OverviewPage() {
 
       <Card>
         <CardHeader
-          title="Chains"
-          description="How each chain starts and when it runs next. Times are local."
+          title={t('list.title')}
+          description={t('list.description')}
           actions={
             <Button size="sm" variant="subtle" trailing={<ArrowUpRight />} onClick={() => navigate(paths.chains())}>
-              All chains
+              {t('list.all')}
             </Button>
           }
         />
@@ -286,7 +291,7 @@ export function OverviewPage() {
           rows.length ? (
             <ChainsTable rows={rows} loading={loading} dense />
           ) : (
-            <EmptyState compact icon={<Workflow />} title="No chains" description="The plan has no chains yet." />
+            <EmptyState compact icon={<Workflow />} title={t('list.empty')} description={t('list.emptyHint')} />
           )
         ) : (
           <div className="flex flex-col gap-3 px-4 pb-4">
@@ -300,11 +305,11 @@ export function OverviewPage() {
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-4">
         <Card className="flex flex-col">
           <CardHeader
-            title="Map of chains"
+            title={t('map.title')}
             description={mapDescription(rows.length, dependsLinks)}
             actions={
               <Button size="sm" variant="subtle" trailing={<ArrowUpRight />} onClick={() => navigate(paths.map())}>
-                Map
+                {t('map.button')}
               </Button>
             }
           />
@@ -312,7 +317,7 @@ export function OverviewPage() {
             {ready && rows.length ? (
               <a
                 href={paths.map()}
-                aria-label="Open the map of chains"
+                aria-label={t('map.open')}
                 className="block rounded-control border border-line bg-canvas/60 p-2 transition-colors hover:border-line-strong"
               >
                 <MapPreview height={188} />
@@ -323,24 +328,32 @@ export function OverviewPage() {
             {ready && (
               <p className="mt-2.5 flex items-center gap-1.5 text-2xs text-fg-3">
                 <Network className="size-3" aria-hidden="true" />
-                {queueCount ? `${queueCount} queue${queueCount === 1 ? '' : 's'} · ` : ''}
-                {dependsLinks
-                  ? `${dependsLinks} chain${dependsLinks === 1 ? '' : 's'} start after another`
-                  : 'No chain starts after another'}
+                {queueCount ? `${t('map.queues', { count: queueCount })} · ` : ''}
+                {dependsLinks ? t('map.startAfter', { count: dependsLinks }) : t('map.noneAfter')}
               </p>
             )}
           </CardBody>
         </Card>
         <Card className="flex flex-col">
           <CardHeader
-            title="Processes per chain"
-            description="Each square is a process; chains with for_each in cyan, marked ↻."
-            actions={<Badge>Plan</Badge>}
+            title={t('dots.title')}
+            description={t('dots.description')}
+            actions={<Badge>{t('dots.plan')}</Badge>}
           />
           <CardBody className="flex flex-1 flex-col justify-end">
             {ready && rows.length ? (
               <DotMatrix
-                label={`Processes per chain: ${rows.map(r => `${r.chain.id} ${r.processCount + r.rowProcessCount}${r.rowProcessCount ? ' (with for_each)' : ''}`).join(', ')}`}
+                label={t('dots.label', {
+                  list: list(
+                    rows.map(r =>
+                      t(r.rowProcessCount ? 'dots.itemForEach' : 'dots.item', {
+                        chain: r.chain.id,
+                        count: r.processCount + r.rowProcessCount
+                      })
+                    ),
+                    'unit'
+                  )
+                })}
                 data={rows.map(r => ({
                   label: r.chain.id.replace(/_/g, ' ').toLowerCase(),
                   value: r.processCount + r.rowProcessCount,
@@ -360,11 +373,11 @@ export function OverviewPage() {
         </Card>
         <Card>
           <CardHeader
-            title="Installed modules"
-            description="Runnerty modules found in node_modules."
+            title={t('modules.title')}
+            description={t('modules.description')}
             actions={
               <Button size="sm" variant="subtle" trailing={<ArrowUpRight />} onClick={() => navigate(paths.modules())}>
-                Modules
+                {t('modules.button')}
               </Button>
             }
           />
@@ -374,17 +387,18 @@ export function OverviewPage() {
         </Card>
         <Card>
           <CardHeader
-            title="Environment"
+            title={t('env.title')}
             description={
-              project.data?.env.file
-                ? `Names in ${project.data.env.file}. Values never reach the browser.`
-                : 'Values never reach the browser.'
+              project.data?.env.file ? t('env.descriptionFile', { file: project.data.env.file }) : t('env.description')
             }
             actions={
               project.data ? (
                 <span className="flex items-center gap-1.5 text-2xs text-fg-3">
                   <StatusDot status="end" size="xs" label={null} />
-                  {project.data.env.names.filter(n => n.set).length} of {project.data.env.names.length} set
+                  {t('env.set', {
+                    count: project.data.env.names.filter(n => n.set).length,
+                    total: project.data.env.names.length
+                  })}
                 </span>
               ) : undefined
             }

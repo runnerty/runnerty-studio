@@ -12,21 +12,29 @@ import type {
   RunSnapshot
 } from '../../../shared/api.ts';
 import type { DotStatus, Tone } from '../../ui/index.ts';
+import { formatDate, formatDuration as formatSpanOf, getT } from '../../i18n/index.ts';
+import type { MessageKey } from '../../i18n/index.ts';
+
+const t = getT('run');
+const common = getT('common');
+const format = getT('format');
 
 /** A run is over once the server set its end time (a stopped run may still be finishing until then). */
 export function isActive(run: Pick<RunSnapshot, 'endedAt'>): boolean {
   return !run.endedAt;
 }
 
-export const chainStatusLabel: Record<ChainRunStatus, string> = {
-  starting: 'Starting',
-  running: 'Running',
-  end: 'Ended',
-  error: 'Error',
-  stopped: 'Stopped',
-  unknown: 'Unknown',
-  'failed-to-start': 'Failed to start'
-};
+/** The label of a chain's (or a run's) status: `Running`, `Failed to start`. */
+export function chainStatusLabel(status: ChainRunStatus): string {
+  switch (status) {
+    case 'starting':
+      return t('status.starting');
+    case 'failed-to-start':
+      return t('status.failedToStart');
+    default:
+      return processStatusLabel(status);
+  }
+}
 
 export const chainStatusTone: Record<ChainRunStatus, Tone> = {
   starting: 'info',
@@ -49,23 +57,46 @@ export function chainStatusDot(status: ChainRunStatus | RowRunState['status']): 
   }
 }
 
-export const processStatusLabel: Record<ProcessRunStatus, string> = {
-  waiting: 'Waiting',
-  queued: 'Queued',
-  running: 'Running',
-  retrying: 'Retrying',
-  end: 'Ended',
-  error: 'Error',
-  ignored: 'Ignored',
-  skipped: 'Skipped',
-  stopped: 'Stopped',
-  unknown: 'Unknown'
-};
+const PROCESS_STATUS = {
+  waiting: 'state.waiting',
+  queued: 'state.queued',
+  running: 'state.running',
+  retrying: 'state.retrying',
+  end: 'state.ended',
+  error: 'state.error',
+  ignored: 'state.ignored',
+  skipped: 'state.skipped',
+  stopped: 'state.stopped',
+  unknown: 'state.unknown'
+} as const satisfies Record<ProcessRunStatus, MessageKey<'common'>>;
 
-export const rowStatusLabel: Record<RowRunState['status'], string> = {
-  ...chainStatusLabel,
-  waiting: 'Waiting'
-};
+/** The label of a process's status: `Waiting`, `Ended`. */
+export function processStatusLabel(status: ProcessRunStatus): string {
+  return common(PROCESS_STATUS[status]);
+}
+
+/** The label of a row's status (a row runs like a chain, and may be waiting). */
+export function rowStatusLabel(status: RowRunState['status']): string {
+  return status === 'waiting' ? common('state.waiting') : chainStatusLabel(status);
+}
+
+const STATES_COUNT = {
+  waiting: 'states.waiting',
+  queued: 'states.queued',
+  running: 'states.running',
+  retrying: 'states.retrying',
+  end: 'states.end',
+  error: 'states.error',
+  ignored: 'states.ignored',
+  skipped: 'states.skipped',
+  stopped: 'states.stopped',
+  unknown: 'states.unknown'
+} as const satisfies Record<ProcessRunStatus, MessageKey<'run'>>;
+
+/** `3 ended`: how many processes are in a state. */
+export function statesCount(status: ProcessRunStatus, count: number): string {
+  return t(STATES_COUNT[status], { count });
+}
 
 /** The order of the contract (worst first), for row processes shown as one node. */
 export const WORST_FIRST: ProcessRunStatus[] = [
@@ -90,16 +121,9 @@ export function worst(statuses: ProcessRunStatus[]): ProcessRunStatus | undefine
   return best === undefined ? undefined : WORST_FIRST[best];
 }
 
-/** `1.2 s`, `48 s`, `3 min 05 s`, `1 h 02 min`. */
+/** `1.2 s` / `1,2 s`, `48 s`, `3 min 05 s`, `1 h 02 min`. */
 export function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 0) return '—';
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s} s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')} s`;
-  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+  return formatSpanOf(ms);
 }
 
 /** Duration between two instants; open-ended ones run to `now`. Undefined when it never started. */
@@ -120,17 +144,28 @@ export function clock(iso: string | undefined): string {
   if (!iso) return '—';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  return formatDate(date, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 }
 
-/** `Thu 10 Dec, 14:03:27`, local. */
+function isToday(date: Date): boolean {
+  return new Date().toDateString() === date.toDateString();
+}
+
+/** `Thu 10 Dec, 14:03:27` / `jue, 10 dic, 14:03:27`, local; the time alone for today. */
 export function dateClock(iso: string | undefined): string {
   if (!iso) return '—';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
-  const today = new Date().toDateString() === date.toDateString();
-  const day = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  return today ? clock(iso) : `${day}, ${clock(iso)}`;
+  if (isToday(date)) return clock(iso);
+  return `${formatDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock(iso)}`;
+}
+
+/** `Run of 14:03:27`, `Run of Thu 10 Dec, 14:03:27`: a run named by its start. */
+export function runOf(iso: string | undefined): string {
+  const date = iso ? new Date(iso) : null;
+  return date && !Number.isNaN(date.getTime()) && isToday(date)
+    ? t('runOf.time', { time: clock(iso) })
+    : t('runOf.date', { date: dateClock(iso) });
 }
 
 /** Retries used of the retries allowed: `1 / 2` = it needed one retry of the two it may take. */
@@ -152,14 +187,12 @@ export function countStates(run: RunSnapshot): Partial<Record<ProcessRunStatus, 
   return counts;
 }
 
-/** `5 / 8 rows`, or `5 rows` when the engine gave no total. */
+/** `5 / 8 rows`: rows over, of the total the engine gave (else of the rows it reported). */
 export function rowsDone(item: ForEachRunState): string {
   const done = item.rows.filter(
     row => row.status === 'end' || row.status === 'error' || row.status === 'stopped'
   ).length;
-  const total = item.total ?? item.rows.length;
-  if (item.total === undefined) return `${done} / ${item.rows.length} rows`;
-  return `${done} / ${total} rows`;
+  return t('rows.done', { done, count: item.total ?? item.rows.length });
 }
 
 // ───────────────────────────── Mode of a run ─────────────────────────────
@@ -206,40 +239,46 @@ export function modeParts(options: RunOptions): ModePart[] {
       options.forceProcessDependents
         ? {
             key: 'only',
-            text: `${options.forceProcess} + dependents`,
-            title: `Only ${options.forceProcess} and the processes that depend on it (--force_process, --force_process_dependents)`
+            text: t('mode.onlyDependents', { process: options.forceProcess }),
+            title: t('mode.onlyDependents.title', { process: options.forceProcess })
           }
         : {
             key: 'only',
-            text: `only ${options.forceProcess}`,
-            title: `Only the process ${options.forceProcess} (--force_process)`
+            text: t('mode.only', { process: options.forceProcess }),
+            title: t('mode.only.title', { process: options.forceProcess })
           }
     );
   }
   if (options.until) {
-    parts.push({ key: 'until', text: `until ${options.until}`, title: `${options.until} and what it needs (--until)` });
+    parts.push({
+      key: 'until',
+      text: t('mode.until', { process: options.until }),
+      title: t('mode.until.title', { process: options.until })
+    });
   }
   if (options.forceChainDependents) {
     parts.push({
       key: 'chains',
-      text: '+ dependent chains',
-      title: 'Also the chains that depend on it (--force_chain_dependents)'
+      text: t('mode.chains'),
+      title: t('mode.chains.title')
     });
   }
   if (options.inputValues?.length) {
-    const n = options.inputValues.length;
+    const count = options.inputValues.length;
     parts.push({
       key: 'inputs',
-      text: `${n} input${n === 1 ? '' : 's'}`,
-      title: `${n} input value${n === 1 ? '' : 's'} (--input_values): an iterable chain runs once per element`
+      text: t('mode.inputs', { count }),
+      title: t('mode.inputs.title', { count })
     });
   }
   return parts;
 }
 
-/** What the Mode column says of a run without options. */
-export const WHOLE_CHAIN_TITLE =
-  'The whole chain: no --until, --force_process, --force_chain_dependents or --input_values.';
+/** What the Mode column says of a run without options, and its tooltip. */
+export const wholeChain = (): { text: string; title: string } => ({
+  text: t('mode.whole'),
+  title: t('mode.whole.title')
+});
 
 /** Local day of an instant, `YYYY-MM-DD`, to group runs by day. */
 export function dayKey(iso: string): string {
@@ -249,20 +288,17 @@ export function dayKey(iso: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** `Today`, `Yesterday`, `Tuesday 8 December 2026`. */
+/** `Today`, `Yesterday`, `Tuesday 8 December 2026` / `martes, 8 de diciembre de 2026`. */
 export function dayLabel(key: string): string {
-  if (key === 'unknown') return 'Unknown date';
+  if (key === 'unknown') return t('date.unknown');
   const today = dayKey(new Date().toISOString());
   const yesterday = dayKey(new Date(Date.now() - 86_400_000).toISOString());
-  if (key === today) return 'Today';
-  if (key === yesterday) return 'Yesterday';
+  if (key === today) return format('day.today');
+  if (key === yesterday) return format('day.yesterday');
   const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  });
+  const text = formatDate(new Date(y, m - 1, d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  // Sentence case: a group heading starts with a capital (`martes` → `Martes`).
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
 }
 
 export async function copyText(text: string): Promise<boolean> {

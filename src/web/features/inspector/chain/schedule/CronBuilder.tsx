@@ -9,38 +9,40 @@ import {
   type CronFields,
   type SchedulePreset
 } from '../../../../../shared/model/index.ts';
+import { useT } from '../../../../i18n/index.ts';
 import { Checkbox, Input, Select, ToggleGrid, cn } from '../../../../ui/index.ts';
 
 export type CronMode = SchedulePreset['kind'] | 'custom';
 
-const MODES: { value: CronMode; label: string }[] = [
-  { value: 'every-minutes', label: 'Minutes' },
-  { value: 'hourly', label: 'Hourly' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekdays', label: 'Weekdays' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'custom', label: 'Custom' }
-];
+const MODES = [
+  { value: 'every-minutes', label: 'cron.mode.everyMinutes' },
+  { value: 'hourly', label: 'cron.mode.hourly' },
+  { value: 'daily', label: 'cron.mode.daily' },
+  { value: 'weekdays', label: 'cron.mode.weekdays' },
+  { value: 'weekly', label: 'cron.mode.weekly' },
+  { value: 'monthly', label: 'cron.mode.monthly' },
+  { value: 'custom', label: 'cron.mode.custom' }
+] as const satisfies readonly { value: CronMode; label: string }[];
 
-const WEEK: { value: number; label: string }[] = [
-  { value: 1, label: 'Mon' },
-  { value: 2, label: 'Tue' },
-  { value: 3, label: 'Wed' },
-  { value: 4, label: 'Thu' },
-  { value: 5, label: 'Fri' },
-  { value: 6, label: 'Sat' },
-  { value: 0, label: 'Sun' }
-];
+const WEEK = [
+  { value: 1, label: 'cron.day.1' },
+  { value: 2, label: 'cron.day.2' },
+  { value: 3, label: 'cron.day.3' },
+  { value: 4, label: 'cron.day.4' },
+  { value: 5, label: 'cron.day.5' },
+  { value: 6, label: 'cron.day.6' },
+  { value: 0, label: 'cron.day.0' }
+] as const;
 
-const FIELD_LABELS: Record<keyof CronFields, string> = {
-  second: 'Second',
-  minute: 'Minute',
-  hour: 'Hour',
-  dayOfMonth: 'Day',
-  month: 'Month',
-  dayOfWeek: 'Weekday'
-};
+/** The short name of a field (its column) and its name in a sentence (its accessible name). */
+const FIELD_LABELS = {
+  second: ['cron.field.second', 'cron.fieldName.second'],
+  minute: ['cron.field.minute', 'cron.fieldName.minute'],
+  hour: ['cron.field.hour', 'cron.fieldName.hour'],
+  dayOfMonth: ['cron.field.dayOfMonth', 'cron.fieldName.dayOfMonth'],
+  month: ['cron.field.month', 'cron.fieldName.month'],
+  dayOfWeek: ['cron.field.dayOfWeek', 'cron.fieldName.dayOfWeek']
+} as const satisfies Record<keyof CronFields, readonly [string, string]>;
 
 const FIELD_HINTS: Record<keyof CronFields, string> = {
   second: '0-59',
@@ -102,6 +104,7 @@ export function CronBuilder({
   /** What the rule is for ("Schedule", "Deadline 1"): names the controls. */
   label: string;
 }) {
+  const t = useT('inspector');
   const [forcedCustom, setForcedCustom] = useState(false);
   const preset = presetOf(rule);
   const mode: CronMode = forcedCustom || !preset ? 'custom' : preset.kind;
@@ -117,21 +120,21 @@ export function CronBuilder({
       {compact ? (
         <Select
           size="sm"
-          label={`${label}: kind`}
+          label={t('cron.part', { label, part: t('cron.part.kind') })}
           value={mode}
           disabled={disabled}
           onValueChange={value => choose(value as CronMode)}
-          options={MODES.map(item => ({ value: item.value, label: item.label }))}
+          options={MODES.map(item => ({ value: item.value, label: t(item.label) }))}
           className="w-full"
         />
       ) : (
         <ToggleGrid
           type="single"
-          label={`${label}: kind`}
+          label={t('cron.part', { label, part: t('cron.part.kind') })}
           columns={4}
           value={mode}
           onValueChange={value => choose(value as CronMode)}
-          options={MODES.map(item => ({ value: item.value, label: item.label, disabled }))}
+          options={MODES.map(item => ({ value: item.value, label: t(item.label), disabled }))}
           className="[&>button]:h-7 [&>button]:justify-center [&>button]:px-1.5 [&>button]:text-2xs"
         />
       )}
@@ -156,10 +159,13 @@ function PresetInputs({
   disabled?: boolean;
   label: string;
 }) {
+  const t = useT('inspector');
+  type Part = 'cron.part.time' | 'cron.part.minutes' | 'cron.part.minute' | 'cron.part.days' | 'cron.part.dayOfMonth';
+  const part = (name: Part) => t('cron.part', { label, part: t(name) });
   const time =
     'hour' in preset ? (
       <TimeInput
-        label={`${label}: time`}
+        label={part('cron.part.time')}
         hour={preset.hour}
         minute={preset.minute}
         disabled={disabled}
@@ -169,76 +175,70 @@ function PresetInputs({
   switch (preset.kind) {
     case 'every-minutes':
       return (
-        <Row text="Every">
+        <Row text={t('cron.every')}>
           <NumberBox
-            label={`${label}: minutes`}
+            label={part('cron.part.minutes')}
             value={preset.minutes}
             min={1}
             max={59}
             disabled={disabled}
             onChange={minutes => onChange({ kind: 'every-minutes', minutes })}
           />
-          <span>{preset.minutes === 1 ? 'minute' : 'minutes'}</span>
-          {60 % preset.minutes !== 0 && (
-            <span className="basis-full text-2xs text-warning">
-              Counted from :00 of each hour: not evenly spaced across hours (try 5, 10, 15, 20 or 30).
-            </span>
-          )}
+          <span>{t('cron.minutes', { count: preset.minutes })}</span>
+          {60 % preset.minutes !== 0 && <span className="basis-full text-2xs text-warning">{t('cron.uneven')}</span>}
         </Row>
       );
     case 'hourly':
       return (
-        <Row text="At minute">
+        <Row text={t('cron.atMinute')}>
           <NumberBox
-            label={`${label}: minute`}
+            label={part('cron.part.minute')}
             value={preset.minute}
             min={0}
             max={59}
             disabled={disabled}
             onChange={minute => onChange({ kind: 'hourly', minute })}
           />
-          <span>of every hour</span>
+          <span>{t('cron.ofEveryHour')}</span>
         </Row>
       );
     case 'daily':
-      return <Row text="Every day at">{time}</Row>;
+      return <Row text={t('cron.everyDayAt')}>{time}</Row>;
     case 'weekdays':
-      return <Row text="Monday to Friday at">{time}</Row>;
+      return <Row text={t('cron.weekdaysAt')}>{time}</Row>;
     case 'weekly':
       return (
         <div className="flex flex-col gap-2">
           <ToggleGrid
             type="multiple"
-            label={`${label}: days`}
+            label={part('cron.part.days')}
             columns={7}
             value={preset.days.map(String)}
             onValueChange={values => {
               const days = values.map(Number);
               if (days.length > 0) onChange({ ...preset, days });
             }}
-            options={WEEK.map(day => ({ value: String(day.value), label: day.label, disabled }))}
+            options={WEEK.map(day => ({ value: String(day.value), label: t(day.label), disabled }))}
             className="[&>button]:h-7 [&>button]:justify-center [&>button]:px-0 [&>button]:text-2xs"
           />
-          <Row text="At">{time}</Row>
+          <Row text={t('cron.at')}>{time}</Row>
         </div>
       );
     case 'monthly':
       return (
-        <Row text="On day">
+        <Row text={t('cron.onDay')}>
           <NumberBox
-            label={`${label}: day of the month`}
+            label={part('cron.part.dayOfMonth')}
             value={preset.day}
             min={1}
             max={31}
             disabled={disabled}
             onChange={day => onChange({ ...preset, day })}
           />
-          <span>at</span>
+          <span>{t('cron.atTime')}</span>
           {time}
           {preset.day > 28 && (
-            <span className="basis-full text-2xs text-warning">
-              Months without a day {preset.day} have no occurrence.
-            </span>
+            <span className="basis-full text-2xs text-warning">{t('cron.noDay', { day: preset.day })}</span>
           )}
         </Row>
       );
@@ -346,6 +346,7 @@ function CustomFields({
   compact?: boolean;
   label: string;
 }) {
+  const t = useT('inspector');
   const id = useId();
   const checked = validateCron(rule);
   const [fields, setFields] = useState<CronFields | undefined>(checked.fields);
@@ -377,15 +378,15 @@ function CustomFields({
             className="grid gap-1.5"
             style={{ gridTemplateColumns: `repeat(${names.length}, minmax(0, 1fr))` }}
             role="group"
-            aria-label={`${label}: fields`}
+            aria-label={t('cron.part', { label, part: t('cron.part.fields') })}
           >
             {names.map(name => {
               const problem = cronFieldProblem(name, fields[name]!);
               return (
                 <label key={name} className="flex min-w-0 flex-col gap-1">
-                  <span className="truncate text-2xs text-fg-3">{FIELD_LABELS[name]}</span>
+                  <span className="truncate text-2xs text-fg-3">{t(FIELD_LABELS[name][0])}</span>
                   <input
-                    aria-label={`${label}: ${FIELD_LABELS[name].toLowerCase()}`}
+                    aria-label={t('cron.part', { label, part: t(FIELD_LABELS[name][1]) })}
                     aria-invalid={Boolean(problem)}
                     aria-describedby={[`${id}-${name}-hint`, problem ? problemsId : undefined]
                       .filter(Boolean)
@@ -408,7 +409,7 @@ function CustomFields({
             })}
           </div>
           <Checkbox
-            label="With seconds (6 fields)"
+            label={t('cron.withSeconds')}
             checked={fields.second !== undefined}
             disabled={disabled}
             onCheckedChange={on => {
@@ -423,7 +424,7 @@ function CustomFields({
       )}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-rule`} className="text-2xs text-fg-3">
-          Rule as written
+          {t('cron.ruleAsWritten')}
         </label>
         <Input
           id={`${id}-rule`}
@@ -439,7 +440,11 @@ function CustomFields({
         />
       </div>
       {showProblems && (
-        <ul id={problemsId} className="flex flex-col gap-0.5" aria-label={`${label}: problems`}>
+        <ul
+          id={problemsId}
+          className="flex flex-col gap-0.5"
+          aria-label={t('cron.part', { label, part: t('cron.part.problems') })}
+        >
           {ruleProblems.map(problem => (
             <li key={problem.message} className="text-2xs text-error">
               {problem.message}

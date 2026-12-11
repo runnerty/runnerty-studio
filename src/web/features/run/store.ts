@@ -15,13 +15,14 @@
  */
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import type { ChainRunStatus, LogLine, RunRequest, RunSnapshot } from '../../../shared/api.ts';
+import type { ChainRunStatus, LogLine, ProcessRunStatus, RunRequest, RunSnapshot } from '../../../shared/api.ts';
 import { api, ApiError, errorMessage, request } from '../../client/client.ts';
 import { onStudioEvent } from '../../client/events.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { toast } from '../../ui/index.ts';
+import { getT } from '../../i18n/index.ts';
 import { announce } from '../../ui/announce.tsx';
-import { chainStatusLabel, countStates, isActive, processStatusLabel } from './model.ts';
+import { chainStatusLabel, countStates, isActive, statesCount } from './model.ts';
 
 /** Most log lines kept per run in the browser (the server keeps as many). */
 export const LOG_LIMIT = 5000;
@@ -103,19 +104,25 @@ function onScreen(run: RunSnapshot): boolean {
   return path === paths.runs() || path === paths.chain(run.chain) || path === paths.run(run.id);
 }
 
+const t = getT('run');
+
 /** `3 ended · 1 error · 2 ignored`: the process states the engine reported. */
 function summary(run: RunSnapshot): string {
   const counts = countStates(run);
-  const parts = Object.entries(counts).map(
-    ([status, n]) => `${n} ${processStatusLabel[status as keyof typeof processStatusLabel].toLowerCase()}`
-  );
-  return parts.length ? parts.join(' · ') : 'The run is over.';
+  const parts = Object.entries(counts).map(([status, n]) => statesCount(status as ProcessRunStatus, n));
+  return parts.length ? parts.join(' · ') : t('notify.over');
 }
 
 function notifyEnd(run: RunSnapshot): void {
   if (onScreen(run)) {
     // No toast on the run's own screen; a screen reader still hears how it ended.
-    announce(`Run of ${run.chain} ${chainStatusLabel[run.status].toLowerCase()}: ${run.reason ?? summary(run)}`);
+    announce(
+      t('notify.ended', {
+        chain: run.chain,
+        status: chainStatusLabel(run.status).toLowerCase(),
+        summary: run.reason ?? summary(run)
+      })
+    );
     return;
   }
   const tone =
@@ -128,10 +135,10 @@ function notifyEnd(run: RunSnapshot): void {
           : 'neutral';
   toast({
     tone,
-    title: `${run.chain}: ${chainStatusLabel[run.status].toLowerCase()}`,
+    title: t('notify.title', { chain: run.chain, status: chainStatusLabel(run.status).toLowerCase() }),
     description: run.reason ?? summary(run),
     duration: tone === 'error' ? 12_000 : 6000,
-    action: { label: 'View', onClick: () => navigate(paths.run(run.id)) }
+    action: { label: t('notify.view'), onClick: () => navigate(paths.run(run.id)) }
   });
 }
 
@@ -143,7 +150,7 @@ export const useRunStore = create<RunsState>((set, get) => {
     const held = get().runs[run.id];
     if (held && run.revision <= held.revision) return false;
     if (held && isActive(held) && !isActive(run)) notifyEnd(run);
-    else if (!held && isActive(run) && get().status === 'ready') announce(`Run of ${run.chain} started`);
+    else if (!held && isActive(run) && get().status === 'ready') announce(t('notify.started', { chain: run.chain }));
     return true;
   };
 

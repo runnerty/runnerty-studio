@@ -8,6 +8,7 @@ import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import type { DecorationSet, ViewUpdate } from '@codemirror/view';
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import type { FunctionEntry } from '../../../shared/api.ts';
+import { getT } from '../../i18n/index.ts';
 import type { Readable, ScopeItem } from './scope.tsx';
 
 export type FieldLanguage = 'text' | 'shell' | 'sql';
@@ -34,6 +35,8 @@ export interface FieldProblem {
   message: string;
 }
 
+const t = getT('expr');
+
 const PRODUCER = /@(OUTQ?|FILEQ?|FILESIZEQ?)\(\s*([^(),@\s]+)\s*,\s*[^()@]*\)/gi;
 const ITEM_CALL = /@ITEMQ?\(\s*[^()@\s]*\s*\)/gi;
 
@@ -52,7 +55,7 @@ export function fieldProblems(text: string, data: FieldData): FieldProblem[] {
         from: match.index,
         to: match.index + match[0].length,
         level: 'error',
-        message: `@${match[1]} is not a function of the engine: it stays as text.`
+        message: t('problem.unknownFunction', { call: `@${match[1]}` })
       });
     }
   }
@@ -66,13 +69,17 @@ export function fieldProblems(text: string, data: FieldData): FieldProblem[] {
         problems.push({
           ...at,
           level: 'error',
-          message: `${match[0]}: there is no process ${id} that ${data.self ?? 'it'} can read.`
+          message: data.self
+            ? t('problem.noProducer', { call: match[0], id, reader: data.self })
+            : t('problem.noProducerIt', { call: match[0], id })
         });
       else if (!found.waits)
         problems.push({
           ...at,
           level: 'warning',
-          message: `${match[0]}: ${data.self ?? 'it'} does not wait for ${id}, so it may read it empty. Make it depend on ${id}.`
+          message: data.self
+            ? t('problem.notWaited', { call: match[0], id, reader: data.self })
+            : t('problem.notWaitedIt', { call: match[0], id })
         });
     }
   }
@@ -83,7 +90,9 @@ export function fieldProblems(text: string, data: FieldData): FieldProblem[] {
         from: match.index,
         to: match.index + match[0].length,
         level: 'warning',
-        message: `${match[0]} reads nothing here: ${data.self ?? 'this process'} does not run per row of a for_each.`
+        message: data.self
+          ? t('problem.itemOutsideRows', { call: match[0], reader: data.self })
+          : t('problem.itemOutsideRowsIt', { call: match[0] })
       });
   }
   return problems;
@@ -217,7 +226,7 @@ export function completionSource(context: CompletionContext): CompletionResult |
     info: () => infoNode(entry),
     apply: `@${entry.name}(`,
     type: 'function',
-    section: { name: 'Functions', rank: 2 }
+    section: { name: t('section.functions'), rank: 2 }
   }));
   const values = data.items.map(item => valueOption(item));
   return { from: word.from, options: [...values, ...functions], validFor: /^@\w*$/ };
@@ -233,13 +242,26 @@ const SECTION_RANK: Record<ScopeItem['section'], number> = {
   Engine: 4
 };
 
+const SECTION_NAME = {
+  Outputs: 'section.outputs',
+  Files: 'section.files',
+  Row: 'section.row',
+  Values: 'section.values',
+  'Not waited for': 'section.notWaited',
+  Environment: 'section.environment',
+  Engine: 'section.engine'
+} as const satisfies Record<ScopeItem['section'], string>;
+
+const textOf = (value: string | (() => string)): string => (typeof value === 'function' ? value() : value);
+
 function valueOption(item: ScopeItem): Completion {
+  const info = item.info === undefined ? undefined : textOf(item.info);
   return {
     label: item.text,
-    detail: item.detail,
+    detail: textOf(item.detail),
     type: item.section === 'Not waited for' ? 'warning' : 'variable',
-    ...(item.info ? { info: item.info } : {}),
-    section: { name: item.section, rank: SECTION_RANK[item.section] }
+    ...(info ? { info } : {}),
+    section: { name: t(SECTION_NAME[item.section]), rank: SECTION_RANK[item.section] }
   };
 }
 

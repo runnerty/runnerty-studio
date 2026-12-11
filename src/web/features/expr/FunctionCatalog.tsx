@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Popover } from 'radix-ui';
 import { Search } from 'lucide-react';
 import type { FunctionEntry } from '../../../shared/api.ts';
+import { formatList, useT } from '../../i18n/index.ts';
 import { Input, Spinner } from '../../ui/index.ts';
 import { useFunctionCatalog } from './scope.tsx';
 
@@ -20,11 +21,12 @@ export function FunctionCatalog({
   trigger: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const t = useT('expr');
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
-        aria-label="Function catalog"
-        title="Function catalog"
+        aria-label={t('catalog.label')}
+        title={t('catalog.label')}
         className="flex size-[24px] items-center justify-center rounded-[5px] text-fg-3 hover:bg-tile-hover hover:text-fg data-[state=open]:bg-tile-hover data-[state=open]:text-fg [&_svg]:size-3.5"
       >
         {trigger}
@@ -35,7 +37,7 @@ export function FunctionCatalog({
           align="start"
           sideOffset={10}
           collisionPadding={12}
-          aria-label="Function catalog"
+          aria-label={t('catalog.label')}
           className="rs-pop z-50 flex max-h-[min(520px,var(--radix-popover-content-available-height))] w-[360px] flex-col overflow-hidden rounded-card border border-line-strong bg-raised shadow-float"
         >
           <CatalogBody
@@ -54,6 +56,7 @@ export function FunctionCatalog({
 function CatalogBody({ onInsert, disabled }: { onInsert: (text: string) => void; disabled?: boolean }) {
   const { functions, known } = useFunctionCatalog();
   const [query, setQuery] = useState('');
+  const t = useT('expr');
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const match = (entry: FunctionEntry) =>
@@ -68,12 +71,12 @@ function CatalogBody({ onInsert, disabled }: { onInsert: (text: string) => void;
   return (
     <>
       <div className="flex flex-col gap-2 border-b border-line p-3">
-        <h3 className="text-xs font-semibold text-fg">Functions</h3>
+        <h3 className="text-xs font-semibold text-fg">{t('catalog.title')}</h3>
         <Input
           size="sm"
           icon={<Search />}
-          placeholder="Search by name or what it does"
-          aria-label="Search functions"
+          placeholder={t('catalog.search')}
+          aria-label={t('catalog.searchLabel')}
           value={query}
           onChange={event => setQuery(event.target.value)}
           autoFocus
@@ -82,10 +85,10 @@ function CatalogBody({ onInsert, disabled }: { onInsert: (text: string) => void;
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {!known && (
           <div className="flex items-center gap-2 p-3 text-xs text-fg-3">
-            <Spinner /> Loading the catalog
+            <Spinner /> {t('catalog.loading')}
           </div>
         )}
-        {known && groups.length === 0 && <p className="p-3 text-xs text-fg-3">No function matches.</p>}
+        {known && groups.length === 0 && <p className="p-3 text-xs text-fg-3">{t('catalog.noMatch')}</p>}
         {groups.map(([group, entries]) => (
           <section key={group} className="mb-1">
             <h4 className="px-2 pt-2 pb-1 text-2xs font-medium text-fg-3 first-letter:uppercase">{group}</h4>
@@ -97,17 +100,17 @@ function CatalogBody({ onInsert, disabled }: { onInsert: (text: string) => void;
                     <button
                       type="button"
                       disabled={disabled}
-                      aria-label={`Insert @${entry.name}`}
+                      aria-label={t('catalog.insertLabel', { call: `@${entry.name}` })}
                       onClick={() => onInsert(`@${entry.name}(`)}
                       className="h-5 shrink-0 rounded-[5px] border border-line-strong px-1.5 text-2xs font-medium text-fg-2 opacity-70 group-hover:opacity-100 hover:bg-tile-hover hover:text-fg focus-visible:opacity-100 disabled:opacity-30"
                     >
-                      Insert
+                      {t('catalog.insert')}
                     </button>
                   </div>
                   <p className="mt-0.5 text-2xs text-fg-2">{entry.description}</p>
                   {entry.aliases.length > 0 && (
                     <p className="mt-0.5 text-2xs text-fg-3">
-                      Also {entry.aliases.map(alias => `@${alias}`).join(', ')}
+                      {t('catalog.aliases', { aliases: formatList(entry.aliases.map(alias => `@${alias}`)) })}
                     </p>
                   )}
                   {entry.examples.slice(0, 2).map(example => (

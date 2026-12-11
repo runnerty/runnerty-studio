@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search, TriangleAlert, Workflow } from 'lucide-react';
+import { useT } from '../../i18n/index.ts';
 import { Button, Card, Chip, EmptyState, Input, Select, Skeleton } from '../../ui/index.ts';
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { useDocuments } from '../../store/documents.ts';
@@ -10,14 +11,14 @@ import type { ChainRow, StartKind } from './model.ts';
 
 type StartFilter = 'all' | StartKind;
 
-const startFilters: { id: StartFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'schedule', label: 'Scheduled' },
-  { id: 'webhook', label: 'Webhook' },
-  { id: 'after', label: 'After a chain' },
-  { id: 'manual', label: 'On demand' },
-  { id: 'trigger', label: 'Other trigger' }
-];
+const startFilters = [
+  { id: 'all', label: 'start.all' },
+  { id: 'schedule', label: 'start.schedule' },
+  { id: 'webhook', label: 'start.webhook' },
+  { id: 'after', label: 'start.after' },
+  { id: 'manual', label: 'start.manual' },
+  { id: 'trigger', label: 'start.trigger' }
+] as const satisfies { id: StartFilter; label: string }[];
 
 /** Whether a chain starts that way (any of its starts; no start at all is "on demand"). */
 function startsAs(row: ChainRow, kind: StartFilter): boolean {
@@ -32,6 +33,8 @@ const ANY = '__any__';
 const NONE = '__none__';
 
 export function ChainsPage() {
+  const t = useT('chains');
+  const common = useT('common');
   const status = useDocuments(s => s.status);
   const loadError = useDocuments(s => s.loadError);
   const { rows, loading } = useChainRows(20);
@@ -71,8 +74,8 @@ export function ChainsPage() {
   return (
     <Page>
       <PageHeader
-        title="Chains"
-        description="Every chain of the plan: how it starts, when it runs next and whether it needs attention."
+        title={t('list.title')}
+        description={t('list.description')}
         toolbar={
           <>
             {startFilters
@@ -84,7 +87,7 @@ export function ChainsPage() {
                   onSelectedChange={() => setStart(f.id)}
                   count={rows.filter(r => startsAs(r, f.id)).length}
                 >
-                  {f.label}
+                  {t(f.label)}
                 </Chip>
               ))}
           </>
@@ -93,80 +96,77 @@ export function ChainsPage() {
           <>
             <Input
               icon={<Search />}
-              placeholder="Filter chains"
-              aria-label="Filter chains"
+              placeholder={t('list.filter')}
+              aria-label={t('list.filter')}
               value={query}
               onChange={e => setQuery(e.target.value)}
               className="w-56"
               onKeyDown={e => e.key === 'Escape' && setQuery('')}
             />
             <Button variant="primary" icon={<Plus />} onClick={() => void openCreateChain()}>
-              New chain
+              {t('list.newChain')}
             </Button>
           </>
         }
       />
       <div className="-mt-2 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="More filters">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('list.moreFilters')}>
           <Chip selected={problemsOnly} onSelectedChange={setProblemsOnly} count={rows.filter(hasProblems).length}>
-            With problems
+            {t('list.withProblems')}
           </Chip>
           <Chip selected={unsavedOnly} onSelectedChange={setUnsavedOnly} count={rows.filter(r => r.dirty).length}>
-            Unsaved
+            {t('list.unsaved')}
           </Chip>
           {queues.length > 0 && (
             <Select
               size="sm"
-              label="Queue"
+              label={t('list.queue')}
               value={queue}
               onValueChange={setQueue}
               className="w-40"
               options={[
-                { value: ANY, label: 'Any queue' },
+                { value: ANY, label: t('list.anyQueue') },
                 ...queues.map(name => ({
                   value: name,
                   label: <span className="font-mono">{name}</span>,
                   hint: rows.filter(r => r.chain.queue === name).length
                 })),
-                { value: NONE, label: 'No queue', hint: rows.filter(r => !r.chain.queue).length }
+                { value: NONE, label: t('list.noQueue'), hint: rows.filter(r => !r.chain.queue).length }
               ]}
             />
           )}
           {namespaces.length > 0 && (
             <Select
               size="sm"
-              label="Namespace"
+              label={t('list.namespace')}
               value={namespace}
               onValueChange={setNamespace}
               className="w-44"
               options={[
-                { value: ANY, label: 'Any namespace' },
+                { value: ANY, label: t('list.anyNamespace') },
                 ...namespaces.map(name => ({
                   value: name,
                   label: <span className="font-mono">{name}</span>,
                   hint: rows.filter(r => r.namespace === name).length
                 })),
-                { value: NONE, label: 'No namespace', hint: rows.filter(r => !r.namespace).length }
+                { value: NONE, label: t('list.noNamespace'), hint: rows.filter(r => !r.namespace).length }
               ]}
             />
           )}
           {filtered && (
             <Button size="sm" variant="subtle" onClick={reset}>
-              Clear
+              {common('action.clear')}
             </Button>
           )}
           <span className="ml-auto text-2xs text-fg-3">
-            {visible.length === rows.length ? `${rows.length} chains` : `${visible.length} of ${rows.length} chains`}
+            {visible.length === rows.length
+              ? common('count.chains', { count: rows.length })
+              : t('list.shown', { shown: visible.length, count: rows.length })}
           </span>
         </div>
         <Card>
           {status === 'error' ? (
-            <EmptyState
-              tone="error"
-              icon={<TriangleAlert />}
-              title="The project files could not be read"
-              description={loadError}
-            />
+            <EmptyState tone="error" icon={<TriangleAlert />} title={t('list.loadError')} description={loadError} />
           ) : status !== 'ready' ? (
             <div className="flex flex-col gap-3 p-4">
               {[0, 1, 2, 3, 4, 5].map(i => (
@@ -179,16 +179,16 @@ export function ChainsPage() {
             <EmptyState
               compact
               icon={<Workflow />}
-              title={rows.length ? 'No chain matches' : 'No chains'}
-              description={rows.length ? 'Change the filters or the text.' : 'The plan has no chains yet.'}
+              title={rows.length ? t('list.noMatch') : t('list.none')}
+              description={rows.length ? t('list.noMatchHint') : t('list.noneHint')}
               actions={
                 rows.length ? (
                   filtered ? (
-                    <Button onClick={reset}>Clear the filters</Button>
+                    <Button onClick={reset}>{t('list.clearFilters')}</Button>
                   ) : undefined
                 ) : (
                   <Button variant="primary" icon={<Plus />} onClick={() => void openCreateChain()}>
-                    New chain
+                    {t('list.newChain')}
                   </Button>
                 )
               }

@@ -3,13 +3,14 @@ import { Badge, StatusDot, Tooltip, cn } from '../../ui/index.ts';
 import type { DotStatus } from '../../ui/index.ts';
 import { relative } from '../../lib/format.ts';
 import type { CaseState } from './store.ts';
+import { useT } from '../../i18n/index.ts';
 
-const LABEL: Record<CaseState['status'], string> = {
-  passed: 'passed',
-  failed: 'failed',
-  'not-run': 'not run',
-  stale: 'stale'
-};
+const LABEL = {
+  passed: 'case.passed',
+  failed: 'case.failed',
+  'not-run': 'case.notRun',
+  stale: 'case.stale'
+} as const satisfies Record<CaseState['status'], string>;
 
 const DOT: Record<CaseState['status'], DotStatus> = {
   passed: 'end',
@@ -20,6 +21,7 @@ const DOT: Record<CaseState['status'], DotStatus> = {
 
 /** The last result of a case: passed / failed / not run / stale (changed since it ran). */
 export function CaseStatusBadge({ state, className }: { state: CaseState; className?: string }) {
+  const t = useT('tests');
   const tone =
     state.status === 'passed'
       ? 'success'
@@ -30,17 +32,19 @@ export function CaseStatusBadge({ state, className }: { state: CaseState; classN
           : 'outline';
   const help =
     state.status === 'stale'
-      ? `The case, its chain or the config changed since it ran (it ${state.passedBefore ? 'passed' : 'failed'} ${relative(new Date(state.stored!.at))}). Run it again.`
+      ? t(state.passedBefore ? 'case.staleHelp.passed' : 'case.staleHelp.failed', {
+          time: relative(new Date(state.stored!.at))
+        })
       : state.stored
-        ? `Ran ${relative(new Date(state.stored.at))}${state.stored.draft ? ' on the draft (unsaved changes)' : ''}.`
-        : 'Not run in this session.';
+        ? t(state.stored.draft ? 'case.ranDraft' : 'case.ran', { time: relative(new Date(state.stored.at)) })
+        : t('case.notRunHelp');
   return (
     <Tooltip content={help}>
       <span tabIndex={0} className={cn('inline-flex', className)}>
         <Badge tone={tone} icon={<StatusDot status={DOT[state.status]} size="xs" label={null} />}>
-          {LABEL[state.status]}
+          {t(LABEL[state.status])}
           {state.status === 'stale' && (
-            <span className="text-fg-3">· was {state.passedBefore ? 'passed' : 'failed'}</span>
+            <span className="text-fg-3">{t(state.passedBefore ? 'case.wasPassed' : 'case.wasFailed')}</span>
           )}
         </Badge>
       </span>
@@ -65,9 +69,10 @@ export function FailureLines({
   className?: string;
   limit?: number;
 }) {
+  const t = useT('tests');
   const shown = limit ? failures.slice(0, limit) : failures;
   return (
-    <ul className={cn('flex flex-col gap-1', className)} aria-label="Failures">
+    <ul className={cn('flex flex-col gap-1', className)} aria-label={t('failures.label')}>
       {shown.map((line, index) => (
         <li key={`${index}:${line}`} className="flex min-w-0 items-start gap-2">
           <span aria-hidden="true" className="mt-[3px] font-mono text-[11px] leading-4 text-error">
@@ -87,7 +92,7 @@ export function FailureLines({
         </li>
       ))}
       {limit && failures.length > limit && (
-        <li className="pl-5 text-2xs text-fg-3">and {failures.length - limit} more</li>
+        <li className="pl-5 text-2xs text-fg-3">{t('failures.more', { count: failures.length - limit })}</li>
       )}
     </ul>
   );
@@ -95,13 +100,12 @@ export function FailureLines({
 
 /** "Runs the draft" when there is something unsaved: runnerty test gets the project as edited. */
 export function DraftNote({ dirty, children }: { dirty: number; children?: ReactNode }) {
+  const t = useT('tests');
   if (!dirty) return null;
   return (
-    <Tooltip
-      content={`Runs use the project as edited: ${dirty === 1 ? '1 unsaved file goes' : `${dirty} unsaved files go`} with the request; nothing is saved.`}
-    >
+    <Tooltip content={t('draft.tooltip', { count: dirty })}>
       <span tabIndex={0} className="inline-flex">
-        <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>{children ?? 'runs the draft'}</Badge>
+        <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>{children ?? t('draft.badge')}</Badge>
       </span>
     </Tooltip>
   );

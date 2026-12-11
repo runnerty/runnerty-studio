@@ -2,6 +2,7 @@ import { createContext, useContext, useId } from 'react';
 import type { ReactNode } from 'react';
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
 import { pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
+import { useT } from '../../i18n/index.ts';
 import { cn } from '../../ui/index.ts';
 import type { FieldDiagnostic } from './types.ts';
 
@@ -91,6 +92,7 @@ export function FieldFrame({
   className,
   children
 }: FieldFrameProps) {
+  const common = useT('common');
   const id = useId();
   const diagnostics = useFieldDiagnostics(path, deep);
   const invalid = diagnostics.some(d => d.level === 'error');
@@ -143,7 +145,7 @@ export function FieldFrame({
             {labelNode}
             {showRequired && (
               <span id={`${id}-required`} className="text-2xs text-warning">
-                Required
+                {common('word.required')}
               </span>
             )}
             {actions && <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>}
@@ -196,9 +198,12 @@ export function Note({
   );
 }
 
+const LEVEL = { error: 'level.error', warning: 'level.warning', info: 'level.info' } as const;
+
 /** A diagnostic of validate under its field, with its suggestion. */
 export function DiagnosticNote({ diagnostic, action }: { diagnostic: FieldDiagnostic; action?: ReactNode }) {
   const { renderFixes } = useFormEnv();
+  const common = useT('common');
   const fixes = renderFixes?.(diagnostic);
   const tone =
     diagnostic.level === 'error' ? 'text-error' : diagnostic.level === 'warning' ? 'text-warning' : 'text-info';
@@ -215,7 +220,7 @@ export function DiagnosticNote({ diagnostic, action }: { diagnostic: FieldDiagno
       )}
       role="note"
     >
-      <Icon className={cn('mt-px size-3 shrink-0', tone)} role="img" aria-label={diagnostic.level} />
+      <Icon className={cn('mt-px size-3 shrink-0', tone)} role="img" aria-label={common(LEVEL[diagnostic.level])} />
       <div className="min-w-0 flex-1">
         <p className={tone}>{diagnostic.message}</p>
         {diagnostic.suggestion && <p className="mt-0.5 text-fg-2">→ {diagnostic.suggestion}</p>}

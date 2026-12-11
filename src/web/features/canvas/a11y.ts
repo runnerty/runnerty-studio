@@ -8,26 +8,48 @@
  * Home is Start; End is the last block.
  */
 import { START_KEY } from '../../../shared/model/index.ts';
-import type { ChainGraph, GraphEdge, GraphNode } from '../../../shared/model/index.ts';
+import type { ChainGraph, DependencyStatus, GraphEdge, GraphNode } from '../../../shared/model/index.ts';
+import { getT } from '../../i18n/index.ts';
 import type { NodeRunState } from '../chain-editor/contracts.ts';
 import { runTitle } from './run.ts';
 import type { NodeIssues } from './state.ts';
+
+const t = getT('canvas');
+
+const STATUS = {
+  end: 'status.end',
+  fail: 'status.fail',
+  finalized: 'status.finalized',
+  ignored: 'status.ignored',
+  running: 'status.running',
+  stopped: 'status.stopped'
+} as const satisfies Record<DependencyStatus, string>;
+
+/** The status a link waits for, as a word inside a sentence (`finalized` / `finalizado`). */
+export function statusWord(status: DependencyStatus | undefined): string {
+  return t(STATUS[status ?? 'end']);
+}
+
+/** `REPORT after PER_ORDER, finalized`: a dependency of `target` on `source`. */
+export function dependencyName(target: string, source: string, status: DependencyStatus | undefined): string {
+  return t('edge.dependency', { target, source, status: statusWord(status) });
+}
 
 /** The accessible name of a link: what waits for what, and how (`REPORT after PER_ORDER, finalized`). */
 export function edgeName(edge: GraphEdge): string {
   switch (edge.kind) {
     case 'start':
-      return `${edge.target} starts with the chain`;
+      return t('edge.start', { target: edge.target });
     case 'sequence':
-      return `${edge.target} after ${edge.source}, next step of the sequence`;
+      return t('edge.sequence', { target: edge.target, source: edge.source });
     case 'rows':
-      return `${edge.target} runs once per row of ${edge.source}`;
+      return t('edge.rows', { target: edge.target, source: edge.source });
     default:
       return [
-        `${edge.target} after ${edge.source}, ${edge.status ?? 'end'}`,
-        edge.afterRows ? 'and all its rows' : '',
-        edge.inCondition ? 'part of a condition' : '',
-        edge.ignored ? 'not read by the engine' : ''
+        dependencyName(edge.target, edge.source, edge.status),
+        edge.afterRows ? t('edge.afterRows') : '',
+        edge.inCondition ? t('edge.inCondition') : '',
+        edge.ignored ? t('edge.ignoredByEngine') : ''
       ]
         .filter(Boolean)
         .join(', ');
@@ -104,29 +126,29 @@ export function moveFrom(graph: ChainGraph, from: string | null, move: Move, cam
 
 /** `PER_ORDER/SAVE` → `SAVE`; Start → `Start`. */
 export function nodeTitle(node: GraphNode): string {
-  if (node.kind === 'start') return 'Start';
+  if (node.kind === 'start') return t('node.start');
   return node.id || node.key;
 }
 
 /** Where a block is: step n of the sequence, row process of a for_each, process n of the chain. */
 export function placeText(graph: ChainGraph, node: GraphNode): string {
-  if (node.kind === 'start') return 'Where the chain begins';
+  if (node.kind === 'start') return t('place.start');
   if (node.kind === 'container') {
-    return `for_each: runs its ${node.children.length} row process${node.children.length === 1 ? '' : 'es'} once per row of ${node.forEach.from ?? 'its from'}`;
+    return t('place.container', { count: node.children.length, from: node.forEach.from ?? t('place.itsFrom') });
   }
   const p = node.placement;
   if (p.kind === 'sequence') {
     const steps = graph.nodes.filter(n => n.kind === 'process' && n.placement.kind === 'sequence').length;
-    return `Step ${p.index + 1} of ${steps} of the sequence`;
+    return t('place.step', { index: p.index + 1, steps });
   }
   if (p.kind === 'row') {
     const container = graph.nodes.find(n => n.key === p.container);
     const id = container && container.kind === 'container' ? container.id : p.container;
     const from = container && container.kind === 'container' ? container.forEach.from : undefined;
-    return `Row process ${p.index + 1} of for_each ${id}${from ? `, once per row of ${from}` : ''}`;
+    return from ? t('place.rowFrom', { index: p.index + 1, id, from }) : t('place.row', { index: p.index + 1, id });
   }
-  if (node.perRow) return `Runs once per row of ${node.perRow.from ?? 'its from'}`;
-  return 'Process of the chain';
+  if (node.perRow) return t('place.perRow', { from: node.perRow.from ?? t('place.itsFrom') });
+  return t('place.process');
 }
 
 export interface DescribeInput {
@@ -141,32 +163,44 @@ export function describeNode(node: GraphNode, input: DescribeInput): string {
   const { graph, issues, run } = input;
   const parts: string[] = [];
   if (node.kind === 'start') {
-    parts.push(node.rows.map(r => r.text).join('; ') || 'No trigger');
+    parts.push(
+      node.rows.map(r => (r.kind === 'on-demand' ? t('start.onDemand') : r.text)).join('; ') || t('describe.noTrigger')
+    );
   } else if (node.kind === 'process') {
-    const exec = node.executor?.id
-      ? `${node.executor.id}${input.executorLabel ? ` (${input.executorLabel})` : ''}`
-      : 'no executor';
-    parts.push(`Executor ${exec}`);
+    const executor = node.executor?.id;
+    parts.push(
+      !executor
+        ? t('describe.noExecutor')
+        : input.executorLabel
+          ? t('describe.executorLabeled', { executor, label: input.executorLabel })
+          : t('describe.executor', { executor })
+    );
     if (node.executor?.summary) parts.push(node.executor.summary);
   }
   parts.push(placeText(graph, node));
   if (node.kind !== 'start') {
     const incoming = graph.edges.filter(e => e.target === node.key && e.kind !== 'start');
     const fromStart = graph.edges.some(e => e.target === node.key && e.kind === 'start');
-    if (node.kind === 'process' && node.join) parts.push(`Waits for: ${node.join.text}`);
-    else if (incoming.length)
-      parts.push(
-        `Waits for ${incoming.map(e => (e.kind === 'dependency' ? `${e.source} (${e.status ?? 'end'})` : e.source)).join(', ')}`
-      );
-    else if (fromStart) parts.push('Runs when the chain starts');
+    if (node.kind === 'process' && node.join) parts.push(t('describe.waitsForJoin', { text: node.join.text }));
+    else if (incoming.length) {
+      const list = incoming
+        .map(e =>
+          e.kind === 'dependency'
+            ? t('describe.waitsForStatus', { source: e.source, status: statusWord(e.status) })
+            : e.source
+        )
+        .join(', ');
+      parts.push(t('describe.waitsFor', { list }));
+    } else if (fromStart) parts.push(t('describe.fromStart'));
   }
   const outgoing = graph.edges.filter(e => e.source === node.key && e.kind !== 'start');
-  if (outgoing.length) parts.push(`Then ${outgoing.map(e => e.target).join(', ')}`);
+  if (outgoing.length) parts.push(t('describe.then', { list: outgoing.map(e => e.target).join(', ') }));
   if (issues?.messages.length) {
-    const n = issues.messages.length;
-    parts.push(`${n} problem${n === 1 ? '' : 's'}: ${issues.messages.map(m => m.text).join('; ')}`);
+    parts.push(
+      t('describe.problems', { count: issues.messages.length, list: issues.messages.map(m => m.text).join('; ') })
+    );
   }
-  if (run) parts.push(`Run state: ${runTitle(run)}`);
+  if (run) parts.push(t('describe.run', { state: runTitle(run) }));
   return parts.filter(Boolean).join('. ') + '.';
 }
 

@@ -6,6 +6,7 @@ import { MarkerType } from '@xyflow/react';
 import type { Edge, Node } from '@xyflow/react';
 import type { InspectedProcess } from '../../../shared/api.ts';
 import type { ChainGraph, DataFlow, DataFlowEdge } from '../../../shared/model/index.ts';
+import { getT } from '../../i18n/index.ts';
 import type { RunOverlay } from '../chain-editor/contracts.ts';
 import type { EditorSelection } from '../chain-editor/selection.ts';
 import { ACCENT, ERROR, MARKER, edgeLook } from './edges.tsx';
@@ -13,6 +14,8 @@ import { LANE_KEY } from './layout.ts';
 import { edgeName } from './a11y.ts';
 import type { Rect } from './layout.ts';
 import type { ChainEdgeData, DataEdgeData, DropState, NodeIssues } from './state.ts';
+
+const t = getT('canvas');
 
 export interface FlowInput {
   graph: ChainGraph;
@@ -86,8 +89,8 @@ export function buildNodes(input: FlowInput): Node[] {
       ...(drag?.key === node.key ? { zIndex: 1000 } : {}),
       ariaLabel:
         node.kind === 'start'
-          ? 'Start of the chain'
-          : `${node.kind === 'container' ? 'for_each' : 'Process'} ${node.key}`
+          ? t('node.startLabel')
+          : t(node.kind === 'container' ? 'node.forEach' : 'node.process', { key: node.key })
     };
     if (node.kind === 'start') {
       nodes.push({
@@ -275,7 +278,11 @@ export function buildDataEdges(
       focusable: false,
       deletable: false,
       zIndex: 2,
-      ariaLabel: `Data ${data.producer} to ${data.reader}: ${reads.map(read => read.text).join(', ')}`,
+      ariaLabel: t('data.edge', {
+        producer: data.producer,
+        reader: data.reader,
+        reads: reads.map(read => read.text).join(', ')
+      }),
       markerEnd: {
         type: MarkerType.Arrow,
         color,

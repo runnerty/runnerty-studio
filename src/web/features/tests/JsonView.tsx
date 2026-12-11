@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '../../ui/index.ts';
+import { useT } from '../../i18n/index.ts';
 
 /** A read-only JSON tree: objects and lists fold; texts keep their quotes; long texts wrap. */
 export function JsonView({ value, className, open = 2 }: { value: unknown; className?: string; open?: number }) {
@@ -24,6 +25,7 @@ function Scalar({ value }: { value: unknown }) {
 }
 
 function Node({ value, depth, open, label }: { value: unknown; depth: number; open: number; label?: ReactNode }) {
+  const t = useT('tests');
   const composite = value !== null && typeof value === 'object';
   const entries = composite
     ? Array.isArray(value)
@@ -65,7 +67,10 @@ function Node({ value, depth, open, label }: { value: unknown; depth: number; op
           {!expanded && (
             <>
               {' '}
-              {Array.isArray(value) ? `${entries.length} items` : entries.map(([key]) => key).join(', ')} {brackets[1]}
+              {Array.isArray(value)
+                ? t('json.items', { count: entries.length })
+                : entries.map(([key]) => key).join(', ')}{' '}
+              {brackets[1]}
             </>
           )}
         </span>

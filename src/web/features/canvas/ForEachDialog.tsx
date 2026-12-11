@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Repeat, TriangleAlert } from 'lucide-react';
 import { allIds, indexChain, makeForEach, wrapInForEach, type OperationResult } from '../../../shared/model/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { Button, Dialog, Field, Input, Select } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { runOperation } from './actions.ts';
@@ -18,11 +19,11 @@ export interface ForEachRequest {
 }
 
 const ON_ERROR = [
-  { value: '-', label: 'Default (abort)' },
-  { value: 'abort', label: 'abort: stop the other rows' },
-  { value: 'continue', label: 'continue: the other rows go on' },
-  { value: 'ignore', label: 'ignore: and the for_each ends well' }
-];
+  { value: '-', label: 'forEach.onErrorDefault' },
+  { value: 'abort', label: 'forEach.onErrorAbort' },
+  { value: 'continue', label: 'forEach.onErrorContinue' },
+  { value: 'ignore', label: 'forEach.onErrorIgnore' }
+] as const;
 
 /** Processes of the main chain that can give the rows, the most likely first. */
 function candidates(editor: ChainEditor, keys: string[]): { key: string; hint: string }[] {
@@ -45,6 +46,8 @@ export function ForEachDialog({
   request: ForEachRequest | null;
   onClose: () => void;
 }) {
+  const t = useT('canvas');
+  const common = useT('common');
   const keys = useMemo(() => request?.keys ?? [], [request]);
   const sources = useMemo(() => (request ? candidates(editor, keys) : []), [editor, keys, request]);
   const [id, setId] = useState('');
@@ -90,19 +93,17 @@ export function ForEachDialog({
     <Dialog
       open={Boolean(request)}
       onOpenChange={open => !open && onClose()}
-      title={wrap ? `Run ${keys.length > 1 ? 'these blocks' : names} per row` : `Make ${names} run per row`}
+      title={wrap ? t('forEach.wrapTitle', { count: keys.length, names }) : t('forEach.makeTitle', { names })}
       description={
-        wrap
-          ? `${names} go into a new for_each: they run once for each row of the process you choose.`
-          : `${names} runs its exec once for each row of the process you choose.`
+        wrap ? t('forEach.wrapDescription', { count: keys.length, names }) : t('forEach.makeDescription', { names })
       }
       icon={<Repeat />}
       size="md"
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{common('action.cancel')}</Button>
           <Button variant="primary" icon={<Repeat />} disabled={!result?.ok} onClick={confirm}>
-            {wrap ? 'Wrap in for_each' : 'Make per row'}
+            {wrap ? t('forEach.wrap') : t('forEach.make')}
           </Button>
         </>
       }
@@ -115,7 +116,7 @@ export function ForEachDialog({
         }}
       >
         {wrap && (
-          <Field label="Id of the for_each" hint="A process id of the chain: what depends on the rows waits for it.">
+          <Field label={t('forEach.id')} hint={t('forEach.idHint')}>
             {f => (
               <Input
                 id={f.id}
@@ -128,20 +129,20 @@ export function ForEachDialog({
             )}
           </Field>
         )}
-        <Field label="Rows from" hint="The process whose output is the list of rows (from).">
+        <Field label={t('forEach.from')} hint={t('forEach.fromHint')}>
           {f => (
             <Select
               id={f.id}
               value={from || undefined}
               onValueChange={setFrom}
-              placeholder="Choose a process"
+              placeholder={t('forEach.fromPlaceholder')}
               options={sources.map(c => ({ value: c.key, label: c.key, hint: c.hint }))}
               className="w-full"
             />
           )}
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Item key" hint="A field that names each row in the logs (optional).">
+          <Field label={t('forEach.itemKey')} hint={t('forEach.itemKeyHint')}>
             {f => (
               <Input
                 id={f.id}
@@ -153,7 +154,7 @@ export function ForEachDialog({
               />
             )}
           </Field>
-          <Field label="Rows at a time" hint="max_parallel (optional).">
+          <Field label={t('forEach.maxParallel')} hint={t('forEach.maxParallelHint')}>
             {f => (
               <Input
                 id={f.id}
@@ -166,8 +167,16 @@ export function ForEachDialog({
             )}
           </Field>
         </div>
-        <Field label="When a row fails" hint="on_error.">
-          {f => <Select id={f.id} value={onError} onValueChange={setOnError} options={ON_ERROR} className="w-full" />}
+        <Field label={t('forEach.onError')} hint="on_error.">
+          {f => (
+            <Select
+              id={f.id}
+              value={onError}
+              onValueChange={setOnError}
+              options={ON_ERROR.map(option => ({ value: option.value, label: t(option.label) }))}
+              className="w-full"
+            />
+          )}
         </Field>
         {result && !result.ok && (
           <p

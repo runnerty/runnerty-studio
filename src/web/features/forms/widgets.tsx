@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Plus, RotateCcw, X } from 'lucide-react';
 import { deepEqual, isObject } from '../../../shared/jsonedit.ts';
+import { useT } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { CodeEditor, IconButton, Input, SegmentedControl, Select, Switch, cn } from '../../ui/index.ts';
 import { ExpressionField, useEnvNames } from '../expr/index.ts';
@@ -26,12 +27,13 @@ export function FxToggle({
   disabled?: boolean;
   title?: string;
 }) {
+  const t = useT('forms');
   return (
     <button
       type="button"
       aria-pressed={on}
-      aria-label="fx: write an expression"
-      title={title ?? (on ? 'Back to the plain value' : 'Write an expression instead')}
+      aria-label={t('fx.label')}
+      title={title ?? (on ? t('fx.on') : t('fx.off'))}
       disabled={disabled}
       onClick={() => onChange(!on)}
       className={cn(
@@ -48,19 +50,12 @@ export function FxToggle({
 }
 
 /** "Reset": removes the key (back to the default or to what is inherited). */
-export function ResetButton({
-  onClick,
-  label = 'Reset',
-  disabled
-}: {
-  onClick: () => void;
-  label?: string;
-  disabled?: boolean;
-}) {
+export function ResetButton({ onClick, label, disabled }: { onClick: () => void; label?: string; disabled?: boolean }) {
+  const common = useT('common');
   return (
     <IconButton
       size="sm"
-      label={label}
+      label={label ?? common('action.reset')}
       icon={<RotateCcw />}
       onClick={onClick}
       disabled={disabled}
@@ -142,18 +137,17 @@ export function TextWidget({ value, onChange, removeWhenEmpty, ...rest }: TextWi
 export function SecretWidget(props: TextWidgetProps) {
   const envNames = useEnvNames();
   const { disabled } = useFormEnv();
+  const t = useT('forms');
   const literal = typeof props.value === 'string' && props.value !== '' && !/@ENV\(/i.test(props.value);
   return (
     <div className="flex flex-col gap-1.5">
       <TextWidget {...props} noPreview />
-      {literal && (
-        <Note tone="warning">A secret written in the plan is read by anyone who reads the file: keep it in .env.</Note>
-      )}
+      {literal && <Note tone="warning">{t('secret.literal')}</Note>}
       <Select
         key={props.value ?? ''}
         size="sm"
-        label="Use a variable of .env"
-        placeholder={envNames.length ? 'Use a variable of .env…' : 'No variables in .env'}
+        label={t('secret.useVariable')}
+        placeholder={envNames.length ? t('secret.useVariablePlaceholder') : t('secret.noVariables')}
         disabled={disabled || envNames.length === 0}
         value={undefined}
         options={envNames.map(name => ({ value: name, label: `@ENV(${name})` }))}
@@ -196,6 +190,7 @@ export function NumberWidget({
   onFxChange?: (fx: boolean) => void;
 }) {
   const { disabled } = useFormEnv();
+  const t = useT('forms');
   const errorId = useId();
   const shown = typeof value === 'number' ? String(value) : '';
   const [text, setText] = useState(shown);
@@ -251,7 +246,7 @@ export function NumberWidget({
           } else if (NUMBER.test(trimmed) && (!integer || Number.isInteger(Number(trimmed)))) {
             setError(null);
             onChange(Number(trimmed));
-          } else setError(integer ? 'A whole number.' : 'A number.');
+          } else setError(integer ? t('number.whole') : t('number.any'));
         }}
       />
       {error && (
@@ -279,11 +274,16 @@ export function BooleanWidget({
   describedBy?: string;
 }) {
   const { disabled } = useFormEnv();
+  const t = useT('forms');
   return (
     <span className="inline-flex items-center gap-1.5">
-      {value === undefined && <span className="text-2xs text-fg-3">not set</span>}
+      {value === undefined && <span className="text-2xs text-fg-3">{t('boolean.notSet')}</span>}
       {value !== undefined && (
-        <ResetButton label={`Remove ${label}`} onClick={() => onChange(undefined)} disabled={disabled} />
+        <ResetButton
+          label={t('field.remove', { name: label })}
+          onClick={() => onChange(undefined)}
+          disabled={disabled}
+        />
       )}
       <Switch
         id={id}
@@ -325,6 +325,7 @@ export function EnumWidget({
   segmented?: boolean;
 }) {
   const { disabled } = useFormEnv();
+  const t = useT('forms');
   const text = typeof value === 'string' ? value : value === undefined ? undefined : String(value);
   if (fx) {
     return (
@@ -364,7 +365,7 @@ export function EnumWidget({
       label={label}
       disabled={disabled}
       value={text}
-      placeholder="Not set"
+      placeholder={t('enum.notSet')}
       onValueChange={next => onChange(next)}
       options={options.map(option => ({ value: option.value, label: option.label ?? option.value }))}
       className="w-full"
@@ -390,6 +391,7 @@ export function JsonWidget({
   className?: string;
 }) {
   const { disabled } = useFormEnv();
+  const t = useT('forms');
   const errorId = useId();
   const canonical = value === undefined ? '' : JSON.stringify(value, null, 2);
   const [text, setText] = useState(canonical);
@@ -444,7 +446,7 @@ export function JsonWidget({
       </div>
       {error && (
         <p id={errorId} role="alert" className="text-2xs text-error">
-          Not valid JSON, nothing written: {error}
+          {t('json.invalid', { error })}
         </p>
       )}
     </div>
@@ -512,16 +514,17 @@ function KeyCell({
   taken: string[];
 }) {
   const { disabled } = useFormEnv();
+  const t = useT('forms');
   const problemId = useId();
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const problem =
     text === ''
-      ? 'A name is needed.'
+      ? t('key.needed')
       : text !== value && taken.includes(text)
-        ? 'That name is taken.'
+        ? t('key.taken')
         : pattern && !pattern.test(text)
-          ? 'Letters, digits and _, not starting with a digit.'
+          ? t('key.pattern')
           : null;
   const commit = () => {
     if (text === value) return;
@@ -562,9 +565,9 @@ export function KeyValueWidget({
   value,
   onSet,
   onReplace,
-  keyLabel = 'Name',
-  valueLabel = 'Value',
-  addLabel = 'Add',
+  keyLabel: keyLabelProp,
+  valueLabel: valueLabelProp,
+  addLabel,
   newKey = 'NAME',
   keyPattern,
   empty
@@ -580,6 +583,10 @@ export function KeyValueWidget({
   empty?: ReactNode;
 }) {
   const { disabled } = useFormEnv();
+  const t = useT('forms');
+  const common = useT('common');
+  const keyLabel = keyLabelProp ?? t('kv.name');
+  const valueLabel = valueLabelProp ?? t('kv.value');
   const entries = Object.entries(value ?? {});
   const keys = entries.map(([key]) => key);
   const rename = (from: string, to: string) =>
@@ -598,14 +605,18 @@ export function KeyValueWidget({
         <div key={key} className="grid grid-cols-[minmax(0,34%)_minmax(0,1fr)_auto] items-start gap-x-1.5">
           <KeyCell
             value={key}
-            label={`${keyLabel} of ${key}`}
+            label={t('kv.cellOf', { column: keyLabel, key })}
             pattern={keyPattern}
             taken={keys}
             onRename={next => rename(key, next)}
           />
-          <CellValue value={item} label={`${valueLabel} of ${key}`} onChange={next => onSet(key, next)} />
+          <CellValue
+            value={item}
+            label={t('kv.cellOf', { column: valueLabel, key })}
+            onChange={next => onSet(key, next)}
+          />
           <RemoveButton
-            label={`Remove ${key}`}
+            label={t('field.remove', { name: key })}
             disabled={disabled}
             onClick={() => {
               const rest = entries.filter(([other]) => other !== key);
@@ -615,7 +626,7 @@ export function KeyValueWidget({
         </div>
       ))}
       <AddButton disabled={disabled} onClick={() => onReplace({ ...(value ?? {}), [uniqueKey(newKey, keys)]: '' })}>
-        {addLabel}
+        {addLabel ?? common('action.add')}
       </AddButton>
     </div>
   );
@@ -626,9 +637,9 @@ export function ListWidget({
   value,
   onSetItem,
   onReplace,
-  itemLabel = item => `Item ${item + 1}`,
+  itemLabel: itemLabelProp,
   marker,
-  addLabel = 'Add',
+  addLabel,
   expected,
   empty
 }: {
@@ -644,6 +655,9 @@ export function ListWidget({
   empty?: ReactNode;
 }) {
   const { disabled } = useFormEnv();
+  const t = useT('forms');
+  const common = useT('common');
+  const itemLabel = itemLabelProp ?? ((index: number) => t('list.item', { number: String(index + 1) }));
   const items = value ?? [];
   return (
     <div className="flex flex-col gap-1.5">
@@ -664,7 +678,7 @@ export function ListWidget({
             <CellValue value={item} label={itemLabel(index)} onChange={next => onSetItem(index, next)} />
           </div>
           <RemoveButton
-            label={`Remove ${itemLabel(index)}`}
+            label={t('field.remove', { name: itemLabel(index) })}
             disabled={disabled}
             onClick={() => {
               const rest = items.filter((_, other) => other !== index);
@@ -675,12 +689,14 @@ export function ListWidget({
       ))}
       {expected !== undefined && expected !== items.length && (
         <p className="text-2xs text-warning">
-          The query has {expected} {expected === 1 ? 'placeholder' : 'placeholders'} (?) and there{' '}
-          {items.length === 1 ? 'is 1 value' : `are ${items.length} values`}: a ? without a value is left as it is.
+          {t('values.mismatch', {
+            placeholders: t('values.placeholders', { count: expected }),
+            values: t('values.values', { count: items.length })
+          })}
         </p>
       )}
       <AddButton disabled={disabled} onClick={() => onReplace([...items, ''])}>
-        {addLabel}
+        {addLabel ?? common('action.add')}
       </AddButton>
     </div>
   );
@@ -698,6 +714,7 @@ export function KvOrJsonWidget({
   onReplace: (value: unknown) => void;
   label: string;
 }) {
+  const t = useT('forms');
   const tabular =
     value === undefined ||
     (isObject(value) && Object.values(value).every(item => item === null || typeof item !== 'object'));
@@ -706,13 +723,13 @@ export function KvOrJsonWidget({
   return (
     <div className="flex flex-col gap-1.5">
       <SegmentedControl
-        label={`${label}: edit as`}
+        label={t('kvOrJson.editAs', { name: label })}
         size="sm"
         value={mode}
         onValueChange={next => setAsJson(next === 'json')}
         options={[
-          { value: 'table', label: 'Table', disabled: !tabular },
-          { value: 'json', label: 'JSON' }
+          { value: 'table', label: t('kvOrJson.table'), disabled: !tabular },
+          { value: 'json', label: t('kvOrJson.json') }
         ]}
         className="self-start"
       />
@@ -721,8 +738,8 @@ export function KvOrJsonWidget({
           value={value as Record<string, unknown> | undefined}
           onSet={onSet}
           onReplace={onReplace}
-          keyLabel="Name"
-          addLabel="Add parameter"
+          keyLabel={t('kv.name')}
+          addLabel={t('kv.addParameter')}
           newKey="name"
         />
       ) : (

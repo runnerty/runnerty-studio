@@ -20,18 +20,19 @@ import { navigate, paths } from '../../app/router.ts';
 import { allCases, assertsProcess, caseKey, caseRuns, simulatesProcess, type CaseEntry } from './model.ts';
 import type { CaseState } from './store.ts';
 import { useTestResults } from './store.ts';
+import { useT } from '../../i18n/index.ts';
 
 type Cell = 'end' | 'error' | 'ignored' | 'not-run' | 'simulated' | 'unsimulated' | 'absent';
 
-const CELL_LABEL: Record<Cell, string> = {
-  end: 'ended',
-  error: 'failed',
-  ignored: 'ignored',
-  'not-run': 'not run',
-  simulated: 'simulated, no result yet',
-  unsimulated: 'not simulated',
-  absent: 'not in this case'
-};
+const CELL_LABEL = {
+  end: 'cell.end',
+  error: 'cell.error',
+  ignored: 'cell.ignored',
+  'not-run': 'cell.notRun',
+  simulated: 'cell.simulated',
+  unsimulated: 'cell.unsimulated',
+  absent: 'cell.absent'
+} as const satisfies Record<Cell, string>;
 
 const CELL_CLASS: Record<Cell, string> = {
   end: 'bg-end',
@@ -72,18 +73,19 @@ function Square({ cell, asserted, title }: { cell: Cell; asserted: boolean; titl
 }
 
 export function CoverageLegend({ className }: { className?: string }) {
+  const t = useT('tests');
   const items: Cell[] = ['end', 'error', 'ignored', 'not-run', 'simulated', 'unsimulated'];
   return (
     <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1.5 text-2xs text-fg-3', className)}>
       {items.map(cell => (
         <span key={cell} className="flex items-center gap-1.5">
-          <Square cell={cell} asserted={false} title={CELL_LABEL[cell]} />
-          {CELL_LABEL[cell]}
+          <Square cell={cell} asserted={false} title={t(CELL_LABEL[cell])} />
+          {t(CELL_LABEL[cell])}
         </span>
       ))}
       <span className="flex items-center gap-1.5">
-        <Square cell="simulated" asserted title="asserted in expect" />
-        asserted in expect
+        <Square cell="simulated" asserted title={t('cell.asserted')} />
+        {t('cell.asserted')}
       </span>
     </div>
   );
@@ -125,6 +127,7 @@ export function ChainCoverageMatrix({
   project: ProjectModel;
   compact?: boolean;
 }) {
+  const t = useT('tests');
   const chain = findChain(project, coverage.chain);
   const graph = useMemo(
     () =>
@@ -144,36 +147,43 @@ export function ChainCoverageMatrix({
   const results = coverage.neverRun !== undefined;
   return (
     <div className="min-w-0 overflow-x-auto">
-      <table className="w-full border-separate border-spacing-0 text-xs" aria-label={`Coverage of ${coverage.chain}`}>
+      <table
+        className="w-full border-separate border-spacing-0 text-xs"
+        aria-label={t('coverage.label', { chain: coverage.chain })}
+      >
         <thead>
           <tr className="text-2xs text-fg-3">
             <th scope="col" className="h-7 px-3 text-left font-medium first:pl-4">
-              Process
+              {t('coverage.col.process')}
             </th>
             <th scope="col" className="px-3 text-left font-medium">
-              Cases
+              {t('coverage.col.cases')}
             </th>
             <th scope="col" className="px-2 text-right font-medium">
-              Simulated
+              {t('coverage.col.simulated')}
             </th>
             <th scope="col" className="px-2 text-right font-medium">
-              Asserted
+              {t('coverage.col.asserted')}
             </th>
             {!compact && (
               <>
                 <th scope="col" className="px-2 text-right font-medium">
-                  Ran
+                  {t('coverage.col.ran')}
                 </th>
                 <th scope="col" className="px-2 text-right font-medium">
-                  Failed
+                  {t('coverage.col.failed')}
                 </th>
                 <th scope="col" className="px-2 text-right font-medium">
-                  Ignored
+                  {t('coverage.col.ignored')}
                 </th>
               </>
             )}
             <th scope="col" className="px-3 pr-4 text-left font-medium">
-              {results ? 'Last results' : <span className="sr-only">Last results</span>}
+              {results ? (
+                t('coverage.col.lastResults')
+              ) : (
+                <span className="sr-only">{t('coverage.col.lastResults')}</span>
+              )}
             </th>
           </tr>
         </thead>
@@ -200,12 +210,18 @@ export function ChainCoverageMatrix({
                   <div
                     className="flex items-center gap-[3px]"
                     role="img"
-                    aria-label={`${process.id} in each case: ${cases
-                      .map(({ info }, position) => {
-                        const cell = cellOf(info, position);
-                        return `${info.name} ${CELL_LABEL[cell]}${cell !== 'absent' && entry && assertsProcess(info, entry) ? ', asserted' : ''}`;
-                      })
-                      .join('; ')}`}
+                    aria-label={t('coverage.row', {
+                      process: process.id,
+                      cases: cases
+                        .map(({ info }, position) => {
+                          const cell = cellOf(info, position);
+                          const state = t(CELL_LABEL[cell]);
+                          return cell !== 'absent' && entry && assertsProcess(info, entry)
+                            ? t('coverage.cellAsserted', { case: info.name, state })
+                            : t('coverage.cell', { case: info.name, state });
+                        })
+                        .join('; ')
+                    })}
                   >
                     {cases.map(({ file, info }, position) => {
                       const runs = entry ? caseRuns(info, entry) : true;
@@ -216,7 +232,10 @@ export function ChainCoverageMatrix({
                           key={`${file.fileId}:${info.index}`}
                           cell={cell}
                           asserted={runs && asserted}
-                          title={`${info.name}: ${CELL_LABEL[cell]}${asserted ? ' · asserted' : ''}`}
+                          title={t(asserted ? 'coverage.titleAsserted' : 'coverage.title', {
+                            case: info.name,
+                            state: t(CELL_LABEL[cell])
+                          })}
                         />
                       );
                     })}
@@ -245,7 +264,9 @@ export function ChainCoverageMatrix({
                     </td>
                   </>
                 )}
-                <td className="border-t border-line px-3 pr-4">{never && <Badge tone="warning">never run</Badge>}</td>
+                <td className="border-t border-line px-3 pr-4">
+                  {never && <Badge tone="warning">{t('coverage.neverRun')}</Badge>}
+                </td>
               </tr>
             );
           })}
@@ -267,6 +288,8 @@ export function CoverageView({
   chain?: string;
   onNewTest: (chain: string) => void;
 }) {
+  const t = useT('tests');
+  const common = useT('common');
   const results = useMemo(() => freshResults(states), [states]);
   const coverage = useMemo(() => testCoverage(project, results.length ? results : undefined), [project, results]);
   const cases = useMemo(() => allCases(project), [project]);
@@ -278,9 +301,9 @@ export function CoverageView({
       {untested.length > 0 && (
         <Card>
           <CardHeader
-            title="Chains without tests"
+            title={t('coverage.untested')}
             marker="warning"
-            description="No case runs them: a change to their plan is proven by nothing."
+            description={t('coverage.untested.description')}
             actions={<Badge tone="warning">{untested.length}</Badge>}
           />
           <div className="flex flex-wrap gap-2 px-4 pb-4">
@@ -291,7 +314,7 @@ export function CoverageView({
               >
                 {id}
                 <Button size="sm" variant="subtle" icon={<Plus />} onClick={() => onNewTest(id)}>
-                  New test
+                  {t('word.newTest')}
                 </Button>
               </span>
             ))}
@@ -303,8 +326,8 @@ export function CoverageView({
         <Card>
           <EmptyState
             icon={<FlaskConical />}
-            title="No tests"
-            description="Create a test for a chain to see what it covers."
+            title={t('coverage.noTests')}
+            description={t('coverage.noTests.description')}
           />
         </Card>
       )}
@@ -316,16 +339,16 @@ export function CoverageView({
             <CardHeader
               title={<span className="font-mono">{item.chain}</span>}
               description={[
-                `${own.length} case${own.length === 1 ? '' : 's'}`,
-                `${item.processes.length} process${item.processes.length === 1 ? '' : 'es'}`,
-                unsimulated ? `${unsimulated} never simulated` : 'every process simulated',
-                item.neverRun?.length ? `${item.neverRun.length} never run in the last results` : ''
+                common('count.cases', { count: own.length }),
+                common('count.processes', { count: item.processes.length }),
+                unsimulated ? t('coverage.neverSimulated', { count: unsimulated }) : t('coverage.allSimulated'),
+                item.neverRun?.length ? t('coverage.neverRunCount', { count: item.neverRun.length }) : ''
               ]
                 .filter(Boolean)
                 .join(' · ')}
               actions={
                 <>
-                  <Tooltip content={`Run every case of ${item.chain}`}>
+                  <Tooltip content={t('coverage.runChain', { chain: item.chain })}>
                     <Button
                       size="sm"
                       variant="subtle"
@@ -334,7 +357,7 @@ export function CoverageView({
                       loading={running === `chain:${item.chain}`}
                       onClick={() => void useTestResults.getState().run({ kind: 'chain', chain: item.chain }, project)}
                     >
-                      Run
+                      {common('action.run')}
                     </Button>
                   </Tooltip>
                   <Button
@@ -343,7 +366,7 @@ export function CoverageView({
                     trailing={<ArrowUpRight />}
                     onClick={() => navigate(paths.chain(item.chain))}
                   >
-                    Chain
+                    {t('coverage.chain')}
                   </Button>
                 </>
               }

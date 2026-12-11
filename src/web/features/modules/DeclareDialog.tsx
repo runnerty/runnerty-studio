@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, Cog, PackagePlus, Zap } from 'lucide-react';
 import type { ModuleInfo } from '../../../shared/api.ts';
@@ -10,6 +11,7 @@ import { useConfigEditor } from '../chain-editor/useChainEditor.ts';
 import { FormEnvProvider, Note, SchemaForm } from '../forms/index.ts';
 import { configHintsFor } from '../forms/hints/config/index.ts';
 import { DECLARATION_ID, SECTION_OF_KIND, envNamesIn, setInValue, shortModuleName } from '../config/model.tsx';
+import { useT } from '../../i18n/index.ts';
 
 export const KIND_ICON: Record<ConfigKind, typeof Cog> = { executor: Cog, notifier: Bell, trigger: Zap };
 
@@ -56,6 +58,8 @@ export interface DeclareDialogProps {
  * config (`addConfigDeclaration`), saved with the rest.
  */
 export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link }: DeclareDialogProps) {
+  const t = useT('modules');
+  const common = useT('common');
   const project = useProject();
   const editor = useConfigEditor();
   const modules = useMemo(
@@ -93,11 +97,11 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
   }, [open, module?.type]);
 
   const idProblem = !id
-    ? 'Give it an id: the plan names it in exec.id, notifications or triggers.'
+    ? t('declare.id.missing')
     : !DECLARATION_ID.test(id)
-      ? 'No spaces, quotes, "(", ")" or "@".'
-      : taken.includes(id)
-        ? `The config already declares the ${moduleKind} ${id}.`
+      ? t('declare.id.invalid')
+      : taken.includes(id) && moduleKind
+        ? t('declare.id.taken', { kind: moduleKind, id })
         : null;
   const missingEnv = envNamesIn(draft).filter(name => !envNames.includes(name));
   const writable = Boolean(editor?.writable);
@@ -109,9 +113,9 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
     const target = `/config#${SECTION_OF_KIND[moduleKind]}/${encodeURIComponent(id)}`;
     toast({
       tone: 'success',
-      title: `Declared ${id}`,
-      description: 'In config.json, unsaved: save to write it.',
-      ...(link ? { action: { label: 'Open in Config', onClick: () => navigate(target) } } : {})
+      title: t('declare.done', { id }),
+      description: t('declare.done.description'),
+      ...(link ? { action: { label: t('declare.openInConfig'), onClick: () => navigate(target) } } : {})
     });
     onOpenChange(false);
     onDeclared?.(moduleKind, id);
@@ -119,23 +123,26 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
 
   const Icon = moduleKind ? KIND_ICON[moduleKind] : PackagePlus;
   const kindWord = kind ?? 'module';
+  const linkTo = (text: ReactNode) => <a href={paths.modules()}>{text}</a>;
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
       icon={<Icon />}
-      title={module ? `Declare ${shortModuleName(module.name)}` : `Declare an ${kindWord}`}
+      title={
+        module ? t('declare.title', { name: shortModuleName(module.name) }) : t(`declare.title.${kindWord}` as const)
+      }
       description={
         module
-          ? `${module.name} ${module.version}: the settings every ${moduleKind} of this id uses. The plan can override them.`
-          : 'Pick an installed module, give it an id, and fill in its settings.'
+          ? t('declare.description', { module: module.name, version: module.version, kind: moduleKind ?? '' })
+          : t('declare.pick')
       }
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={() => onOpenChange(false)}>{common('action.cancel')}</Button>
           <Button variant="primary" disabled={!module || Boolean(idProblem) || !writable} onClick={declare}>
-            Declare
+            {t('declare.button')}
           </Button>
         </>
       }
@@ -144,25 +151,20 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
         <EmptyState
           compact
           icon={<PackagePlus />}
-          title={`No ${kind ?? 'Runnerty'} module installed`}
-          description={
-            <>
-              Add one from the official list in <a href={paths.modules()}>Modules</a>: it is installed in the project,
-              then declared here.
-            </>
-          }
+          title={t(`declare.none.${kindWord}` as const)}
+          description={t.rich('declare.none.description', { link: linkTo })}
         />
       ) : (
         <FormEnvProvider value={{ disabled: !writable, diagnostics: [] }}>
           <div className="flex flex-col gap-4">
-            {!writable && <Note tone="warning">config.json cannot be changed now (read only, or not valid JSON).</Note>}
+            {!writable && <Note tone="warning">{t('declare.readOnly')}</Note>}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-fg-2">Module</span>
+                <span className="text-xs font-medium text-fg-2">{t('declare.module')}</span>
                 <Select
-                  label="Module"
+                  label={t('declare.module')}
                   value={moduleType}
-                  placeholder="Pick an installed module"
+                  placeholder={t('declare.modulePlaceholder')}
                   onValueChange={setModuleType}
                   options={modules.map(item => ({
                     value: item.type,
@@ -173,7 +175,7 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
                 />
               </label>
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-fg-2">Id</span>
+                <span className="text-xs font-medium text-fg-2">{t('declare.id')}</span>
                 <Input
                   size="sm"
                   mono
@@ -192,14 +194,11 @@ export function DeclareDialog({ open, onOpenChange, kind, type, onDeclared, link
             {module && (
               <>
                 <p className="text-2xs text-fg-3">
-                  {module.sample?.length
-                    ? 'Prefilled from the sample of the module. Secrets come as @ENV(NAME): their values stay in .env.'
-                    : 'The module has no sample: fill in what it needs.'}
+                  {module.sample?.length ? t('declare.prefilled') : t('declare.noSample')}
                 </p>
                 {missingEnv.length > 0 && (
                   <Note tone="warning">
-                    Not in .env yet: {missingEnv.join(', ')}. Add {missingEnv.length === 1 ? 'it' : 'them'} to .env
-                    yourself (NAME=value); the Studio never writes .env.
+                    {t('declare.missingEnv', { count: missingEnv.length, names: missingEnv.join(', ') })}
                   </Note>
                 )}
                 <SchemaForm

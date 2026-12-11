@@ -15,21 +15,24 @@ import { ExpectEditor } from './ExpectEditor.tsx';
 import { AtField, CommitInput, JsonField, KvEditor, LevelToggle, Row, TextValue } from './fields.tsx';
 import { targetsOf } from './model.ts';
 import { SimulateEditor } from './SimulateEditor.tsx';
+import { useT } from '../../i18n/index.ts';
 
 export type EditorTab = 'case' | 'simulate' | 'expect';
 
 function SharedBadge({ shared }: { shared: boolean }) {
+  const t = useT('tests');
   if (!shared) return null;
   return (
-    <Tooltip content="Written outside tests: every case of the file has it unless it writes its own.">
+    <Tooltip content={t('editor.shared')}>
       <span tabIndex={0} className="inline-flex">
-        <Badge tone="outline">shared</Badge>
+        <Badge tone="outline">{t('word.shared')}</Badge>
       </span>
     </Tooltip>
   );
 }
 
 function CaseFields({ context }: { context: CaseContext }) {
+  const t = useT('tests');
   const { info, file, project } = context;
   const disabled = !context.writable;
   const [levels, setLevels] = useState<Record<string, TestLevel>>({});
@@ -62,7 +65,7 @@ function CaseFields({ context }: { context: CaseContext }) {
           {removable && info.effective[key] !== undefined && (
             <IconButton
               size="sm"
-              label={`Remove ${key}`}
+              label={t('word.remove', { key })}
               icon={<X />}
               disabled={disabled}
               onClick={() => set(key, [key], undefined)}
@@ -77,7 +80,7 @@ function CaseFields({ context }: { context: CaseContext }) {
   const targets = targetsOf(project);
   const target = info.target ?? '';
   const options =
-    targets.some(t => t.value === target) || !target ? targets : [...targets, { value: target, chain: target }];
+    targets.some(item => item.value === target) || !target ? targets : [...targets, { value: target, chain: target }];
   const chain = info.chain ? project.chains.find(c => c.id === info.chain) : undefined;
   const iterable = isObject(chain?.value) && chain.value.iterable !== undefined;
   const effective = info.effective;
@@ -86,35 +89,38 @@ function CaseFields({ context }: { context: CaseContext }) {
       <div className="flex flex-col gap-4 p-3">
         {field(
           'name',
-          'Name',
+          t('editor.name'),
           <CommitInput
             value={info.named ? info.name : ''}
             placeholder={info.name}
-            label="Name of the case"
+            label={t('editor.name.label')}
             disabled={disabled}
             onCommit={name => context.run(doc => renameCase(doc, info.index, name))}
           />,
-          'runnerty test --name finds a case by a part of its name.'
+          t('editor.name.help')
         )}
         {field(
           'chain',
-          'Chain',
+          t('editor.chain'),
           <Select
             size="sm"
-            label="Chain of the case"
+            label={t('editor.chain.label')}
             value={target}
             disabled={disabled}
             onValueChange={value => set('chain', ['chain'], value)}
-            options={options.map(t => ({ value: t.value, label: <span className="font-mono">{t.value}</span> }))}
+            options={options.map(item => ({
+              value: item.value,
+              label: <span className="font-mono">{item.value}</span>
+            }))}
             className="w-full"
           />,
-          info.forEach ? 'Runs only the rows of the for_each, with the rows given in item / items.' : undefined
+          info.forEach ? t('editor.chain.help') : undefined
         )}
         {field(
           'at',
           'at',
           <AtField value={effective.at} disabled={disabled} onChange={value => set('at', ['at'], value)} />,
-          'The date the run is scheduled for: @SCHEDULED_AT and CHAIN_SCHEDULED_AT.'
+          t('editor.at.help')
         )}
         {field(
           'custom_values',
@@ -123,8 +129,8 @@ function CaseFields({ context }: { context: CaseContext }) {
             value={isObject(effective.custom_values) ? effective.custom_values : undefined}
             disabled={disabled}
             newKey="NAME"
-            addLabel="Add a value"
-            empty="The chain's own values. Values here override them, as --custom_values does."
+            addLabel={t('editor.values.add')}
+            empty={t('editor.values.empty')}
             onChange={value => set('custom_values', ['custom_values'], value)}
             onSet={(key, value) => set('custom_values', ['custom_values', key], value)}
           />,
@@ -136,7 +142,7 @@ function CaseFields({ context }: { context: CaseContext }) {
             'input',
             'input',
             <JsonField value={effective.input} label="input" onChange={value => set('input', ['input'], value)} />,
-            'The list of iterations of an iterable chain.',
+            t('editor.input.help'),
             true
           )}
         {(info.forEach !== undefined || effective.item !== undefined) &&
@@ -144,7 +150,7 @@ function CaseFields({ context }: { context: CaseContext }) {
             'item',
             'item',
             <JsonField value={effective.item} label="item" onChange={value => set('item', ['item'], value)} />,
-            'One row for the for_each (or items for several).',
+            t('editor.item.help'),
             true
           )}
         {(info.forEach !== undefined || effective.items !== undefined) &&
@@ -152,19 +158,19 @@ function CaseFields({ context }: { context: CaseContext }) {
             'items',
             'items',
             <JsonField value={effective.items} label="items" onChange={value => set('items', ['items'], value)} />,
-            'The rows the for_each receives.',
+            t('editor.items.help'),
             true
           )}
         {field(
           'description',
-          'Description',
+          t('editor.description'),
           <TextValue
             value={typeof effective.description === 'string' ? effective.description : ''}
-            label="Description"
+            label={t('editor.description')}
             disabled={disabled}
             onChange={value => set('description', ['description'], value === '' ? undefined : value, true)}
           />,
-          'Free text: runnerty test does not read it.'
+          t('editor.description.help')
         )}
       </div>
     </FormEnvProvider>
@@ -186,6 +192,7 @@ export function CaseEditor({
   notSimulated?: string[];
   unknownSimulations?: { id: string; suggestion?: string }[];
 }) {
+  const t = useT('tests');
   const simulate = isObject(context.info.effective.simulate) ? context.info.effective.simulate : {};
   const expected = isObject(context.info.effective.expect) ? context.info.effective.expect : undefined;
   const asserted = expected
@@ -196,16 +203,16 @@ export function CaseEditor({
   return (
     <Tabs value={tab} onValueChange={value => onTabChange(value as EditorTab)} className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-2 py-1.5">
-        <TabsList aria-label="Edit the case">
-          <TabsTrigger value="case">Case</TabsTrigger>
+        <TabsList aria-label={t('editor.label')}>
+          <TabsTrigger value="case">{t('editor.case')}</TabsTrigger>
           <TabsTrigger value="simulate" count={Object.keys(simulate).length}>
-            Simulate
+            {t('editor.simulate')}
           </TabsTrigger>
           <TabsTrigger value="expect" count={asserted}>
-            Expect
+            {t('editor.expect')}
           </TabsTrigger>
         </TabsList>
-        {!context.writable && <Badge tone="outline">read only</Badge>}
+        {!context.writable && <Badge tone="outline">{t('word.readOnly')}</Badge>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <TabsContent value="case">

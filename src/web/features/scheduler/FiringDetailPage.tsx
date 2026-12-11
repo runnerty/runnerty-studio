@@ -26,7 +26,8 @@ import {
 } from '../../ui/index.ts';
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
-import { relative } from '../../lib/format.ts';
+import { number, relative } from '../../lib/format.ts';
+import { useT } from '../../i18n/index.ts';
 import { ChainCanvas } from '../canvas/index.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
 import { buildOverlay } from '../run/overlay.ts';
@@ -70,6 +71,7 @@ function StepState({ state }: { state: string }) {
 }
 
 function FiringGraph({ firing, steps }: { firing: Firing; steps: Parameters<typeof snapshotOfFiring>[1] }) {
+  const t = useT('scheduler');
   const editor = useChainEditor(firing.chain_id);
   const graph = editor?.graph ?? null;
   const overlay = useMemo(() => buildOverlay(snapshotOfFiring(firing, steps), graph), [firing, steps, graph]);
@@ -78,32 +80,28 @@ function FiringGraph({ firing, steps }: { firing: Firing; steps: Parameters<type
       <EmptyState
         compact
         icon={<Network />}
-        title="The graph is not available"
-        description={`The chain ${firing.chain_id} is not in the plan as it is now.`}
+        title={t('graph.unavailable')}
+        description={t('graph.notInPlan', { chain: firing.chain_id })}
       />
     );
   return (
     <CanvasBoundary
       fallback={
-        <EmptyState
-          compact
-          icon={<Network />}
-          title="The graph is not available"
-          description="The graph could not be drawn."
-        />
+        <EmptyState compact icon={<Network />} title={t('graph.unavailable')} description={t('graph.failed')} />
       }
     >
       <ChainCanvas
         chainId={firing.chain_id}
         readOnly
         overlay={overlay}
-        overlayNote={`Firing #${firing.id} · the last attempt of each process, from the registry`}
+        overlayNote={t('graph.note', { id: String(firing.id) })}
       />
     </CanvasBoundary>
   );
 }
 
 export function FiringDetailPage({ id: idText }: { id: string }) {
+  const t = useT('scheduler');
   useSchedulerEvents();
   const id = Number(idText);
   const valid = Number.isInteger(id) && id > 0;
@@ -122,25 +120,25 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
 
   const header = (
     <PageHeader
-      title={firing ? `Firing #${firing.id}` : `Firing #${idText}`}
+      title={t('detail.title', { id: firing ? String(firing.id) : idText })}
       aside={firing ? <FiringState state={firing.state} reason={firing.reason} /> : undefined}
       description={
-        firing ? (
-          <>
-            <span className="font-mono">{firing.chain_id}</span> scheduled at{' '}
-            {stamp(firing.scheduled_at, firing.tz ?? undefined)} ({relative(firing.scheduled_at)}) ·{' '}
-            {helpOf(firing.state, firing.reason)}
-          </>
-        ) : (
-          'A firing of the durable registry.'
-        )
+        firing
+          ? t.rich('detail.description', {
+              chain: firing.chain_id,
+              at: stamp(firing.scheduled_at, firing.tz ?? undefined),
+              relative: relative(firing.scheduled_at),
+              help: helpOf(firing.state, firing.reason),
+              mono: text => <span className="font-mono">{text}</span>
+            })
+          : t('detail.descriptionNone')
       }
-      toolbar={<Button onClick={() => navigate(paths.scheduler({ tab: 'firings' }))}>All firings</Button>}
+      toolbar={<Button onClick={() => navigate(paths.scheduler({ tab: 'firings' }))}>{t('action.allFirings')}</Button>}
       actions={
         firing ? (
           <>
             <Button trailing={<ArrowUpRight />} onClick={() => navigate(paths.chain(firing.chain_id))}>
-              Open chain
+              {t('action.openChain')}
             </Button>
             {isMissed(firing) && (
               <Button
@@ -154,7 +152,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
                   })
                 }
               >
-                Run again…
+                {t('action.runAgain')}
               </Button>
             )}
             {finished && (
@@ -163,7 +161,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
                 icon={<RotateCcw />}
                 onClick={() => setRecover(true)}
               >
-                Recover…
+                {t('action.recover')}
               </Button>
             )}
           </>
@@ -179,8 +177,8 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
         <Card>
           <EmptyState
             icon={<CircleAlert />}
-            title="Not a firing"
-            description={`"${idText}" is not the id of a firing.`}
+            title={t('detail.invalid.title')}
+            description={t('detail.invalid.description', { id: idText })}
           />
         </Card>
       </Page>
@@ -213,9 +211,11 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
         <Card>
           <EmptyState
             icon={<CircleAlert />}
-            title="This firing is not in the registry"
-            description="It may have been removed by the retention (finished firings older than general.scheduler.retention), or it is older than the newest 1,000."
-            actions={<Button onClick={() => navigate(paths.scheduler({ tab: 'firings' }))}>All firings</Button>}
+            title={t('detail.notFound.title')}
+            description={t('detail.notFound.description', { max: 1000 })}
+            actions={
+              <Button onClick={() => navigate(paths.scheduler({ tab: 'firings' }))}>{t('action.allFirings')}</Button>
+            }
           />
         </Card>
       </Page>
@@ -227,10 +227,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
       {header}
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="flex min-h-[420px] flex-col overflow-hidden">
-          <CardHeader
-            title="On the graph"
-            description="The last attempt of each process; rows of a for_each aggregated. A process with no step in the registry has no state."
-          />
+          <CardHeader title={t('graph.title')} description={t('graph.description')} />
           <div className="relative min-h-[360px] flex-1 border-t border-line">
             {steps.isLoading ? (
               <Skeleton className="m-4 h-80" />
@@ -240,36 +237,40 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
           </div>
         </Card>
         <Card>
-          <CardHeader title="Firing" />
+          <CardHeader title={t('detail.card')} />
           <div className="px-4 pb-3">
             <KeyValue
               labelWidth="w-28"
               items={[
-                { key: 'chain', label: 'Chain', value: firing.chain_id, mono: true },
-                { key: 'schedule', label: 'Schedule', value: firing.schedule_key, mono: true },
+                { key: 'chain', label: t('col.chain'), value: firing.chain_id, mono: true },
+                { key: 'schedule', label: t('col.schedule'), value: firing.schedule_key, mono: true },
                 ...(firing.expression
                   ? [
                       {
                         key: 'expr',
-                        label: 'Expression',
+                        label: t('col.expression'),
                         value: `${firing.expression}${firing.tz ? ` (${firing.tz})` : ''}`,
                         mono: true
                       }
                     ]
                   : []),
-                { key: 'origin', label: 'Origin', value: originText(firing) },
-                { key: 'attempt', label: 'Attempt', value: firing.attempt },
-                { key: 'started', label: 'Started', value: stamp(firing.started_at) || '—' },
-                { key: 'finished', label: 'Finished', value: stamp(firing.finished_at) || '—' },
-                { key: 'duration', label: 'Duration', value: seconds(firing.started_at, firing.finished_at) || '—' },
-                ...(firing.queue ? [{ key: 'queue', label: 'Queue', value: firing.queue, mono: true }] : []),
+                { key: 'origin', label: t('col.origin'), value: originText(firing) },
+                { key: 'attempt', label: t('col.attempt'), value: number(firing.attempt) },
+                { key: 'started', label: t('col.started'), value: stamp(firing.started_at) || '—' },
+                { key: 'finished', label: t('col.finished'), value: stamp(firing.finished_at) || '—' },
+                {
+                  key: 'duration',
+                  label: t('col.duration'),
+                  value: seconds(firing.started_at, firing.finished_at) || '—'
+                },
+                ...(firing.queue ? [{ key: 'queue', label: t('col.queue'), value: firing.queue, mono: true }] : []),
                 {
                   key: 'deadline',
-                  label: 'Deadline',
+                  label: t('col.deadline'),
                   value: firing.deadline_missed ? (
-                    <Badge tone="error">missed</Badge>
+                    <Badge tone="error">{t('deadline.missed')}</Badge>
                   ) : firing.deadline_missed === 0 ? (
-                    'met'
+                    t('deadline.met')
                   ) : (
                     '—'
                   )
@@ -282,9 +283,9 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
 
       <Card>
         <CardHeader
-          title="Steps"
-          description="One row per attempt of a process, rows of a for_each included, as runnerty scheduler steps gives them."
-          actions={<Badge>{rows.length}</Badge>}
+          title={t('steps.title')}
+          description={t('steps.description')}
+          actions={<Badge>{number(rows.length)}</Badge>}
         />
         {steps.isLoading ? (
           <div className="flex flex-col gap-2 px-4 pb-4">
@@ -296,27 +297,27 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
             compact
             tone="error"
             icon={<CircleAlert />}
-            title="The steps could not be read"
+            title={t('steps.unreadable')}
             description={steps.data.error}
           />
         ) : !rows.length ? (
           <EmptyState
             compact
             icon={<Network />}
-            title="No steps"
-            description="Nothing ran in this firing (or the history is off: general.scheduler.history false)."
+            title={t('steps.empty.title')}
+            description={t('steps.empty.description')}
           />
         ) : (
-          <Table aria-label="Steps of the firing">
+          <Table aria-label={t('steps.table')}>
             <THead>
               <tr>
-                <Th>Process</Th>
-                <Th align="right">Attempt</Th>
-                <Th>State</Th>
-                <Th>Started</Th>
-                <Th align="right">Seconds</Th>
-                <Th>Queue wait</Th>
-                <Th>Error</Th>
+                <Th>{t('col.process')}</Th>
+                <Th align="right">{t('col.attempt')}</Th>
+                <Th>{t('col.state')}</Th>
+                <Th>{t('col.started')}</Th>
+                <Th align="right">{t('col.seconds')}</Th>
+                <Th>{t('col.queueWait')}</Th>
+                <Th>{t('col.error')}</Th>
               </tr>
             </THead>
             <TBody>
@@ -327,7 +328,9 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
                       <>
                         {forEach !== step.process_id && <span className="text-fg-3">{forEach} › </span>}
                         {step.process_id}
-                        <span className="ml-1.5 font-sans text-2xs text-fg-3">row {row}</span>
+                        <span className="ml-1.5 font-sans text-2xs text-fg-3">
+                          {t('steps.row', { row: String(row ?? '') })}
+                        </span>
                       </>
                     ) : (
                       step.process_id
@@ -360,9 +363,9 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
 
       <Card>
         <CardHeader
-          title="Files"
-          description="Files declared in the processes' files, where this firing wrote them, and whether they are still there (general.files.retention removes them)."
-          actions={<Badge>{fileRows.length}</Badge>}
+          title={t('files.title')}
+          description={t('files.description')}
+          actions={<Badge>{number(fileRows.length)}</Badge>}
         />
         {files.isLoading ? (
           <Skeleton className="mx-4 mb-4 h-8" />
@@ -370,18 +373,18 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
           <EmptyState
             compact
             icon={<FileText />}
-            title="No files"
-            description="No process of this firing declared a file."
+            title={t('files.empty.title')}
+            description={t('files.empty.description')}
           />
         ) : (
-          <Table aria-label="Files of the firing">
+          <Table aria-label={t('files.table')}>
             <THead>
               <tr>
-                <Th>Process</Th>
-                <Th>File</Th>
-                <Th align="right">Size</Th>
-                <Th>Now</Th>
-                <Th>Path</Th>
+                <Th>{t('col.process')}</Th>
+                <Th>{t('col.file')}</Th>
+                <Th align="right">{t('col.size')}</Th>
+                <Th>{t('col.now')}</Th>
+                <Th>{t('col.path')}</Th>
               </tr>
             </THead>
             <TBody>
@@ -389,7 +392,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
                 <Tr key={`${f.process}${f.name}${f.path}`}>
                   <Td mono className="text-fg">
                     {f.process}
-                    {f.state === 'kept' && <span className="ml-1 font-sans text-2xs text-fg-3">(kept)</span>}
+                    {f.state === 'kept' && <span className="ml-1 font-sans text-2xs text-fg-3">{t('files.kept')}</span>}
                   </Td>
                   <Td mono>{f.name}</Td>
                   <Td align="right" className="tabular">
@@ -399,9 +402,9 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
                     {f.exists === undefined ? (
                       <span className="text-fg-3">—</span>
                     ) : f.exists ? (
-                      <Badge tone="success">there</Badge>
+                      <Badge tone="success">{t('files.there')}</Badge>
                     ) : (
-                      <Badge tone="warning">not there</Badge>
+                      <Badge tone="warning">{t('files.notThere')}</Badge>
                     )}
                   </Td>
                   <Td mono className="max-w-[560px] truncate" title={f.path}>

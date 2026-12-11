@@ -1,10 +1,18 @@
 import { BellOff, Plus, Undo2, Wand2, X } from 'lucide-react';
 import { isObject, type JsonPath } from '../../../shared/jsonedit.ts';
 import type { ModuleRef } from '../../../shared/model/index.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { IconButton, Select, Tooltip, cn } from '../../ui/index.ts';
 import { useProject } from '../../client/queries.ts';
 import { FieldFrame, JsonWidget, Note, SchemaForm, hintsFor, useFormEnv } from '../forms/index.ts';
-import { closest, schemaFromValue, shortValue, useElement, type InheritedNotifications } from './model.ts';
+import {
+  closest,
+  inheritedWhere,
+  schemaFromValue,
+  shortValue,
+  useElement,
+  type InheritedNotifications
+} from './model.ts';
 import { LinkButton, Muted, Section } from './parts.tsx';
 
 export const PROCESS_EVENTS = [
@@ -22,20 +30,25 @@ export const PROCESS_EVENTS = [
 ];
 export const CHAIN_EVENTS = ['on_start', 'on_end', 'on_fail', 'on_retry', 'on_queue', 'on_deadline'];
 
-const EVENT_HELP: Record<string, string> = {
-  on_start: 'When it starts.',
-  on_end: 'When it ends well.',
-  on_fail: 'When it fails (each attempt, unless only the last fail).',
-  on_retry: 'Before each retry.',
-  on_timeout: 'When its timeout stops it.',
-  on_queue: 'When it starts waiting for its queue.',
-  on_ignore: 'When it is left out (dependencies or when).',
-  on_waiting_dependencies: 'When it waits for its dependencies.',
-  on_start_childs: 'When the rows (or chains) it starts begin.',
-  on_end_childs: 'When the rows it started end.',
-  on_fail_childs: 'Once, when rows it started failed.',
-  on_deadline: 'When a deadline or the deadline of a trigger is missed.'
-};
+const EVENT_HELP = {
+  on_start: 'event.on_start',
+  on_end: 'event.on_end',
+  on_fail: 'event.on_fail',
+  on_retry: 'event.on_retry',
+  on_timeout: 'event.on_timeout',
+  on_queue: 'event.on_queue',
+  on_ignore: 'event.on_ignore',
+  on_waiting_dependencies: 'event.on_waiting_dependencies',
+  on_start_childs: 'event.on_start_childs',
+  on_end_childs: 'event.on_end_childs',
+  on_fail_childs: 'event.on_fail_childs',
+  on_deadline: 'event.on_deadline'
+} as const;
+
+/** When an event is sent, in a sentence (undefined for a name that is not an event). */
+function eventHelp(event: string): string | undefined {
+  return Object.hasOwn(EVENT_HELP, event) ? getT('inspector')(EVENT_HELP[event as keyof typeof EVENT_HELP]) : undefined;
+}
 
 /**
  * Notifications per event, as they take effect: the element's own, or the ones it inherits (from the chain's
@@ -48,7 +61,7 @@ export function NotificationsEditor({
   path,
   events,
   inherited,
-  title = 'Notifications'
+  title
 }: {
   /** Path of the `notifications` object inside the element. */
   path: JsonPath;
@@ -56,8 +69,10 @@ export function NotificationsEditor({
   inherited: Record<string, InheritedNotifications>;
   title?: string;
 }) {
+  const t = useT('inspector');
   const { editor, base, value, set } = useElement();
   const { disabled } = useFormEnv();
+  const heading = title ?? t('notify.title');
   const notifications = valueIn(value, path);
   const own = isObject(notifications) ? notifications : {};
   const notifiers = editor.project.config.notifiers;
@@ -66,32 +81,28 @@ export function NotificationsEditor({
   );
   const free = events.filter(event => !shown.includes(event));
   const setEvent = (event: string, next: unknown, label?: string) =>
-    set([...path, event], next, label ?? `Edit ${event}`);
+    set([...path, event], next, label ?? t('undo.edit', { name: event }));
   const renameEvent = (event: string, to: string) =>
     editor.apply(
       {
         ok: true,
         edits: [{ op: 'renameKey', path: [...editor.doc.path, ...base, ...path, event], key: to }],
-        summary: `Renamed the event ${event} to ${to}.`
+        summary: t('notify.renamed', { from: event, to })
       },
-      { label: `Rename ${event} to ${to}` }
+      { label: t('rename.to', { from: event, to }) }
     );
   const effective = shown.filter(event => events.includes(event) && effectiveList(own[event], inherited[event]) > 0);
 
   return (
     <Section
-      title={title}
+      title={heading}
       path={path.join('.')}
-      description={
-        shown.length > 0
-          ? `${effective.length} ${effective.length === 1 ? 'event sends' : 'events send'} notifications.`
-          : undefined
-      }
+      description={shown.length > 0 ? t('notify.effective', { count: effective.length }) : undefined}
     >
       {notifications !== undefined && !isObject(notifications) && (
-        <JsonWidget value={notifications} label={title} onChange={next => set(path, next)} />
+        <JsonWidget value={notifications} label={heading} onChange={next => set(path, next)} />
       )}
-      {shown.length === 0 && <Muted>No notifications, here or inherited.</Muted>}
+      {shown.length === 0 && <Muted>{t('notify.none')}</Muted>}
       {shown.map(event => (
         <EventBlock
           key={event}
@@ -117,13 +128,13 @@ export function NotificationsEditor({
         <Select
           key={shown.join(',')}
           size="sm"
-          label="Add event"
-          placeholder="Add event…"
+          label={t('notify.addEvent')}
+          placeholder={t('notify.addEventPlaceholder')}
           icon={<Plus />}
           disabled={disabled}
           value={undefined}
           onValueChange={event => setEvent(event, [newNotification(notifiers)])}
-          options={free.map(event => ({ value: event, label: event, hint: EVENT_HELP[event] }))}
+          options={free.map(event => ({ value: event, label: event, hint: eventHelp(event) }))}
           className="w-full"
         />
       )}
@@ -168,29 +179,40 @@ function EventBlock({
   onSet: (next: unknown, label?: string) => void;
   onRename: (to: string) => void;
 }) {
+  const t = useT('inspector');
   const { disabled } = useFormEnv();
   const list = Array.isArray(own) ? own : undefined;
   const silenced = list?.length === 0;
   const fromDefaults = own === undefined && inherited;
   const inheritedList = inherited && Array.isArray(inherited.list) ? inherited.list : undefined;
   const inheritedSilent = inheritedList?.length === 0;
+  const where = inherited ? inheritedWhere(inherited.where) : '';
   return (
-    <div data-field-path={path.join('.')} className="flex flex-col gap-1.5" aria-label={`Event ${event}`} role="group">
+    <div
+      data-field-path={path.join('.')}
+      className="flex flex-col gap-1.5"
+      aria-label={t('event.label', { event })}
+      role="group"
+    >
       <div className="flex min-h-6 items-center gap-1.5">
         <span className={cn('font-mono text-[11.5px] font-medium', known ? 'text-fg' : 'text-warning')}>{event}</span>
         {fromDefaults ? (
-          <Tooltip content={`Inherited from ${inherited.where}`}>
-            <span className="truncate text-2xs text-fg-3">from {inherited.from}</span>
+          <Tooltip content={t('event.inheritedFrom', { where })}>
+            <span className="truncate text-2xs text-fg-3">
+              {t(inherited.from === 'chain' ? 'event.fromChain' : 'event.fromConfig')}
+            </span>
           </Tooltip>
         ) : silenced ? (
           <span className="flex items-center gap-1 text-2xs text-fg-3">
-            <BellOff className="size-3" /> silenced
+            <BellOff className="size-3" /> {t('event.silenced')}
           </span>
         ) : (
           known &&
           own !== undefined && (
             <span className="truncate text-2xs text-fg-3">
-              {inherited ? `set here · overrides ${inherited.from}` : 'set here'}
+              {inherited
+                ? t(inherited.from === 'chain' ? 'event.overridesChain' : 'event.overridesConfig')
+                : t('event.setHere')}
             </span>
           )
         )}
@@ -199,18 +221,18 @@ function EventBlock({
             <>
               <LinkButton
                 disabled={disabled}
-                onClick={() => onSet(structuredClone(inherited.list), `Override ${event}`)}
-                title="Copy them into this element, to edit them here"
+                onClick={() => onSet(structuredClone(inherited.list), t('event.overrideUndo', { event }))}
+                title={t('event.overrideHint')}
               >
-                Override
+                {t('inherit.override')}
               </LinkButton>
               {!inheritedSilent && (
                 <LinkButton
                   disabled={disabled}
-                  onClick={() => onSet([], `Silence ${event}`)}
-                  title="Write [] so nothing is sent"
+                  onClick={() => onSet([], t('event.silenceUndo', { event }))}
+                  title={t('event.silenceHint')}
                 >
-                  Silence
+                  {t('event.silence')}
                 </LinkButton>
               )}
             </>
@@ -218,20 +240,20 @@ function EventBlock({
           {own !== undefined && inherited && known && (
             <LinkButton
               disabled={disabled}
-              onClick={() => onSet(undefined, `Restore inheritance of ${event}`)}
-              title={`Remove ${event} from this element: the one of ${inherited.where} applies again`}
+              onClick={() => onSet(undefined, t('event.restoreUndo', { event }))}
+              title={t('event.restoreHint', { event, where })}
             >
               <Undo2 />
-              Restore inheritance
+              {t('event.restore')}
             </LinkButton>
           )}
           {own !== undefined && !(inherited && known) && (
             <IconButton
               size="sm"
-              label={`Remove ${event}`}
+              label={t('remove', { name: event })}
               icon={<X />}
               disabled={disabled}
-              onClick={() => onSet(undefined, `Remove ${event}`)}
+              onClick={() => onSet(undefined, t('undo.remove', { name: event }))}
               className="size-6 text-fg-3"
             />
           )}
@@ -240,28 +262,24 @@ function EventBlock({
       {!known && (
         <Note tone="warning">
           <span>
-            {event} is not an event of this element: it is never sent.
-            {suggestion ? ` Did you mean ${suggestion}?` : ''}
+            {t('event.unknown', { event })}
+            {suggestion ? ` ${t('event.didYouMean', { name: suggestion })}` : ''}
           </span>
           {suggestion && (
             <span className="mt-1 flex">
               <LinkButton tone="accent" disabled={disabled} onClick={() => onRename(suggestion)}>
                 <Wand2 />
-                Fix: rename to {suggestion}
+                {t('event.fix', { name: suggestion })}
               </LinkButton>
             </span>
           )}
         </Note>
       )}
-      {silenced && inherited && (
-        <Muted>
-          Nothing is sent: it hides the {event} of {inherited.where}.
-        </Muted>
-      )}
-      {fromDefaults && inheritedSilent && <Muted>Silenced in {inherited.where}: nothing is sent.</Muted>}
+      {silenced && inherited && <Muted>{t('event.hides', { event, where })}</Muted>}
+      {fromDefaults && inheritedSilent && <Muted>{t('event.silencedIn', { where })}</Muted>}
       {fromDefaults && inheritedList && inheritedList.length > 0 && (
         // Inherited: the dashed border says it (not a dimmed text, which would not be readable).
-        <ul className="flex flex-col gap-1" aria-label={`Inherited from ${inherited.where}`}>
+        <ul className="flex flex-col gap-1" aria-label={t('event.inheritedFrom', { where })}>
           {inheritedList.map((item, index) => (
             <li key={index} className="rounded-control border border-dashed border-line-strong px-2 py-1.5 text-2xs">
               <span className="font-mono text-fg-2">{isObject(item) ? String(item.id) : '?'}</span>
@@ -275,9 +293,7 @@ function EventBlock({
           ))}
         </ul>
       )}
-      {fromDefaults && inherited.list !== undefined && !inheritedList && (
-        <Muted>Inherited as written in {inherited.where} (not a list).</Muted>
-      )}
+      {fromDefaults && inherited.list !== undefined && !inheritedList && <Muted>{t('event.notList', { where })}</Muted>}
       {own !== undefined && !list && <JsonWidget value={own} label={event} onChange={next => onSet(next)} />}
       {list?.map((item, index) => (
         <NotificationCard
@@ -296,7 +312,7 @@ function EventBlock({
           className="inline-flex h-6 items-center gap-1 self-start rounded-[6px] px-1.5 text-2xs font-medium text-fg-2 hover:bg-tile hover:text-fg disabled:opacity-40 [&_svg]:size-3"
         >
           <Plus />
-          Add notification
+          {t('event.addNotification')}
         </button>
       )}
     </div>
@@ -314,10 +330,12 @@ function NotificationCard({
   notifiers: ModuleRef[];
   onRemove: () => void;
 }) {
+  const t = useT('inspector');
   const { set } = useElement();
   const { disabled } = useFormEnv();
   const project = useProject();
-  if (!isObject(item)) return <JsonWidget value={item} label="Notification" onChange={next => set(path, next)} />;
+  if (!isObject(item))
+    return <JsonWidget value={item} label={t('notification.label')} onChange={next => set(path, next)} />;
   const id = typeof item.id === 'string' ? item.id : '';
   const type = notifiers.find(notifier => notifier.id === id)?.type ?? null;
   const module = type ? project.data?.modules.find(candidate => candidate.type === type) : undefined;
@@ -328,16 +346,16 @@ function NotificationCard({
     hint: notifier.type?.replace('@runnerty-notifier-', '')
   }));
   if (id && !notifiers.some(notifier => notifier.id === id))
-    options.push({ value: id, label: `${id} (not in config)`, hint: undefined });
+    options.push({ value: id, label: t('notInConfig', { id }), hint: undefined });
   return (
     <div className={cn('flex flex-col gap-2.5 rounded-control border border-line bg-tile/40 p-2.5')}>
       <div className="flex items-center gap-1">
-        <FieldFrame label="Notifier" path={[...path, 'id']} className="min-w-0 flex-1">
+        <FieldFrame label={t('notification.notifier')} path={[...path, 'id']} className="min-w-0 flex-1">
           {ids => (
             <Select
               id={ids.id}
               size="sm"
-              label="Notifier"
+              label={t('notification.notifier')}
               value={id || undefined}
               disabled={disabled}
               onValueChange={next => set([...path, 'id'], next)}
@@ -348,7 +366,7 @@ function NotificationCard({
         </FieldFrame>
         <IconButton
           size="sm"
-          label="Remove notification"
+          label={t('notification.remove')}
           icon={<X />}
           onClick={onRemove}
           disabled={disabled}

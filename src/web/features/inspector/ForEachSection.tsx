@@ -1,33 +1,35 @@
 import { isObject, pathToString } from '../../../shared/jsonedit.ts';
 import { editForEach, type ForEachChange, type GraphNode } from '../../../shared/model/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { SegmentedControl } from '../../ui/index.ts';
 import { FieldFrame, JsonWidget, KeyValueWidget, Note, NumberWidget, PlainInput, useFormEnv } from '../forms/index.ts';
 import { ProcessSelect } from './conditions/ConditionBuilder.tsx';
 import { useElement } from './model.ts';
 import { Muted, Section } from './parts.tsx';
 
-const ON_ERROR: Record<string, string> = {
-  abort: 'A failed row stops the rest from starting; the chain fails (the default).',
-  continue: 'Every row runs; the chain fails at the end if a row failed.',
-  ignore: 'Every row runs; the chain goes on as if all ended well.'
-};
+const ON_ERROR = {
+  abort: 'forEach.onError.abort',
+  continue: 'forEach.onError.continue',
+  ignore: 'forEach.onError.ignore'
+} as const;
 
 /** The header of a for_each (`from`, `item_key`, `max_parallel`, `on_error`, `alias`) through `editForEach`. */
 export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: GraphNode[] }) {
+  const t = useT('inspector');
   const { editor, base, value, set } = useElement();
   const { disabled } = useFormEnv();
   const forEach = value.for_each;
   if (!isObject(forEach)) {
     return (
-      <Section title="For each row" path="for_each">
-        <Note tone="warning">for_each is not an object: edit it as JSON.</Note>
+      <Section title={t('forEach.title')} path="for_each">
+        <Note tone="warning">{t('forEach.notObject')}</Note>
         <JsonWidget value={forEach} label="for_each" onChange={next => set(['for_each'], next)} />
       </Section>
     );
   }
   const change = (key: keyof ForEachChange, next: ForEachChange[keyof ForEachChange]) =>
     editor.apply(editForEach(editor.doc, nodeKey, { [key]: next } as ForEachChange), {
-      label: `Edit for_each.${key}`,
+      label: t('undo.edit', { name: `for_each.${key}` }),
       coalesceKey: `field:${editor.file.id}:${pathToString([...editor.doc.path, ...base, 'for_each', key])}`
     });
   // `from`: a plain process of the main chain (not a for_each, not itself).
@@ -40,22 +42,25 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
   const alias = isObject(forEach.alias) ? forEach.alias : undefined;
   return (
     <Section
-      title="For each row"
+      title={t('forEach.title')}
       path="for_each"
-      description={
-        <>
-          Runs once per row of the data output of {from || 'its from process'}. Read a field with{' '}
-          <code className="font-mono text-fg-2">@ITEM(field)</code>.
-        </>
-      }
+      description={t.rich('forEach.description', {
+        from: from || t('forEach.itsFrom'),
+        code: text => <code className="font-mono text-fg-2">{text}</code>
+      })}
     >
-      <FieldFrame label="Rows from" path={['for_each', 'from']} required missing={!from}>
+      <FieldFrame label={t('forEach.from')} path={['for_each', 'from']} required missing={!from}>
         {() => (
-          <ProcessSelect label="Rows from" value={from} processes={sources} onChange={next => change('from', next)} />
+          <ProcessSelect
+            label={t('forEach.from')}
+            value={from}
+            processes={sources}
+            onChange={next => change('from', next)}
+          />
         )}
       </FieldFrame>
       <div className="grid grid-cols-2 gap-3">
-        <FieldFrame label="Item key" path={['for_each', 'item_key']} help="Field that names a row in logs.">
+        <FieldFrame label={t('forEach.itemKey')} path={['for_each', 'item_key']} help={t('forEach.itemKeyHelp')}>
           {ids => (
             <PlainInput
               id={ids.id}
@@ -66,12 +71,12 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
             />
           )}
         </FieldFrame>
-        <FieldFrame label="Rows at once" path={['for_each', 'max_parallel']} help="Empty: one after another.">
+        <FieldFrame label={t('forEach.parallel')} path={['for_each', 'max_parallel']} help={t('forEach.parallelHelp')}>
           {ids => (
             <NumberWidget
               id={ids.id}
               describedBy={ids.describedBy}
-              label="Rows at once"
+              label={t('forEach.parallel')}
               value={forEach.max_parallel}
               integer
               placeholder="1"
@@ -81,11 +86,11 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
           )}
         </FieldFrame>
       </div>
-      <FieldFrame label="If a row fails" path={['for_each', 'on_error']}>
+      <FieldFrame label={t('forEach.onError')} path={['for_each', 'on_error']}>
         {() => (
           <div className="flex flex-col gap-1.5">
             <SegmentedControl
-              label="If a row fails"
+              label={t('forEach.onError')}
               size="sm"
               fill
               value={onError ?? ''}
@@ -93,28 +98,25 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
               options={['abort', 'continue', 'ignore'].map(item => ({ value: item, label: item, disabled }))}
             />
             <Muted>
-              {onError === undefined && <span className="text-fg-3">Default · </span>}
-              {ON_ERROR[onError ?? 'abort'] ?? `"${String(onError)}" is not a value the engine reads.`}
+              {onError === undefined && <span className="text-fg-3">{t('forEach.default')} · </span>}
+              {Object.hasOwn(ON_ERROR, onError ?? 'abort')
+                ? t(ON_ERROR[(onError ?? 'abort') as keyof typeof ON_ERROR])
+                : t('forEach.onError.unknown', { value: String(onError) })}
             </Muted>
           </div>
         )}
       </FieldFrame>
-      <FieldFrame
-        label="Aliases"
-        path={['for_each', 'alias']}
-        deep
-        help={<>A value name for a row field, also readable as @GV(NAME).</>}
-      >
+      <FieldFrame label={t('forEach.aliases')} path={['for_each', 'alias']} deep help={t('forEach.aliasesHelp')}>
         {() => (
           <KeyValueWidget
             value={alias}
             onSet={(key, next) => change('alias', { ...(alias ?? {}), [key]: next })}
             onReplace={next => change('alias', next ?? null)}
-            keyLabel="Value name"
-            valueLabel="Row field"
-            addLabel="Add alias"
+            keyLabel={t('forEach.valueName')}
+            valueLabel={t('forEach.rowField')}
+            addLabel={t('forEach.addAlias')}
             newKey="VALUE_NAME"
-            empty="No aliases."
+            empty={t('forEach.noAliases')}
           />
         )}
       </FieldFrame>

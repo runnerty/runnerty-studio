@@ -34,6 +34,7 @@ import { navigate, paths } from '../../app/router.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { useChains } from '../../store/project.ts';
 import { localTimeZone, zoneName } from '../../lib/format.ts';
+import { useT } from '../../i18n/index.ts';
 import { useChainRows } from '../chains/model.ts';
 import { StartsCell } from '../chains/ChainsTable.tsx';
 import { useHasDrafts, useOccurrences } from './api.ts';
@@ -49,6 +50,7 @@ import {
   daysOf,
   isKey,
   isValidZone,
+  periodHeading,
   periodLabel,
   shift,
   spanOf,
@@ -70,14 +72,15 @@ function tzParam(choice: ZoneChoice): string | undefined {
 }
 
 function NotScheduled() {
+  const t = useT('schedules');
   const { rows } = useChainRows(STEP);
   const unscheduled = rows.filter(r => !r.chain.triggers.some(t => t.kind === 'schedule'));
   if (!unscheduled.length) return null;
   return (
     <Card>
       <CardHeader
-        title="Not scheduled"
-        description="These chains do not depend on the date. How each one starts:"
+        title={t('notScheduled.title')}
+        description={t('notScheduled.description')}
         actions={<Badge>{unscheduled.length}</Badge>}
       />
       <ul className="flex flex-col divide-y divide-line border-t border-line">
@@ -110,6 +113,7 @@ export function SchedulesPage({
   date?: string;
   tz?: string;
 }) {
+  const t = useT('schedules');
   const status = useDocuments(s => s.status);
   const chains = useChains();
   const queryClient = useQueryClient();
@@ -171,35 +175,37 @@ export function SchedulesPage({
       ? [choice.tz]
       : [];
   const zoneOptions = [
-    { value: 'local', label: `Local · ${localTimeZone}`, hint: zoneName(new Date()) },
-    { value: 'chain', label: "Each chain's own zone" },
+    { value: 'local', label: t('zone.local', { zone: localTimeZone }), hint: zoneName(new Date()) },
+    { value: 'chain', label: t('zone.chain') },
     ...[...new Set([...chainZones, 'UTC', ...extraZone])]
       .filter(z => z !== localTimeZone)
       .map(z => ({ value: z, label: z, hint: zoneName(new Date(), z) }))
   ];
   const zoneText =
-    choice.kind === 'chain' ? "each chain's own zone" : choice.kind === 'zone' ? choice.tz : `${localTimeZone} (local)`;
-  const periodText =
-    view === 'day'
-      ? periodLabel('day', day)
-      : view === 'week'
-        ? `the week ${periodLabel('week', day)}`
-        : periodLabel('month', day);
+    choice.kind === 'chain'
+      ? t('zone.textChain')
+      : choice.kind === 'zone'
+        ? choice.tz
+        : t('zone.textLocal', { zone: localTimeZone });
+  const periodView = view === 'list' ? 'day' : view;
+  const period = periodLabel(periodView, day);
+  const computingText =
+    periodView === 'day'
+      ? t('period.computingDay', { period })
+      : periodView === 'week'
+        ? t('period.computingWeek', { period })
+        : t('period.computingMonth', { period });
   const busy = occurrences.isLoading || (occurrences.isFetching && !occurrences.isSuccess);
 
   return (
     <Page>
       <PageHeader
-        title="Schedules"
-        description={
-          view === 'list'
-            ? 'Next occurrences of every scheduled chain from now, as runnerty explain computes them.'
-            : 'Every occurrence of the period, computed by the project’s own engine, with calendars and deadlines.'
-        }
+        title={t('page.title')}
+        description={view === 'list' ? t('page.descriptionList') : t('page.descriptionPeriod')}
         toolbar={
           <>
             <SegmentedControl
-              label="View"
+              label={t('view.label')}
               value={view}
               onValueChange={v => go({ view: v })}
               options={[
@@ -208,7 +214,7 @@ export function SchedulesPage({
                   label: (
                     <>
                       <List />
-                      List
+                      {t('view.list')}
                     </>
                   )
                 },
@@ -217,7 +223,7 @@ export function SchedulesPage({
                   label: (
                     <>
                       <CalendarClock />
-                      Day
+                      {t('view.day')}
                     </>
                   )
                 },
@@ -226,7 +232,7 @@ export function SchedulesPage({
                   label: (
                     <>
                       <CalendarRange />
-                      Week
+                      {t('view.week')}
                     </>
                   )
                 },
@@ -235,7 +241,7 @@ export function SchedulesPage({
                   label: (
                     <>
                       <CalendarDays />
-                      Month
+                      {t('view.month')}
                     </>
                   )
                 }
@@ -245,26 +251,32 @@ export function SchedulesPage({
               <div className="flex items-center gap-1">
                 <IconButton
                   variant="ghost"
-                  label={`Previous ${view}`}
+                  label={
+                    view === 'day'
+                      ? t('nav.previousDay')
+                      : view === 'week'
+                        ? t('nav.previousWeek')
+                        : t('nav.previousMonth')
+                  }
                   icon={<ChevronLeft />}
                   onClick={() => go({ date: shift(view, day, -1) })}
                 />
                 <Button onClick={() => go({ date: todayKey(baseZone) })} disabled={days.includes(todayKey(baseZone))}>
-                  Today
+                  {t('nav.today')}
                 </Button>
                 <IconButton
                   variant="ghost"
-                  label={`Next ${view}`}
+                  label={view === 'day' ? t('nav.nextDay') : view === 'week' ? t('nav.nextWeek') : t('nav.nextMonth')}
                   icon={<ChevronRight />}
                   onClick={() => go({ date: shift(view, day, 1) })}
                 />
                 <span className="tabular ml-1.5 min-w-[150px] text-[13px] font-semibold text-fg" aria-live="polite">
-                  {periodLabel(view, day)}
+                  {periodHeading(view, day)}
                 </span>
               </div>
             )}
             <Select
-              label="Show times in"
+              label={t('zone.label')}
               className="w-[236px]"
               value={choice.kind === 'zone' ? choice.tz : choice.kind}
               onValueChange={v => go({ zone: choiceOf(v) })}
@@ -276,7 +288,7 @@ export function SchedulesPage({
           <>
             <IconButton
               variant="ghost"
-              label="Compute again"
+              label={t('action.computeAgain')}
               icon={<RefreshCw />}
               onClick={() => {
                 void queryClient.invalidateQueries({ queryKey: ['schedules'] });
@@ -284,7 +296,7 @@ export function SchedulesPage({
               }}
             />
             <Button icon={<Database />} onClick={() => navigate(paths.scheduler())}>
-              Registry
+              {t('action.registry')}
             </Button>
           </>
         }
@@ -295,10 +307,8 @@ export function SchedulesPage({
       ) : view === 'list' ? (
         <div className="flex min-w-0 flex-col gap-3">
           <p className="flex items-center gap-2 text-2xs text-fg-3">
-            <Badge>Computed from the saved files</Badge>
-            {hasDrafts
-              ? 'The editor has unsaved changes: the Day, Week and Month views can compute the draft.'
-              : 'The next occurrences from now, at most 100 per chain (the CLI’s limit).'}
+            <Badge>{t('source.savedFiles')}</Badge>
+            {hasDrafts ? t('list.hasDrafts') : t('list.cliLimit')}
           </p>
           <ListView chains={scheduled} zone={choice} focus={focus} />
         </div>
@@ -338,51 +348,51 @@ export function SchedulesPage({
               </div>
               <Legend
                 items={[
-                  { mark: <OccurrenceMark tone="accent" runs />, label: 'runs' },
-                  { mark: <OccurrenceMark tone="accent" runs={false} />, label: 'skipped (calendar, disabled)' },
-                  { mark: <DeadlineMark />, label: 'deadline due' },
+                  { mark: <OccurrenceMark tone="accent" runs />, label: t('legend.runs') },
+                  { mark: <OccurrenceMark tone="accent" runs={false} />, label: t('legend.skipped') },
+                  { mark: <DeadlineMark />, label: t('legend.deadlineDue') },
                   ...(view === 'day'
                     ? [
                         {
                           mark: (
                             <span className="inline-block h-1.5 w-3 rounded-b-[2px] border-x border-b border-warning/70" />
                           ),
-                          label: 'trigger deadline'
+                          label: t('legend.triggerDeadline')
                         },
-                        { mark: <span className="inline-block h-3 w-px bg-accent" />, label: 'now' }
+                        { mark: <span className="inline-block h-3 w-px bg-accent" />, label: t('legend.now') }
                       ]
                     : [])
                 ]}
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-2xs text-fg-3">Times in {zoneText}. Chip counts are the occurrences of the period.</p>
+              <p className="text-2xs text-fg-3">{t('period.timesIn', { zone: zoneText })}</p>
               {hasDrafts ? (
                 <span className="flex items-center gap-2 text-2xs text-fg-3">
                   <span className="size-1.5 rounded-full bg-fg" aria-hidden="true" />
-                  Unsaved changes · computed from
+                  {t('source.unsaved')}
                   <SegmentedControl
                     size="sm"
-                    label="Compute from"
+                    label={t('source.label')}
                     value={source}
                     onValueChange={setSource}
                     options={[
-                      { value: 'draft', label: 'the draft' },
-                      { value: 'saved', label: 'the saved files' }
+                      { value: 'draft', label: t('source.draft') },
+                      { value: 'saved', label: t('source.saved') }
                     ]}
                   />
                 </span>
               ) : (
-                <Badge>Computed from the saved files</Badge>
+                <Badge>{t('source.savedFiles')}</Badge>
               )}
             </div>
             {result && !result.error && !occurrences.isError && !busy && (
-              <CoverageLine lanes={lanes} period={periodText} source={effectiveSource} />
+              <CoverageLine lanes={lanes} view={periodView} period={period} source={effectiveSource} />
             )}
           </div>
           {busy ? (
             <div className="flex flex-col gap-2 border-t border-line p-4" aria-busy="true">
-              <p className="text-2xs text-fg-3">Computing every occurrence of {periodText}…</p>
+              <p className="text-2xs text-fg-3">{computingText}</p>
               {[0, 1, 2].map(i => (
                 <Skeleton key={i} className="h-12" />
               ))}
@@ -391,28 +401,28 @@ export function SchedulesPage({
             <EmptyState
               tone="error"
               icon={<TriangleAlert />}
-              title="The occurrences of this period could not be computed"
+              title={t('period.error.title')}
               description={
                 <>
                   {occurrences.error?.message ?? result?.error}
                   <br />
-                  Nothing is drawn: an empty calendar here would look like a period without runs.
+                  {t('period.error.description')}
                 </>
               }
-              actions={<Button onClick={() => void occurrences.refetch()}>Try again</Button>}
+              actions={<Button onClick={() => void occurrences.refetch()}>{t('period.error.retry')}</Button>}
             />
           ) : !lanes.length ? (
             <EmptyState
               icon={<CalendarClock />}
-              title="No chain has a schedule or a deadline"
-              description="The engine found no schedule trigger and no chain deadline in the plan."
+              title={t('period.empty.title')}
+              description={t('period.empty.description')}
             />
           ) : !visible.length ? (
             <EmptyState
               compact
               icon={<CalendarClock />}
-              title="Every chain is hidden"
-              description="Pick a chain above."
+              title={t('period.hidden.title')}
+              description={t('period.hidden.description')}
             />
           ) : view === 'day' ? (
             <DayView lanes={visible} day={day} highlight={focus} />

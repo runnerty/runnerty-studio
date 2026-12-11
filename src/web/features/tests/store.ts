@@ -9,6 +9,7 @@ import type { ProjectModel, TestCaseInfo, TestFileInfo } from '../../../shared/m
 import { hasDrafts, runTests } from '../../client/drafts.ts';
 import { ApiError } from '../../client/client.ts';
 import { toast } from '../../ui/index.ts';
+import { getT } from '../../i18n/index.ts';
 import { allCases, caseKey, caseSignature, chainSignature, nameIsAmbiguous } from './model.ts';
 
 export interface StoredResult {
@@ -53,10 +54,12 @@ export function scopeKey(scope: RunScope): string {
   return `case:${caseKey(scope.fileId, scope.name)}`;
 }
 
+const t = getT('tests');
+
 function scopeText(scope: RunScope): string {
-  if (scope.kind === 'all') return 'every case';
+  if (scope.kind === 'all') return t('run.scope.all');
   if (scope.kind === 'file') return scope.fileId;
-  if (scope.kind === 'chain') return `the cases of ${scope.chain}`;
+  if (scope.kind === 'chain') return t('run.scope.chain', { chain: scope.chain });
   return scope.name;
 }
 
@@ -67,10 +70,10 @@ function requestOf(scope: RunScope, project: ProjectModel): { files?: string[]; 
   if (scope.kind === 'file') return { files: [scope.fileId] };
   if (scope.kind === 'chain') {
     const files = [...new Set(cases.filter(c => c.info.chain === scope.chain).map(c => c.file.fileId))];
-    return files.length ? { files } : `No test runs ${scope.chain}.`;
+    return files.length ? { files } : t('run.noChainTest', { chain: scope.chain });
   }
   const entry = cases.find(c => c.file.fileId === scope.fileId && c.info.name === scope.name);
-  if (!entry) return `There is no case "${scope.name}" in ${scope.fileId}.`;
+  if (!entry) return t('run.noCase', { name: scope.name, file: scope.fileId });
   // `--name` is a substring match: when another name of the file contains this one, run the file and pick by name.
   return nameIsAmbiguous(entry.file, entry.info)
     ? { files: [scope.fileId] }
@@ -85,7 +88,7 @@ export const useTestResults = create<TestsState>((set, get) => ({
     if (get().running) return null;
     const request = requestOf(scope, project);
     if (typeof request === 'string') {
-      toast({ tone: 'warning', title: 'Nothing to run', description: request });
+      toast({ tone: 'warning', title: t('run.nothing'), description: request });
       return null;
     }
     const key = scopeKey(scope);
@@ -129,12 +132,12 @@ export const useTestResults = create<TestsState>((set, get) => ({
             error: outcome.error
           };
     set({ results, last: summary, running: null });
-    if (outcome.error) toast({ tone: 'error', title: 'runnerty test could not run', description: outcome.error });
+    if (outcome.error) toast({ tone: 'error', title: t('run.couldNotRun'), description: outcome.error });
     else if (scope.kind === 'case' && tests.length === 0)
       toast({
         tone: 'warning',
-        title: 'No result',
-        description: `runnerty test gave no result for ${scopeText(scope)}.`
+        title: t('run.noResult'),
+        description: t('run.noResult.description', { scope: scopeText(scope) })
       });
     return { ...outcome, tests };
   },

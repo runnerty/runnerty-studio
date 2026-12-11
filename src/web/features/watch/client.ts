@@ -17,11 +17,11 @@ async function remove(path: string): Promise<void> {
       credentials: 'same-origin'
     });
   } catch {
-    throw new ApiError(0, 'The Studio server cannot be reached.');
+    throw new ApiError(0, 'The Studio server cannot be reached.', undefined, { key: 'error.network' });
   }
   if (response.status === 401) {
     useConnection.getState().setSession('expired');
-    throw new ApiError(401, 'Session expired', 'session');
+    throw new ApiError(401, 'Session expired', 'session', { key: 'error.session' });
   }
   if (response.ok) return;
   let err: { error?: string; code?: string } = {};
@@ -30,7 +30,11 @@ async function remove(path: string): Promise<void> {
   } catch {
     // not JSON: the status says it
   }
-  throw new ApiError(response.status, err.error ?? `Request failed (${response.status}).`, err.code);
+  if (err.error) throw new ApiError(response.status, err.error, err.code);
+  throw new ApiError(response.status, `Request failed (${response.status}).`, err.code, {
+    key: 'error.failed',
+    status: response.status
+  });
 }
 
 export const watchApi = {

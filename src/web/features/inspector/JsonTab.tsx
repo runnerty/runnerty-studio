@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { deepEqual, existingPrefix, locationOf, parseDocument, type JsonPath } from '../../../shared/jsonedit.ts';
 import { setField } from '../../../shared/model/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { CodeEditor, type CodeEditorHandle } from '../../ui/index.ts';
 import { useFormEnv } from '../forms/index.ts';
@@ -13,6 +14,7 @@ import { useElement } from './model.ts';
 export function JsonTab({ focus }: { focus?: { path: JsonPath; tick: number } | null }) {
   const { editor, base, value } = useElement();
   const { disabled } = useFormEnv();
+  const t = useT('inspector');
   const canonical = JSON.stringify(value, null, 2);
   const [text, setText] = useState(canonical);
   const [error, setError] = useState<string | null>(null);
@@ -45,18 +47,14 @@ export function JsonTab({ focus }: { focus?: { path: JsonPath; tick: number } | 
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b border-line px-3.5 py-2 text-2xs text-fg-3">
         <span className="min-w-0 flex-1 truncate">
-          {error ? (
-            <span className="text-error">Not valid JSON, nothing written: {error}</span>
-          ) : (
-            'Edits here are written to the file as you type.'
-          )}
+          {error ? <span className="text-error">{t('json.invalid', { error })}</span> : t('json.live')}
         </span>
       </div>
       <div className="min-h-[320px] flex-1">
         <CodeEditor
           handle={handle}
           value={text}
-          label="JSON of the selected element"
+          label={t('json.label')}
           readOnly={disabled}
           onUndo={() => store().undo()}
           onRedo={() => store().redo()}
@@ -76,7 +74,7 @@ export function JsonTab({ focus }: { focus?: { path: JsonPath; tick: number } | 
             }
             setError(null);
             editor.apply(result, {
-              label: 'Edit JSON',
+              label: t('undo.editJson'),
               coalesceKey: `json:${editor.file.id}:${JSON.stringify(base)}`,
               silent: true
             });

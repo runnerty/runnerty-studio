@@ -3,6 +3,7 @@ import type { Ref } from 'react';
 import { FileMinus2, FilePlus2, FileQuestion, Lock, Undo2 } from 'lucide-react';
 import { Button, CodeEditor, EmptyState, Skeleton } from '../../ui/index.ts';
 import type { CodeEditorHandle, EditorMarker } from '../../ui/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { useDocuments, useFileDoc, useFileState, useFileText } from '../../store/documents.ts';
 import { useDiagnostics } from '../../store/project.ts';
 import { locateDiagnostic } from '../../lib/locate.ts';
@@ -36,6 +37,8 @@ export function FileEditor({ fileId, focus, handle, label, conflictBanner = true
   const redo = useDocuments(s => s.redo);
   const diagnostics = useDiagnostics();
   const inner = useRef<CodeEditorHandle>(null);
+  const t = useT('editor');
+  const common = useT('common');
   const kind = doc?.kind;
 
   const markers = useMemo<EditorMarker[]>(() => {
@@ -66,11 +69,11 @@ export function FileEditor({ fileId, focus, handle, label, conflictBanner = true
         <EmptyState
           compact
           icon={<FileMinus2 />}
-          title="This file is removed"
-          description="It is deleted from the project when you save. Undo brings it back."
+          title={t('removed.title')}
+          description={t('removed.description')}
           actions={
             <Button size="sm" icon={<Undo2 />} onClick={() => undo()}>
-              Undo
+              {common('action.undo')}
             </Button>
           }
         />
@@ -83,8 +86,8 @@ export function FileEditor({ fileId, focus, handle, label, conflictBanner = true
         <EmptyState
           compact
           icon={<FileQuestion />}
-          title="Not a file of the project"
-          description={`${fileId} is not among the files the Studio edits.`}
+          title={t('unknown.title')}
+          description={t('unknown.description', { file: fileId })}
         />
       );
     return <Skeleton className="h-full min-h-60 rounded-none" />;
@@ -97,13 +100,13 @@ export function FileEditor({ fileId, focus, handle, label, conflictBanner = true
         {state === 'new' && (
           <div className="flex items-center gap-2 rounded-control border border-line bg-tile px-3 py-2 text-xs text-fg-2">
             <FilePlus2 className="size-3.5 text-fg-3" aria-hidden="true" />
-            New file: it is created when you save.
+            {t('new')}
           </div>
         )}
         {!doc.writable && (
           <div className="flex items-center gap-2 rounded-control border border-line bg-tile px-3 py-2 text-xs text-fg-2">
             <Lock className="size-3.5 text-fg-3" aria-hidden="true" />
-            Read only{doc.readOnlyReason ? `: ${doc.readOnlyReason}` : ''}
+            {doc.readOnlyReason ? t('readOnly.reason', { reason: doc.readOnlyReason }) : t('readOnly')}
           </div>
         )}
       </div>
@@ -112,7 +115,7 @@ export function FileEditor({ fileId, focus, handle, label, conflictBanner = true
         readOnly={!doc.writable}
         label={label}
         markers={markers}
-        onChange={next => applyChange(fileId, next, { label: 'Edit JSON', coalesceKey: `json:${fileId}` })}
+        onChange={next => applyChange(fileId, next, { label: t('undoLabel'), coalesceKey: `json:${fileId}` })}
         onUndo={() => undo()}
         onRedo={() => redo()}
         handle={(value: CodeEditorHandle | null) => {

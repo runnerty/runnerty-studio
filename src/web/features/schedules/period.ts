@@ -3,6 +3,7 @@
  * day with a DST change lasts 23 or 25 hours, and the views place times by instant, never by wall-clock hour.
  * Day keys are `YYYY-MM-DD` in the zone.
  */
+import { formatDate } from '../../i18n/index.ts';
 import { dayKey, localTimeZone } from '../../lib/format.ts';
 
 export type ScheduleView = 'list' | 'day' | 'week' | 'month';
@@ -161,10 +162,11 @@ export function shift(view: ScheduleView, key: string, step: number): string {
   return addDays(key, step);
 }
 
+/** A day key in words, in the active language (the key is a calendar date: formatted in UTC). */
 const label = (key: string, options: Intl.DateTimeFormatOptions) =>
-  new Date(`${key}T12:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
+  formatDate(new Date(`${key}T12:00:00Z`), options, 'UTC');
 
-/** `Thu 10 Dec 2026`, `7 – 13 Dec 2026`, `December 2026`. */
+/** `Thu, 10 Dec 2026`, `7 – 13 Dec 2026`, `December 2026` / `jue, 10 dic 2026`, `7 – 13 dic 2026`, `diciembre de 2026`. */
 export function periodLabel(view: ScheduleView, key: string): string {
   if (view === 'month') return label(key, { month: 'long', year: 'numeric' });
   if (view === 'week') {
@@ -179,7 +181,13 @@ export function periodLabel(view: ScheduleView, key: string): string {
   return label(key, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** `Thu 10`, `Mon 7 Dec`. */
+/** The period as a heading: `December 2026` / `Diciembre de 2026` (a month name is lowercase in Spanish). */
+export function periodHeading(view: ScheduleView, key: string): string {
+  const text = periodLabel(view, key);
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+}
+
+/** `Thu 10`, `Mon 7 Dec` / `jue 10`, `lun, 7 dic`. */
 export function shortDay(key: string, withMonth = false): string {
   return label(
     key,

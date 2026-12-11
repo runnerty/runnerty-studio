@@ -15,6 +15,9 @@ import type { NodeRunState, RunOverlay } from '../chain-editor/contracts.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useRunStore, useShownRun } from './store.ts';
 import { worst } from './model.ts';
+import { getT } from '../../i18n/index.ts';
+
+const t = getT('run');
 
 function fromProcess(state: ProcessRunState): NodeRunState {
   const node: NodeRunState = { status: state.status };
@@ -27,9 +30,9 @@ function fromProcess(state: ProcessRunState): NodeRunState {
 }
 
 function rowLabel(index: number | null, key: string | undefined): string {
-  if (key !== undefined) return `row ${key}`;
-  if (index !== null) return `row ${index + 1}`;
-  return 'a row';
+  if (key !== undefined) return t('rows.key', { key });
+  if (index !== null) return t('rows.index', { index: index + 1 });
+  return t('rows.some');
 }
 
 /** One node for a process that runs once per row: the worst state, the counts, the reason of the worst row. */

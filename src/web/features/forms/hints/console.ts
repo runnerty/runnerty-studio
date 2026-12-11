@@ -1,17 +1,23 @@
 import type { ModuleHints } from '../types.ts';
+import { localized, text } from './text.ts';
 
 /** @runnerty/notifier-console (README: info, warn and error modes). */
-export const consoleHints: ModuleHints = {
+export const consoleHints: ModuleHints = localized({
   type: '@runnerty-notifier-console',
-  title: 'Console',
+  title: text('title.console'),
   order: ['message', 'mode'],
   fields: {
-    message: { label: 'Message', widget: 'multiline', rows: 1, placeholder: '@GV(CHAIN_ID) ended' },
+    message: {
+      label: text('console.message'),
+      widget: 'multiline',
+      rows: 1,
+      placeholder: text('console.message.placeholder')
+    },
     mode: {
-      label: 'Mode',
+      label: text('console.mode'),
       widget: 'enum',
       options: [{ value: 'info' }, { value: 'warn' }, { value: 'error' }],
-      help: 'The level of the message in the console (info by default).'
+      help: text('console.mode.help')
     }
   }
-};
+});

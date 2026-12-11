@@ -20,6 +20,7 @@ import {
   type GraphNode,
   type ProjectModel
 } from '../../../shared/model/index.ts';
+import { getT } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { useProject } from '../../client/queries.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
@@ -49,8 +50,10 @@ export function makeSetter(editor: ChainEditor, base: JsonPath): ElementContext[
   return (path, value, label) => {
     const full = [...base, ...path];
     const inFile = [...editor.doc.path, ...full];
+    const t = getT('inspector');
+    const name = pathToString(full) || t('undo.chain');
     editor.apply(setField(editor.doc, full, value), {
-      label: label ?? `${value === undefined ? 'Remove' : 'Edit'} ${pathToString(full) || 'chain'}`,
+      label: label ?? t(value === undefined ? 'undo.remove' : 'undo.edit', { name }),
       coalesceKey: `field:${editor.file.id}:${pathToString(inFile)}`
     });
   };
@@ -108,8 +111,13 @@ export function useElementDiagnostics(editor: ChainEditor, node: GraphNode): Fie
 
 export interface Inherited {
   value: unknown;
-  /** Where it comes from, in words. */
-  from: 'chain defaults' | 'config defaults';
+  /** Where it comes from: the chain's `defaults_processes` or the config's defaults (`inheritedFrom` says it). */
+  from: 'chain' | 'config';
+}
+
+/** Where an inherited value comes from, in words: "chain defaults". */
+export function inheritedFrom(from: Inherited['from']): string {
+  return getT('inspector')(from === 'chain' ? 'inherit.from.chain' : 'inherit.from.config');
 }
 
 /** Keys of a process that `defaults_processes` (and the config's `defaults.process`) give. */
@@ -136,9 +144,9 @@ export function inheritedValue(
 ): Inherited | undefined {
   if (!(INHERITABLE as readonly string[]).includes(key)) return undefined;
   if (!chainLevel && chain && isObject(chain.defaults_processes) && chain.defaults_processes[key] !== undefined)
-    return { value: chain.defaults_processes[key], from: 'chain defaults' };
+    return { value: chain.defaults_processes[key], from: 'chain' };
   const config = project.config.defaults.process;
-  if (isObject(config) && config[key] !== undefined) return { value: config[key], from: 'config defaults' };
+  if (isObject(config) && config[key] !== undefined) return { value: config[key], from: 'config' };
   return undefined;
 }
 
@@ -146,8 +154,17 @@ export function inheritedValue(
 export interface InheritedNotifications {
   list: unknown;
   from: Inherited['from'];
-  /** Exactly where, for the user: `defaults_processes of the chain`, `defaults.process of the config`. */
-  where: string;
+  /** Exactly where (`inheritedWhere` says it): `defaults_processes of the chain`, `defaults.process of the config`. */
+  where: InheritedWhere;
+}
+
+export type InheritedWhere = 'chainDefaults' | 'configProcess' | 'configChain';
+
+/** Exactly where an inherited notification comes from, in words: "defaults_processes of the chain". */
+export function inheritedWhere(where: InheritedWhere): string {
+  const t = getT('inspector');
+  if (where === 'chainDefaults') return t('inherit.where.chainDefaults');
+  return t(where === 'configProcess' ? 'inherit.where.configProcess' : 'inherit.where.configChain');
 }
 
 /**
@@ -161,19 +178,14 @@ export function inheritedNotifications(
   level: 'process' | 'defaults' | 'chain'
 ): Record<string, InheritedNotifications> {
   const out: Record<string, InheritedNotifications> = {};
-  const add = (notifications: unknown, from: Inherited['from'], where: string) => {
+  const add = (notifications: unknown, from: Inherited['from'], where: InheritedWhere) => {
     if (!isObject(notifications)) return;
     for (const [event, list] of Object.entries(notifications)) if (!(event in out)) out[event] = { list, from, where };
   };
   if (level === 'process' && chain && isObject(chain.defaults_processes))
-    add(chain.defaults_processes.notifications, 'chain defaults', 'defaults_processes of the chain');
+    add(chain.defaults_processes.notifications, 'chain', 'chainDefaults');
   const config = level === 'chain' ? project.config.defaults.chain : project.config.defaults.process;
-  if (isObject(config))
-    add(
-      config.notifications,
-      'config defaults',
-      level === 'chain' ? 'defaults.chain of the config' : 'defaults.process of the config'
-    );
+  if (isObject(config)) add(config.notifications, 'config', level === 'chain' ? 'configChain' : 'configProcess');
   return out;
 }
 

@@ -1,6 +1,7 @@
 import { Plus, X } from 'lucide-react';
 import { isObject, type JsonPath } from '../../../../shared/jsonedit.ts';
 import { indexChain } from '../../../../shared/model/index.ts';
+import { useT } from '../../../i18n/index.ts';
 import { IconButton, Select } from '../../../ui/index.ts';
 import {
   AddButton,
@@ -24,21 +25,18 @@ import { TimeZonePicker } from './schedule/TimeZonePicker.tsx';
 
 /** Triggers, depends_chains and deadlines: how and by when the chain starts. */
 export function StartsTab() {
+  const t = useT('inspector');
   const { editor, value, set } = useElement();
   const { disabled } = useFormEnv();
   const triggers = value.triggers;
   return (
     <>
-      <Section
-        title="Triggers"
-        path="triggers"
-        description="What starts the chain. Without triggers it runs on demand."
-      >
+      <Section title={t('triggers.title')} path="triggers" description={t('triggers.description')}>
         {triggers !== undefined && !Array.isArray(triggers) ? (
-          <JsonWidget value={triggers} label="Triggers" onChange={next => set(['triggers'], next)} />
+          <JsonWidget value={triggers} label={t('triggers.title')} onChange={next => set(['triggers'], next)} />
         ) : (
           <>
-            {(triggers ?? []).length === 0 && <Muted>On demand: no triggers.</Muted>}
+            {(triggers ?? []).length === 0 && <Muted>{t('triggers.none')}</Muted>}
             {(triggers ?? []).map((trigger, index) => (
               <TriggerCard
                 key={index}
@@ -46,7 +44,7 @@ export function StartsTab() {
                 trigger={trigger}
                 onRemove={() => {
                   const rest = (triggers ?? []).filter((_, at) => at !== index);
-                  set(['triggers'], rest.length ? rest : undefined, 'Remove trigger');
+                  set(['triggers'], rest.length ? rest : undefined, t('triggers.removeUndo'));
                 }}
               />
             ))}
@@ -54,8 +52,8 @@ export function StartsTab() {
               <Select
                 key={(triggers ?? []).length}
                 size="sm"
-                label="Add trigger"
-                placeholder="Add trigger…"
+                label={t('triggers.add')}
+                placeholder={t('triggers.addPlaceholder')}
                 icon={<Plus />}
                 disabled={disabled}
                 value={undefined}
@@ -67,7 +65,7 @@ export function StartsTab() {
                       : type === '@runnerty-trigger-server'
                         ? { id, server: { id: editor.project.config.servers[0]?.id ?? '', path: '/', method: 'post' } }
                         : { id };
-                  set(['triggers'], [...(Array.isArray(triggers) ? triggers : []), item], 'Add trigger');
+                  set(['triggers'], [...(Array.isArray(triggers) ? triggers : []), item], t('triggers.add'));
                 }}
                 options={editor.project.config.triggers.map(item => ({
                   value: item.id,
@@ -87,32 +85,36 @@ export function StartsTab() {
 }
 
 function TriggerCard({ index, trigger, onRemove }: { index: number; trigger: unknown; onRemove: () => void }) {
+  const t = useT('inspector');
   const { editor, set } = useElement();
   const { disabled } = useFormEnv();
   const path: JsonPath = ['triggers', index];
   const object = isObject(trigger) ? trigger : null;
   const id = object && typeof object.id === 'string' ? object.id : undefined;
   const { type, params } = useModuleOf(editor, 'triggers', id);
-  if (!object) return <JsonWidget value={trigger} label={`Trigger ${index + 1}`} onChange={next => set(path, next)} />;
+  if (!object)
+    return (
+      <JsonWidget value={trigger} label={t('trigger.item', { number: index + 1 })} onChange={next => set(path, next)} />
+    );
   const options = editor.project.config.triggers.map(item => ({
     value: item.id,
     label: item.id,
     hint: item.type?.replace('@runnerty-trigger-', '')
   }));
   if (id && !options.some(option => option.value === id))
-    options.push({ value: id, label: `${id} (not in config)`, hint: undefined });
+    options.push({ value: id, label: t('notInConfig', { id }), hint: undefined });
   return (
     <div
       className="flex flex-col gap-3 rounded-control border border-line bg-tile/30 p-2.5"
       data-field-path={`triggers[${index}]`}
     >
       <div className="flex items-end gap-1">
-        <FieldFrame label="Trigger" path={[...path, 'id']} className="min-w-0 flex-1">
+        <FieldFrame label={t('trigger.label')} path={[...path, 'id']} className="min-w-0 flex-1">
           {ids => (
             <Select
               id={ids.id}
               size="sm"
-              label="Trigger"
+              label={t('trigger.label')}
               value={id}
               disabled={disabled}
               onValueChange={next => set([...path, 'id'], next)}
@@ -123,7 +125,7 @@ function TriggerCard({ index, trigger, onRemove }: { index: number; trigger: unk
         </FieldFrame>
         <IconButton
           size="sm"
-          label={`Remove trigger ${index + 1}`}
+          label={t('trigger.remove', { number: index + 1 })}
           icon={<X />}
           onClick={onRemove}
           disabled={disabled}
@@ -187,6 +189,7 @@ function Plain({
 }
 
 function ServerForm({ index, trigger }: { index: number; trigger: Record<string, unknown> }) {
+  const t = useT('inspector');
   const { editor, set } = useElement();
   const { disabled } = useFormEnv();
   const path: JsonPath = ['triggers', index];
@@ -195,21 +198,23 @@ function ServerForm({ index, trigger }: { index: number; trigger: Record<string,
   const hint = serverHints.fields?.server?.fields ?? {};
   const others = Object.keys(trigger).filter(key => !['id', 'server', 'calendars'].includes(key));
   if (trigger.server !== undefined && !server)
-    return <JsonWidget value={trigger.server} label="Server" onChange={next => set([...path, 'server'], next)} />;
+    return (
+      <JsonWidget value={trigger.server} label={t('server.label')} onChange={next => set([...path, 'server'], next)} />
+    );
   const serverId = typeof server?.id === 'string' ? server.id : undefined;
   const options = servers.map(item => ({ value: item.id, label: item.id, hint: item.endpoint }));
   if (serverId && !servers.some(item => item.id === serverId))
-    options.push({ value: serverId, label: `${serverId} (not in config)`, hint: undefined });
+    options.push({ value: serverId, label: t('notInConfig', { id: serverId }), hint: undefined });
   const endpoint = servers.find(item => item.id === serverId)?.endpoint ?? '';
   const method = typeof server?.method === 'string' ? server.method.toLowerCase() : undefined;
   return (
     <>
-      <FieldFrame label="Server" path={[...path, 'server', 'id']} help={hint.id?.help} required>
+      <FieldFrame label={t('server.label')} path={[...path, 'server', 'id']} help={hint.id?.help} required>
         {ids => (
           <Select
             id={ids.id}
             size="sm"
-            label="Server"
+            label={t('server.label')}
             value={serverId}
             disabled={disabled}
             onValueChange={next => set([...path, 'server', 'id'], next)}
@@ -218,11 +223,11 @@ function ServerForm({ index, trigger }: { index: number; trigger: Record<string,
           />
         )}
       </FieldFrame>
-      <FieldFrame label="Method" path={[...path, 'server', 'method']}>
+      <FieldFrame label={t('server.method')} path={[...path, 'server', 'method']}>
         {ids => (
           <EnumWidget
             id={ids.id}
-            label="Method"
+            label={t('server.method')}
             value={method}
             fx={false}
             segmented={false}
@@ -235,13 +240,13 @@ function ServerForm({ index, trigger }: { index: number; trigger: Record<string,
         )}
       </FieldFrame>
       <FieldFrame
-        label="Path"
+        label={t('server.path')}
         path={[...path, 'server', 'path']}
-        help={endpoint ? `After ${endpoint}.` : hint.path?.help}
+        help={endpoint ? t('server.pathHelp', { endpoint }) : hint.path?.help}
       >
         {ids => (
           <TextWidget
-            label="Path"
+            label={t('server.path')}
             labelledBy={ids.labelId}
             value={typeof server?.path === 'string' ? server.path : undefined}
             placeholder="/orders"
@@ -249,7 +254,7 @@ function ServerForm({ index, trigger }: { index: number; trigger: Record<string,
           />
         )}
       </FieldFrame>
-      <Note>The body and the query of a request become custom values: pass them to commands through env.</Note>
+      <Note>{t('server.note')}</Note>
       <Calendars path={[...path, 'calendars']} value={trigger.calendars} />
       {server && Object.keys(server).some(key => !['id', 'path', 'method'].includes(key)) && (
         <OtherProperties
@@ -257,7 +262,7 @@ function ServerForm({ index, trigger }: { index: number; trigger: Record<string,
           keys={Object.keys(server).filter(key => !['id', 'path', 'method'].includes(key))}
           path={[...path, 'server']}
           onSet={set}
-          label="Other properties of the route (JSON)"
+          label={t('server.others')}
         />
       )}
       {others.length > 0 && <OtherProperties value={trigger} keys={others} path={path} onSet={set} />}
@@ -267,6 +272,7 @@ function ServerForm({ index, trigger }: { index: number; trigger: Record<string,
 
 /** `depends_chains`: after another chain (or one of its processes) ends well. */
 function DependsChains() {
+  const t = useT('inspector');
   const { editor, value, set } = useElement();
   const { disabled } = useFormEnv();
   const raw = value.depends_chains;
@@ -280,22 +286,19 @@ function DependsChains() {
     .map(chain => chain.id)
     .filter((id): id is string => Boolean(id) && id !== editor.chain.id);
   const write = (items: unknown[]) => {
-    if (items.length === 0) return set(['depends_chains'], undefined, 'Edit depends_chains');
+    const label = t('undo.edit', { name: 'depends_chains' });
+    if (items.length === 0) return set(['depends_chains'], undefined, label);
     if (!Array.isArray(raw) && raw !== undefined && items.length === 1 && isObject(items[0]))
       return set(['depends_chains'], items[0]);
-    set(['depends_chains'], items, 'Edit depends_chains');
+    set(['depends_chains'], items, label);
   };
   return (
-    <Section
-      title="After other chains"
-      path="depends_chains"
-      description="Starts when one of these ends well (or a process of it)."
-    >
+    <Section title={t('after.title')} path="depends_chains" description={t('after.description')}>
       {!readable ? (
         <JsonWidget value={raw} label="depends_chains" onChange={next => set(['depends_chains'], next)} />
       ) : (
         <>
-          {list.length === 0 && <Muted>None.</Muted>}
+          {list.length === 0 && <Muted>{t('none.chains')}</Muted>}
           {list.map((item, index) => {
             const chainId =
               typeof item === 'string'
@@ -324,9 +327,9 @@ function DependsChains() {
               <div key={index} className="flex items-center gap-1" data-field-path={`depends_chains[${index}]`}>
                 <Select
                   size="sm"
-                  label={`Chain ${index + 1}`}
+                  label={t('after.chain', { number: index + 1 })}
                   value={chainId || undefined}
-                  placeholder="Chain"
+                  placeholder={t('after.chainPlaceholder')}
                   disabled={disabled}
                   onValueChange={next => update(next, undefined)}
                   options={[...new Set([...chains, ...(chainId ? [chainId] : [])])].map(id => ({
@@ -337,12 +340,12 @@ function DependsChains() {
                 />
                 <Select
                   size="sm"
-                  label={`Process of ${chainId}`}
+                  label={t('after.processOf', { chain: chainId })}
                   value={processId ?? '__end'}
                   disabled={disabled || !chainId}
                   onValueChange={next => update(chainId, next === '__end' ? undefined : next)}
                   options={[
-                    { value: '__end', label: 'whole chain' },
+                    { value: '__end', label: t('after.whole') },
                     ...[...new Set([...processes, ...(processId ? [processId] : [])])].map(id => ({
                       value: id,
                       label: <span className="font-mono">{id}</span>
@@ -352,7 +355,7 @@ function DependsChains() {
                 />
                 <IconButton
                   size="sm"
-                  label={`Remove ${chainId}`}
+                  label={t('remove', { name: chainId })}
                   icon={<X />}
                   disabled={disabled}
                   className="size-6 text-fg-3"
@@ -363,7 +366,7 @@ function DependsChains() {
           })}
           {chains.length > 0 && (
             <AddButton disabled={disabled} onClick={() => write([...list, chains[0]])}>
-              Add chain
+              {t('after.add')}
             </AddButton>
           )}
         </>
@@ -374,33 +377,34 @@ function DependsChains() {
 
 /** `deadlines`: by these dates an execution must have ended well. Each `at` with the compact cron builder. */
 function Deadlines() {
+  const t = useT('inspector');
   const { editor, value, set } = useElement();
   const { disabled } = useFormEnv();
   const raw = value.deadlines;
   if (raw !== undefined && !Array.isArray(raw))
     return (
-      <Section title="Deadlines" path="deadlines">
-        <JsonWidget value={raw} label="Deadlines" onChange={next => set(['deadlines'], next)} />
+      <Section title={t('deadlines.title')} path="deadlines">
+        <JsonWidget value={raw} label={t('deadlines.title')} onChange={next => set(['deadlines'], next)} />
       </Section>
     );
   const items = (raw ?? []) as unknown[];
-  const replace = (next: unknown[]) => set(['deadlines'], next.length ? next : undefined, 'Edit deadlines');
+  const replace = (next: unknown[]) =>
+    set(['deadlines'], next.length ? next : undefined, t('undo.edit', { name: 'deadlines' }));
   const durable = configValue(editor.project, ['general', 'scheduler', 'durable']) === true;
   return (
-    <Section
-      title="Deadlines"
-      path="deadlines"
-      description="At each date an execution asked for within the window must have ended well, else on_deadline. Durable scheduler only."
-    >
-      {!durable && items.length > 0 && (
-        <Note tone="warning">general.scheduler.durable is off in the config: deadlines are not checked.</Note>
-      )}
-      {items.length === 0 && <Muted>None.</Muted>}
+    <Section title={t('deadlines.title')} path="deadlines" description={t('deadlines.description')}>
+      {!durable && items.length > 0 && <Note tone="warning">{t('deadlines.off')}</Note>}
+      {items.length === 0 && <Muted>{t('none.deadlines')}</Muted>}
       {items.map((item, index) => {
         const path: JsonPath = ['deadlines', index];
         if (!isObject(item))
           return (
-            <JsonWidget key={index} value={item} label={`Deadline ${index + 1}`} onChange={next => set(path, next)} />
+            <JsonWidget
+              key={index}
+              value={item}
+              label={t('deadline.item', { number: index + 1 })}
+              onChange={next => set(path, next)}
+            />
           );
         const others = Object.keys(item).filter(key => !['id', 'at', 'tz', 'within', 'calendars'].includes(key));
         const at = typeof item.at === 'string' ? item.at : undefined;
@@ -411,45 +415,45 @@ function Deadlines() {
             className="flex flex-col gap-2.5 rounded-control border border-line p-2.5"
             data-field-path={`deadlines[${index}]`}
             role="group"
-            aria-label={`Deadline ${index + 1}`}
+            aria-label={t('deadline.item', { number: index + 1 })}
           >
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1.5">
-              <Plain path={[...path, 'id']} label="Id" value={item.id} placeholder="morning" />
-              <Plain path={[...path, 'within']} label="Within" value={item.within} placeholder="8h" />
+              <Plain path={[...path, 'id']} label={t('chain.id')} value={item.id} placeholder="morning" />
+              <Plain path={[...path, 'within']} label={t('deadline.within')} value={item.within} placeholder="8h" />
               <IconButton
                 size="sm"
-                label={`Remove deadline ${index + 1}`}
+                label={t('deadline.remove', { number: index + 1 })}
                 icon={<X />}
                 disabled={disabled}
                 className="mb-0.5 size-7 text-fg-3"
                 onClick={() => replace(items.filter((_, position) => position !== index))}
               />
             </div>
-            <FieldFrame label="At" path={[...path, 'at']} required>
+            <FieldFrame label={t('deadline.at')} path={[...path, 'at']} required>
               {() =>
                 item.at !== undefined && typeof item.at !== 'string' ? (
-                  <JsonWidget value={item.at} label="At" onChange={next => set([...path, 'at'], next)} />
+                  <JsonWidget value={item.at} label={t('deadline.at')} onChange={next => set([...path, 'at'], next)} />
                 ) : at?.includes('@') ? (
-                  <PlainInput label="At" value={at} onChange={next => set([...path, 'at'], next ?? '')} />
+                  <PlainInput label={t('deadline.at')} value={at} onChange={next => set([...path, 'at'], next ?? '')} />
                 ) : (
                   <div className="flex flex-col gap-2">
                     <CronBuilder
                       compact
                       rule={at ?? ''}
-                      label={`Deadline ${index + 1}`}
+                      label={t('deadline.item', { number: index + 1 })}
                       disabled={disabled}
-                      onChange={next => set([...path, 'at'], next, `Edit deadlines[${index}].at`)}
+                      onChange={next => set([...path, 'at'], next, t('undo.edit', { name: `deadlines[${index}].at` }))}
                     />
                     <Reading rule={at ?? ''} tz={tz} />
                   </div>
                 )
               }
             </FieldFrame>
-            <FieldFrame label="Time zone" path={[...path, 'tz']}>
+            <FieldFrame label={t('field.timeZone')} path={[...path, 'tz']}>
               {ids => (
                 <TimeZonePicker
                   id={ids.id}
-                  label={`Time zone of deadline ${index + 1}`}
+                  label={t('deadline.timeZone', { number: index + 1 })}
                   value={tz}
                   disabled={disabled}
                   onChange={next => set([...path, 'tz'], next)}
@@ -462,7 +466,7 @@ function Deadlines() {
         );
       })}
       <AddButton disabled={disabled} onClick={() => replace([...items, { at: '30 7 * * 1-5', within: '8h' }])}>
-        Add deadline
+        {t('deadline.add')}
       </AddButton>
     </Section>
   );

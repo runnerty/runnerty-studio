@@ -6,6 +6,7 @@ import { Network } from 'lucide-react';
 import type { RunSnapshot } from '../../../shared/api.ts';
 import { paths } from '../../app/router.ts';
 import { cn } from '../../ui/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { RunStatusPill, useModeParts } from './RunHeader.tsx';
 
 /** Whether the run asked for the chains that depend on it. */
@@ -22,22 +23,23 @@ export function DependentsList({
   compact?: boolean;
   className?: string;
 }) {
+  const t = useT('run');
   const asked = useRunsDependents(run);
   if (!asked) return null;
   const items = run.dependents;
   return (
     <section
-      aria-label="Chains that depend on it"
+      aria-label={t('dependents.label')}
       className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs', className)}
     >
       <span className="flex shrink-0 items-center gap-1.5 text-fg-3">
         <Network className="size-3.5" />
-        {compact ? 'Dependent chains' : 'Chains that depend on it'}
+        {compact ? t('dependents.short') : t('dependents.label')}
       </span>
       {items === undefined ? (
-        <span className="text-fg-3">Not recorded for this run.</span>
+        <span className="text-fg-3">{t('dependents.notRecorded')}</span>
       ) : items.length === 0 ? (
-        <span className="text-fg-3">The engine reported none.</span>
+        <span className="text-fg-3">{t('dependents.none')}</span>
       ) : (
         <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           {items.map(item => (
@@ -55,9 +57,7 @@ export function DependentsList({
           ))}
         </ul>
       )}
-      <span className="text-2xs text-fg-3">
-        Their processes are not followed: only the chain status the engine reported, and the log.
-      </span>
+      <span className="text-2xs text-fg-3">{t('dependents.note')}</span>
     </section>
   );
 }

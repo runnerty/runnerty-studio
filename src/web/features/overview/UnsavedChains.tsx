@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import { FileMinus2, FilePlus2, Save } from 'lucide-react';
 import { paths } from '../../app/router.ts';
+import { useT } from '../../i18n/index.ts';
 import { chainsOfText, baseName } from '../../lib/chains.ts';
 import { useDocuments, usePendingFiles } from '../../store/documents.ts';
+import { list } from '../../lib/format.ts';
 import { Button } from '../../ui/index.ts';
 
 interface Entry {
@@ -16,6 +18,8 @@ interface Entry {
  * them with the plan (no revert per file here: the plan entry goes with it; ⌘Z undoes both). Nothing when none.
  */
 export function UnsavedChains() {
+  const t = useT('overview');
+  const common = useT('common');
   const pending = usePendingFiles();
   const docs = useDocuments(s => s.docs);
   const drafts = useDocuments(s => s.drafts);
@@ -38,23 +42,21 @@ export function UnsavedChains() {
   if (!entries.length) return null;
   const created = entries.filter(e => e.state === 'new').length;
   const removed = entries.length - created;
-  const words = [
-    created && `${created} new chain file${created > 1 ? 's' : ''}`,
-    removed && `${removed} removed chain file${removed > 1 ? 's' : ''}`
-  ]
-    .filter(Boolean)
-    .join(' and ');
+  const words = list(
+    [
+      created ? t('unsaved.new', { count: created }) : '',
+      removed ? t('unsaved.removed', { count: removed }) : ''
+    ].filter(Boolean)
+  );
   return (
     <section
-      aria-label="Unsaved chains"
+      aria-label={t('unsaved.label')}
       className="flex flex-col gap-2.5 rounded-card border border-accent-line/50 bg-accent-soft/40 px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-[13px] font-semibold text-fg">{words} only in the draft</h2>
-          <p className="text-xs text-fg-3">
-            The engine and the CLI do not see them until you save. One save writes the plan and the files together.
-          </p>
+          <h2 className="text-[13px] font-semibold text-fg">{t('unsaved.title', { files: words })}</h2>
+          <p className="text-xs text-fg-3">{t('unsaved.description')}</p>
         </div>
         <Button
           variant="primary"
@@ -63,7 +65,7 @@ export function UnsavedChains() {
           loading={saving}
           onClick={() => void useDocuments.getState().save()}
         >
-          Save
+          {common('action.save')}
         </Button>
       </div>
       <ul className="flex flex-wrap gap-2">
@@ -85,7 +87,7 @@ export function UnsavedChains() {
               <span className="font-medium text-fg-2 line-through decoration-error/60">{entry.chains.join(', ')}</span>
             )}
             <span className="font-mono text-2xs text-fg-3">{entry.fileId}</span>
-            <span className="text-2xs text-fg-3">{entry.state === 'new' ? 'new' : 'removed'}</span>
+            <span className="text-2xs text-fg-3">{common(entry.state === 'new' ? 'file.new' : 'file.removed')}</span>
           </li>
         ))}
       </ul>

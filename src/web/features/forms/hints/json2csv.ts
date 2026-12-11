@@ -1,51 +1,56 @@
 import type { ModuleHints } from '../types.ts';
+import { localized, text } from './text.ts';
 
 /** @runnerty/executor-json2csv (README: params, options, transforms). */
-export const json2csvHints: ModuleHints = {
+export const json2csvHints: ModuleHints = localized({
   type: '@runnerty-executor-json2csv',
-  title: 'JSON to CSV',
-  alternativesLabel: 'Input from',
+  title: text('title.json2csv'),
+  alternativesLabel: text('json2csv.alternatives'),
   alternatives: [
-    { key: 'input', label: 'JSON' },
-    { key: 'inputPath', label: 'JSON file' }
+    { key: 'input', label: text('json2csv.json') },
+    { key: 'inputPath', label: text('json2csv.jsonFile') }
   ],
   order: ['input', 'inputPath', 'outputPath', 'options', 'transforms'],
   fields: {
     input: {
-      label: 'Input',
-      help: 'The JSON itself: a text such as "@GV(MY_JSON)", or a list or an object.',
+      label: text('json2csv.input'),
+      help: text('json2csv.input.help'),
       placeholder: '@GV(PROCESS_EXEC_DATA_OUTPUT)'
     },
-    inputPath: { label: 'Input file', help: 'The file that has the JSON: a list of objects, or one object.' },
+    inputPath: { label: text('json2csv.inputPath'), help: text('json2csv.inputPath.help') },
     outputPath: {
-      label: 'Output file',
-      help: 'The CSV file. It is replaced when the conversion ends well.',
+      label: text('json2csv.outputPath'),
+      help: text('json2csv.outputPath.help'),
       placeholder: '@FILE(csv)'
     },
     options: {
-      label: 'CSV options',
+      label: text('label.csvOptions'),
       order: ['fields', 'delimiter', 'header', 'quote', 'defaultValue', 'eol'],
       fields: {
-        fields: { label: 'Fields', help: 'Fields to write. Default: the fields of the first object.' },
-        delimiter: { label: 'Delimiter', placeholder: ',' },
-        header: { label: 'Header row', help: 'Write the names of the columns first (on by default).' },
-        quote: { label: 'Quote', placeholder: '"' },
-        defaultValue: { label: 'Default value', help: 'For missing fields.' },
-        eol: { label: 'End of line', group: 'advanced' },
-        escapedQuote: { label: 'Escaped quote', group: 'advanced' },
-        excelStrings: { label: 'Excel strings', group: 'advanced', help: 'Keeps Excel from reading texts as numbers.' },
-        includeEmptyRows: { label: 'Include empty rows', group: 'advanced' },
-        withBOM: { label: 'With BOM', group: 'advanced' }
+        fields: { label: text('json2csv.fields'), help: text('json2csv.fields.help') },
+        delimiter: { label: text('label.delimiter'), placeholder: ',' },
+        header: { label: text('json2csv.header'), help: text('json2csv.header.help') },
+        quote: { label: text('label.quote'), placeholder: '"' },
+        defaultValue: { label: text('json2csv.defaultValue'), help: text('json2csv.defaultValue.help') },
+        eol: { label: text('json2csv.eol'), group: 'advanced' },
+        escapedQuote: { label: text('json2csv.escapedQuote'), group: 'advanced' },
+        excelStrings: {
+          label: text('json2csv.excelStrings'),
+          group: 'advanced',
+          help: text('json2csv.excelStrings.help')
+        },
+        includeEmptyRows: { label: text('json2csv.includeEmptyRows'), group: 'advanced' },
+        withBOM: { label: text('json2csv.withBOM'), group: 'advanced' }
       }
     },
     transforms: {
-      label: 'Transforms',
+      label: text('json2csv.transforms'),
       group: 'advanced',
-      help: 'What is done to each object before it is written.',
+      help: text('json2csv.transforms.help'),
       fields: {
-        unwind: { label: 'Unwind', help: 'One row per item of a list, as MongoDB unwind.' },
-        flatten: { label: 'Flatten', help: 'Nested objects into one level.' }
+        unwind: { label: text('json2csv.unwind'), help: text('json2csv.unwind.help') },
+        flatten: { label: text('json2csv.flatten'), help: text('json2csv.flatten.help') }
       }
     }
   }
-};
+});

@@ -12,6 +12,7 @@ import { Badge, Button, Checkbox, Dialog, SegmentedControl, StatusDot } from '..
 import type { CaseContext } from './context.ts';
 import { JsonView } from './JsonView.tsx';
 import { short } from './model.ts';
+import { useT } from '../../i18n/index.ts';
 
 /** The processes of an outcome in order: main ones, then those of the rows (once each). */
 function processesOf(outcome: TestCaseOutcome): { id: string; status: string; inRows?: string }[] {
@@ -37,8 +38,8 @@ function processesOf(outcome: TestCaseOutcome): { id: string; status: string; in
   return out;
 }
 
-const LEVELS: { value: ExpectDetail; label: string }[] = [
-  { value: 'status', label: 'Status only' },
+const LEVELS: { value: ExpectDetail; label?: string }[] = [
+  { value: 'status' },
   { value: 'received', label: '+ received' },
   { value: 'outputs', label: '+ outputs' },
   { value: 'notifications', label: '+ notifications' }
@@ -59,6 +60,8 @@ export function RecordDialog({
   /** After the expect is written (the page runs the case again). */
   onApplied: () => void;
 }) {
+  const t = useT('tests');
+  const common = useT('common');
   const processes = useMemo(() => processesOf(outcome), [outcome]);
   const [level, setLevel] = useState<ExpectDetail>('received');
   const [picked, setPicked] = useState<Set<string>>(() => new Set(processes.map(p => p.id)));
@@ -91,7 +94,7 @@ export function RecordDialog({
   };
   const apply = () => {
     const result = context.run(doc => setExpectation(doc, context.info.index, [], expect), {
-      label: `Record expect of ${context.info.name} from the last run`
+      label: t('undo.record', { name: context.info.name })
     });
     if (!result.ok) return;
     onClose();
@@ -103,25 +106,21 @@ export function RecordDialog({
       onOpenChange={next => !next && onClose()}
       size="lg"
       icon={<ClipboardCheck />}
-      title="Record from the last run"
-      description={`What ${context.info.name} did, copied into its expect: the same run passes it. Choose how much it asserts.`}
+      title={t('record.title')}
+      description={t('record.description', { name: context.info.name })}
       footer={
         <>
-          <span className="mr-auto text-2xs text-fg-3">
-            {shared
-              ? 'The expect of this case comes from the shared part: the case gets its own.'
-              : 'Replaces the expect of this case.'}
-          </span>
-          <Button onClick={onClose}>Cancel</Button>
+          <span className="mr-auto text-2xs text-fg-3">{shared ? t('record.shared') : t('record.replaces')}</span>
+          <Button onClick={onClose}>{common('action.cancel')}</Button>
           <Button variant="primary" disabled={!context.writable} onClick={apply}>
-            Write expect and run
+            {t('record.write')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-fg-2">
-          <span>The chain ended with</span>
+          <span>{t('record.endedWith')}</span>
           <Badge
             tone={outcome.status === 'end' ? 'success' : 'error'}
             icon={<StatusDot status={outcome.status === 'end' ? 'end' : 'error'} size="xs" label={null} />}
@@ -129,31 +128,27 @@ export function RecordDialog({
             {outcome.status}
           </Badge>
           <span className="text-fg-3">
-            · {processes.length} process{processes.length === 1 ? '' : 'es'} · {outcome.notifications.length}{' '}
-            notification
-            {outcome.notifications.length === 1 ? '' : 's'}
+            · {common('count.processes', { count: processes.length })} ·{' '}
+            {t('record.notifications', { count: outcome.notifications.length })}
           </span>
         </div>
         <SegmentedControl<ExpectDetail>
-          label="What to assert"
+          label={t('record.what')}
           value={level}
           onValueChange={setLevel}
-          options={LEVELS}
+          options={LEVELS.map(item => ({ value: item.value, label: item.label ?? t('record.statusOnly') }))}
           className="self-start"
         />
-        <p className="-mt-2 text-2xs text-fg-3">
-          Status: chain, processes (with ignored_by) and rows · received: + attempts and the params of the last
-          execution · outputs: + outputs, msg_output, err_output · notifications: + the notifications sent.
-        </p>
+        <p className="-mt-2 text-2xs text-fg-3">{t('record.levels')}</p>
         <div className="grid grid-cols-2 gap-4">
           <fieldset className="flex min-w-0 flex-col gap-1.5">
-            <legend className="mb-1.5 text-xs font-medium text-fg-2">Processes</legend>
+            <legend className="mb-1.5 text-xs font-medium text-fg-2">{t('word.processes')}</legend>
             {processes.map(p => (
               <label key={p.id} className="flex min-w-0 items-center gap-2 text-xs">
                 <Checkbox
                   checked={picked.has(p.id)}
                   onCheckedChange={on => setPicked(set => toggle(set, p.id, on === true))}
-                  aria-label={`Assert ${p.id}`}
+                  aria-label={t('record.assert', { id: p.id })}
                 />
                 <span className="min-w-0 truncate font-mono text-[11.5px] text-fg">
                   {p.inRows && <span className="text-fg-3">{p.inRows} › </span>}
@@ -164,15 +159,15 @@ export function RecordDialog({
             ))}
           </fieldset>
           <fieldset className="flex min-w-0 flex-col gap-1.5" disabled={level !== 'notifications'}>
-            <legend className="mb-1.5 text-xs font-medium text-fg-2">Notifications sent</legend>
-            {outcome.notifications.length === 0 && <p className="text-2xs text-fg-3">None.</p>}
+            <legend className="mb-1.5 text-xs font-medium text-fg-2">{t('record.notificationsSent')}</legend>
+            {outcome.notifications.length === 0 && <p className="text-2xs text-fg-3">{t('record.none')}</p>}
             {outcome.notifications.map((n, index) => (
               <label key={index} className="flex min-w-0 items-center gap-2 text-xs">
                 <Checkbox
                   checked={notified.has(index)}
                   disabled={level !== 'notifications'}
                   onCheckedChange={on => setNotified(set => toggle(set, index, on === true))}
-                  aria-label={`Assert notification ${index + 1}`}
+                  aria-label={t('record.assertNotification', { index: index + 1 })}
                 />
                 <span className="min-w-0 truncate font-mono text-[11px] text-fg-2" title={JSON.stringify(n)}>
                   {n.event} {n.process ?? n.chain} {typeof n.message === 'string' ? short(n.message, 48) : ''}
@@ -185,14 +180,16 @@ export function RecordDialog({
           <p className="flex items-start gap-2 rounded-control bg-tile px-2.5 py-2 text-2xs text-fg-3">
             <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Values that contain <span className="font-mono text-fg-2">{root}</span> are left out: they are paths of
-              this machine (a @FILE in received), and a test that asserts them passes only here.
-              {omitted ? ' Some were left out of this expect.' : ''}
+              {t.rich('record.omitted', {
+                root: root ?? '',
+                code: text => <span className="font-mono text-fg-2">{text}</span>
+              })}
+              {omitted ? ` ${t('record.omittedSome')}` : ''}
             </span>
           </p>
         )}
         <div>
-          <h3 className="mb-1.5 text-xs font-medium text-fg-2">The expect to write</h3>
+          <h3 className="mb-1.5 text-xs font-medium text-fg-2">{t('record.toWrite')}</h3>
           <JsonView value={expect} open={3} className="max-h-[260px] overflow-y-auto" />
         </div>
       </div>

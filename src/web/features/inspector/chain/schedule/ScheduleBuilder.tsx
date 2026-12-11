@@ -17,6 +17,7 @@ import {
   type ScheduleParts
 } from '../../../../../shared/model/index.ts';
 import { useExplain } from '../../../../client/queries.ts';
+import { useT } from '../../../../i18n/index.ts';
 import { IconButton, Input, Select, Skeleton, Spinner, cn } from '../../../../ui/index.ts';
 import {
   EnumWidget,
@@ -53,6 +54,7 @@ export function configValue(project: ProjectModel, path: JsonPath): unknown {
 }
 
 export function ScheduleBuilder({ index, trigger }: { index: number; trigger: Record<string, unknown> }) {
+  const t = useT('inspector');
   const { set } = useElement();
   const { disabled } = useFormEnv();
   const path: JsonPath = ['triggers', index];
@@ -69,15 +71,15 @@ export function ScheduleBuilder({ index, trigger }: { index: number; trigger: Re
 
   return (
     <>
-      <FieldFrame label="When" path={intervalPath} deep required>
+      <FieldFrame label={t('schedule.when')} path={intervalPath} deep required>
         {() =>
           writable || interval === undefined ? (
             <div className="flex flex-col gap-2.5">
               <CronBuilder
                 rule={rule}
-                label="Schedule"
+                label={t('schedule.label')}
                 disabled={disabled}
-                onChange={next => write({ rule: next }, 'Edit schedule')}
+                onChange={next => write({ rule: next }, t('schedule.editUndo'))}
               />
               <Reading rule={rule} tz={tz} />
             </div>
@@ -87,31 +89,37 @@ export function ScheduleBuilder({ index, trigger }: { index: number; trigger: Re
         }
       </FieldFrame>
       {(writable || interval === undefined) && (
-        <FieldFrame label="Time zone" path={[...intervalPath, 'tz']}>
+        <FieldFrame label={t('field.timeZone')} path={[...intervalPath, 'tz']}>
           {ids => (
             <div className="flex flex-col gap-1.5">
               <TimeZonePicker
                 id={ids.id}
                 describedBy={ids.describedBy}
-                label="Time zone"
+                label={t('field.timeZone')}
                 value={tz}
                 disabled={disabled}
-                onChange={next => write({ tz: next ?? null }, next ? `Time zone ${next}` : 'Remove time zone')}
+                onChange={next =>
+                  write(
+                    { tz: next ?? null },
+                    next ? t('schedule.zoneUndo', { zone: next }) : t('schedule.removeZoneUndo')
+                  )
+                }
               />
               {!tz && (
                 <Note tone="warning">
-                  <span>
-                    No time zone: it runs in the zone of the machine that runs Runnerty, which may not be yours.
-                  </span>
+                  <span>{t('schedule.noZone')}</span>
                   <span className="mt-1 flex">
-                    <LinkButton disabled={disabled} onClick={() => write({ tz: browserZone() }, 'Set time zone')}>
-                      Use {browserZone()}
+                    <LinkButton
+                      disabled={disabled}
+                      onClick={() => write({ tz: browserZone() }, t('schedule.setZoneUndo'))}
+                    >
+                      {t('schedule.useZone', { zone: browserZone() })}
                     </LinkButton>
                   </span>
                 </Note>
               )}
               {tz && !isZone(tz) && !tz.includes('@') && (
-                <Note tone="warning">{tz} is not a time zone this browser knows: check its spelling.</Note>
+                <Note tone="warning">{t('schedule.unknownZone', { zone: tz })}</Note>
               )}
             </div>
           )}
@@ -119,8 +127,13 @@ export function ScheduleBuilder({ index, trigger }: { index: number; trigger: Re
       )}
       <NextOccurrences index={index} zone={zone} invalid={writable && parsed.problems.length > 0} />
       <div className="grid grid-cols-2 gap-3">
-        <DateTimeField path={[...path, 'start_date']} label="From" value={trigger.start_date} zone={zone} />
-        <DateTimeField path={[...path, 'end_date']} label="Until" value={trigger.end_date} zone={zone} />
+        <DateTimeField
+          path={[...path, 'start_date']}
+          label={t('schedule.from')}
+          value={trigger.start_date}
+          zone={zone}
+        />
+        <DateTimeField path={[...path, 'end_date']} label={t('schedule.until')} value={trigger.end_date} zone={zone} />
       </div>
       <Calendars path={[...path, 'calendars']} value={trigger.calendars} />
       <DurableOptions path={path} trigger={trigger} />
@@ -131,18 +144,19 @@ export function ScheduleBuilder({ index, trigger }: { index: number; trigger: Re
 
 /** The rule in words, with its zone. */
 export function Reading({ rule, tz }: { rule: string; tz: string | undefined }) {
+  const t = useT('inspector');
   const valid = rule.trim() !== '' && validateCron(rule).problems.length === 0;
-  const words = !rule.trim() ? 'No rule yet.' : valid ? describeSchedule(rule) : 'Not a valid rule yet: see above.';
+  const words = !rule.trim() ? t('reading.none') : valid ? describeSchedule(rule) : t('reading.invalid');
   return (
     <p
       role="note"
       className="flex items-start gap-1.5 rounded-small bg-tile px-2 py-1.5 text-xs text-fg"
-      aria-label="Schedule in words"
+      aria-label={t('reading.label')}
     >
       <CalendarClock className="mt-px size-3.5 shrink-0 text-fg-3" aria-hidden="true" />
       <span className="min-w-0">
         {words}
-        <span className="text-fg-3">{tz ? ` · ${tz}` : ' · machine time zone'}</span>
+        <span className="text-fg-3"> · {tz ?? t('reading.machineZone')}</span>
       </span>
     </p>
   );
@@ -150,14 +164,15 @@ export function Reading({ rule, tz }: { rule: string; tz: string | undefined }) 
 
 /** A schedule the builder does not edit: a recurrence object, a date, an expression or something invalid. */
 function OtherForm({ kind, value, path, tz }: { kind: string; value: unknown; path: JsonPath; tz?: string }) {
+  const t = useT('inspector');
   const { set } = useElement();
   const { disabled } = useFormEnv();
   const toCron = (
     <LinkButton
       disabled={disabled}
-      onClick={() => set(path, tz ? { rule: '0 7 * * *', tz } : '0 7 * * *', 'Use a cron rule')}
+      onClick={() => set(path, tz ? { rule: '0 7 * * *', tz } : '0 7 * * *', t('otherForm.useCronUndo'))}
     >
-      Use a cron rule instead
+      {t('otherForm.useCron')}
     </LinkButton>
   );
   if (kind === 'expression' || (kind === 'object' && isObject(value) && typeof value.rule === 'string')) {
@@ -165,29 +180,25 @@ function OtherForm({ kind, value, path, tz }: { kind: string; value: unknown; pa
     return (
       <div className="flex flex-col gap-1.5">
         <PlainInput
-          label="Schedule expression"
+          label={t('otherForm.expression')}
           value={text}
           onChange={next => set(typeof value === 'string' ? path : [...path, 'rule'], next ?? '')}
         />
-        <Muted>An expression: the rule is only known when the trigger starts.</Muted>
+        <Muted>{t('otherForm.expressionNote')}</Muted>
       </div>
     );
   }
   if (kind === 'date')
     return (
       <div className="flex flex-col gap-1.5">
-        <PlainInput label="Date" value={String(value)} onChange={next => set(path, next ?? '')} />
-        <Muted>Once, at this date.</Muted>
+        <PlainInput label={t('otherForm.date')} value={String(value)} onChange={next => set(path, next ?? '')} />
+        <Muted>{t('otherForm.once')}</Muted>
         {toCron}
       </div>
     );
   return (
     <div className="flex flex-col gap-1.5">
-      <Note tone="warning">
-        {kind === 'recurrence'
-          ? 'A recurrence object of node-schedule: it runs, but the durable scheduler does not record or recover it. Prefer cron.'
-          : 'Not a schedule the engine reads: a cron text or { "rule", "tz" }.'}
-      </Note>
+      <Note tone="warning">{t(kind === 'recurrence' ? 'otherForm.recurrence' : 'otherForm.invalid')}</Note>
       <JsonWidget value={value} label="schedule_interval" onChange={next => set(path, next)} />
       {toCron}
     </div>
@@ -196,6 +207,7 @@ function OtherForm({ kind, value, path, tz }: { kind: string; value: unknown; pa
 
 /** The next occurrences of the chain as drafted (`explain` with the draft set), recomputed as it is edited. */
 function NextOccurrences({ index, zone, invalid }: { index: number; zone: string | undefined; invalid: boolean }) {
+  const t = useT('inspector');
   const { editor } = useElement();
   const explain = useExplain(editor.chain.id ?? undefined, 10, { drafts: true });
   const trigger = explain.data?.triggers[index];
@@ -204,29 +216,29 @@ function NextOccurrences({ index, zone, invalid }: { index: number; zone: string
   return (
     <section
       className="flex flex-col gap-1.5 rounded-small bg-tile px-2.5 py-2"
-      aria-label="Next occurrences"
+      aria-label={t('next.label')}
       data-field-path={`triggers[${index}].next`}
     >
       <header className="flex items-center gap-2 text-2xs text-fg-3">
         <Clock className="size-3 text-fg-3" aria-hidden="true" />
-        <span className="font-medium text-fg-2">Next occurrences</span>
-        <span>of the draft</span>
+        <span className="font-medium text-fg-2">{t('next.label')}</span>
+        <span>{t('next.ofDraft')}</span>
         <span className="ml-auto flex items-center gap-1">
           {explain.isFetching && <Spinner className="size-3" />}
-          {explain.isFetching ? 'updating' : 'runnerty explain'}
+          {explain.isFetching ? t('next.updating') : 'runnerty explain'}
         </span>
       </header>
-      {invalid && <Muted>Correct the rule to see its occurrences.</Muted>}
+      {invalid && <Muted>{t('next.fixRule')}</Muted>}
       {!invalid && explain.isLoading && <Skeleton className="h-24" />}
       {!invalid && explain.data?.error && <p className="text-2xs text-error">{explain.data.error}</p>}
-      {explain.isError && <p className="text-2xs text-error">The occurrences could not be computed.</p>}
-      {!invalid && trigger?.occurrences && trigger.occurrences.length === 0 && <Muted>No occurrence ahead.</Muted>}
+      {explain.isError && <p className="text-2xs text-error">{t('next.failed')}</p>}
+      {!invalid && trigger?.occurrences && trigger.occurrences.length === 0 && <Muted>{t('next.none')}</Muted>}
       {!invalid && trigger?.occurrences && trigger.occurrences.length > 0 && (
         <table className="w-full table-fixed text-left">
           <thead>
             <tr className="text-[10px] text-fg-3">
-              <th className="pb-0.5 font-normal">{zone ?? 'Machine zone'}</th>
-              {showLocal && <th className="pb-0.5 font-normal">Local ({local})</th>}
+              <th className="pb-0.5 font-normal">{zone ?? t('next.machineZone')}</th>
+              {showLocal && <th className="pb-0.5 font-normal">{t('next.local', { zone: local })}</th>}
             </tr>
           </thead>
           <tbody>
@@ -252,14 +264,14 @@ function NextOccurrences({ index, zone, invalid }: { index: number; zone: string
         <ul className="flex flex-col gap-0.5">
           {[...new Set(trigger.occurrences.filter(o => !o.runs).flatMap(o => o.reasons))].map(reason => (
             <li key={reason} className="text-2xs text-fg-3">
-              Crossed out: {reason}
+              {t('next.crossedOut', { reason })}
             </li>
           ))}
         </ul>
       )}
       {trigger?.note && <Muted>{trigger.note}</Muted>}
       {!invalid && !explain.isLoading && !trigger?.occurrences && !explain.data?.error && !explain.isError && (
-        <Muted>Not a schedule the CLI can explain.</Muted>
+        <Muted>{t('next.cannotExplain')}</Muted>
       )}
     </section>
   );
@@ -277,6 +289,7 @@ function DateTimeField({
   value: unknown;
   zone: string | undefined;
 }) {
+  const t = useT('inspector');
   const { set } = useElement();
   const { disabled } = useFormEnv();
   const where = zone ?? browserZone();
@@ -289,7 +302,7 @@ function DateTimeField({
   const wall = typeof value === 'string' ? wallTime(value, where) : null;
   if (typeof value === 'string' && value !== '' && wall === null)
     return (
-      <FieldFrame label={label} path={path} help="Not a date this browser reads: kept as written.">
+      <FieldFrame label={label} path={path} help={t('date.unreadable')}>
         {ids => (
           <PlainInput
             id={ids.id}
@@ -305,7 +318,7 @@ function DateTimeField({
     <FieldFrame
       label={label}
       path={path}
-      help={value ? <span className="font-mono">{value}</span> : `In ${where}. Empty: no limit.`}
+      help={value ? <span className="font-mono">{value}</span> : t('date.help', { zone: where })}
     >
       {ids => (
         <div className="flex items-center gap-1">
@@ -320,13 +333,13 @@ function DateTimeField({
             className="min-w-0 flex-1 [&_input]:px-1.5 [&_input]:[color-scheme:dark]"
             onChange={event => {
               const iso = event.target.value ? isoFromWall(event.target.value, where) : null;
-              set(path, iso ?? undefined, `Edit ${String(path[path.length - 1])}`);
+              set(path, iso ?? undefined, t('undo.edit', { name: String(path[path.length - 1]) }));
             }}
           />
           {value !== undefined && (
             <IconButton
               size="sm"
-              label={`Clear ${label}`}
+              label={t('clear', { name: label })}
               icon={<X />}
               disabled={disabled}
               onClick={() => set(path, undefined)}
@@ -341,24 +354,25 @@ function DateTimeField({
 
 /** `calendars.allow` / `calendars.disallow`: calendars of the config. */
 export function Calendars({ path, value }: { path: JsonPath; value: unknown }) {
+  const t = useT('inspector');
   const { editor, set } = useElement();
   const { disabled } = useFormEnv();
   const id = useId();
   const names = editor.project.config.calendars.map(calendar => calendar.name);
   if (value !== undefined && !isObject(value))
     return (
-      <FieldFrame label="Calendars" path={path}>
-        {() => <JsonWidget value={value} label="Calendars" onChange={next => set(path, next)} />}
+      <FieldFrame label={t('calendars.label')} path={path}>
+        {() => <JsonWidget value={value} label={t('calendars.label')} onChange={next => set(path, next)} />}
       </FieldFrame>
     );
   const calendars = isObject(value) ? value : {};
   const choice = (key: 'allow' | 'disallow', text: string, help: string) => {
     const current = calendars[key];
     const options = [
-      { value: '__none', label: 'None' },
+      { value: '__none', label: t('calendars.none') },
       ...[...new Set([...names, ...(typeof current === 'string' ? [current] : [])])].map(name => ({
         value: name,
-        label: names.includes(name) ? name : `${name} (not in config)`
+        label: names.includes(name) ? name : t('notInConfig', { id: name })
       }))
     ];
     return (
@@ -377,7 +391,7 @@ export function Calendars({ path, value }: { path: JsonPath; value: unknown }) {
                 const rest = { ...calendars };
                 if (next === '__none') delete rest[key];
                 else rest[key] = next;
-                set(path, Object.keys(rest).length ? rest : undefined, `Edit calendars.${key}`);
+                set(path, Object.keys(rest).length ? rest : undefined, t('undo.edit', { name: `calendars.${key}` }));
               }}
               options={options}
               className="w-full"
@@ -390,16 +404,17 @@ export function Calendars({ path, value }: { path: JsonPath; value: unknown }) {
   return (
     <div className="flex flex-col gap-1.5" id={id}>
       <div className="grid grid-cols-2 gap-3">
-        {choice('allow', 'Only on calendar', 'Only its dates start it.')}
-        {choice('disallow', 'Never on calendar', 'Its dates never start it.')}
+        {choice('allow', t('calendars.only'), t('calendars.onlyHelp'))}
+        {choice('disallow', t('calendars.never'), t('calendars.neverHelp'))}
       </div>
-      {names.length === 0 && <Muted>The config declares no calendars (general.calendars).</Muted>}
+      {names.length === 0 && <Muted>{t('calendars.noneDeclared')}</Muted>}
     </div>
   );
 }
 
 /** deadline, missed, interrupted, missed_max_age: what the durable scheduler does with each occurrence. */
 function DurableOptions({ path, trigger }: { path: JsonPath; trigger: Record<string, unknown> }) {
+  const t = useT('inspector');
   const { editor } = useElement();
   const durable = configValue(editor.project, ['general', 'scheduler', 'durable']) === true;
   const scheduler = configValue(editor.project, ['general', 'scheduler']);
@@ -408,46 +423,40 @@ function DurableOptions({ path, trigger }: { path: JsonPath; trigger: Record<str
   return (
     <div className="flex flex-col gap-3 rounded-control border border-line px-2.5 pt-2 pb-2.5">
       <div className="flex flex-col gap-0.5">
-        <span className="text-xs font-medium text-fg-2">Durable scheduler</span>
-        <span className="text-2xs text-fg-3">
-          Each occurrence is recorded, so one missed while Runnerty was stopped can still run.
-        </span>
+        <span className="text-xs font-medium text-fg-2">{t('durable.title')}</span>
+        <span className="text-2xs text-fg-3">{t('durable.description')}</span>
       </div>
-      {!durable && (
-        <Note tone="warning">
-          general.scheduler.durable is off in the config: these options do nothing until it is on.
-        </Note>
-      )}
+      {!durable && <Note tone="warning">{t('durable.off')}</Note>}
       <Text
         path={[...path, 'deadline']}
-        label="Deadline"
+        label={t('durable.deadline')}
         value={trigger.deadline}
         placeholder="90m"
-        help="Each occurrence must have ended well within this time of its date, else on_deadline."
+        help={t('durable.deadlineHelp')}
       />
       <Choice
         path={[...path, 'missed']}
-        label="Missed occurrences"
+        label={t('durable.missed')}
         value={trigger.missed}
         options={['all', 'last', 'skip']}
         fallback={configDefault('missed')}
-        help="Found when Runnerty starts again: run them all, only the last one, or none."
+        help={t('durable.missedHelp')}
       />
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
         <Choice
           path={[...path, 'interrupted']}
-          label="If interrupted"
+          label={t('durable.interrupted')}
           value={trigger.interrupted}
           options={['hold', 'rerun']}
           fallback={configDefault('interrupted')}
-          help="Running when Runnerty stopped: hold it, or run it again."
+          help={t('durable.interruptedHelp')}
         />
         <Text
           path={[...path, 'missed_max_age']}
-          label="Missed max age"
+          label={t('durable.maxAge')}
           value={trigger.missed_max_age}
           placeholder={configDefault('missed_max_age') ?? '6h'}
-          help="Older missed ones never run."
+          help={t('durable.maxAgeHelp')}
         />
       </div>
     </div>
@@ -503,17 +512,20 @@ function Choice({
   fallback?: string;
   help?: string;
 }) {
+  const t = useT('inspector');
   const { set } = useElement();
   const { disabled } = useFormEnv();
   return (
     <FieldFrame
       label={label}
       path={path}
-      help={value === undefined && fallback ? `${help ?? ''} Now: ${fallback}, from the config.`.trim() : help}
+      help={
+        value === undefined && fallback ? `${help ?? ''} ${t('durable.fromConfig', { value: fallback })}`.trim() : help
+      }
       actions={
         value !== undefined ? (
-          <LinkButton disabled={disabled} onClick={() => set(path, undefined)} title="Use the one of the config">
-            Config default
+          <LinkButton disabled={disabled} onClick={() => set(path, undefined)} title={t('durable.configDefaultHint')}>
+            {t('durable.configDefault')}
           </LinkButton>
         ) : undefined
       }

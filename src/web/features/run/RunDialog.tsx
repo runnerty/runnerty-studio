@@ -30,6 +30,7 @@ import {
 } from '../../ui/index.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
 import { create } from 'zustand';
+import { formatList, getT, useT } from '../../i18n/index.ts';
 import { modeParts } from './model.ts';
 import type { RunOptions } from './model.ts';
 import { useRunStore } from './store.ts';
@@ -85,16 +86,18 @@ type Mode = 'all' | 'until' | 'only';
 
 type Parsed<T> = { ok: true; value: T | undefined } | { ok: false; error: string };
 
+const t = getT('run');
+
 function parseValues(text: string): Parsed<Record<string, unknown>> {
   if (!text.trim()) return { ok: true, value: undefined };
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch (error) {
-    return { ok: false, error: `Not valid JSON: ${(error as Error).message}` };
+    return { ok: false, error: t('parse.json', { error: (error as Error).message }) };
   }
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return { ok: false, error: 'Custom values must be a JSON object: { "name": value }.' };
+    return { ok: false, error: t('parse.values') };
   }
   return { ok: true, value: Object.keys(value).length ? (value as Record<string, unknown>) : undefined };
 }
@@ -106,14 +109,12 @@ export function parseInputs(text: string): Parsed<Record<string, unknown>[]> {
   try {
     value = JSON.parse(text);
   } catch (error) {
-    return { ok: false, error: `Not valid JSON: ${(error as Error).message}` };
+    return { ok: false, error: t('parse.json', { error: (error as Error).message }) };
   }
-  if (!Array.isArray(value)) {
-    return { ok: false, error: 'Input values must be a JSON list of objects: [{ "field": value }, …].' };
-  }
-  if (!value.length) return { ok: false, error: 'The list is empty: give at least one element, or clear the field.' };
+  if (!Array.isArray(value)) return { ok: false, error: t('parse.inputs') };
+  if (!value.length) return { ok: false, error: t('parse.inputsEmpty') };
   const bad = value.findIndex(item => item === null || typeof item !== 'object' || Array.isArray(item));
-  if (bad >= 0) return { ok: false, error: `Element ${bad + 1} is not an object: each element is { "field": value }.` };
+  if (bad >= 0) return { ok: false, error: t('parse.inputsNotObject', { index: bad + 1 }) };
   return { ok: true, value: value as Record<string, unknown>[] };
 }
 
@@ -164,6 +165,7 @@ function inputFields(input: unknown): string[] {
 }
 
 function PreviewList({ title, items, tone }: { title: string; items: string[]; tone: 'runs' | 'skipped' }) {
+  const common = useT('common');
   return (
     <div className="min-w-0 flex-1 rounded-control border border-line bg-tile/60">
       <div className="flex items-center gap-2 border-b border-line px-2.5 py-1.5 text-2xs font-medium text-fg-3">
@@ -172,7 +174,7 @@ function PreviewList({ title, items, tone }: { title: string; items: string[]; t
       </div>
       {/* It scrolls: the keyboard can reach it to scroll it. */}
       <ul className="max-h-36 overflow-auto px-2.5 py-1.5" aria-label={title} tabIndex={0}>
-        {items.length === 0 && <li className="py-0.5 text-xs text-fg-3">None</li>}
+        {items.length === 0 && <li className="py-0.5 text-xs text-fg-3">{common('word.none')}</li>}
         {items.map(label => (
           <li
             key={label}
@@ -206,15 +208,15 @@ function commandLine(chainId: string, options: RunOptions, customValues: boolean
   if (options.forceProcess) parts.push('--force_process', options.forceProcess);
   if (options.forceProcessDependents) parts.push('--force_process_dependents');
   if (options.forceChainDependents) parts.push('--force_chain_dependents');
-  if (customValues) parts.push('--custom_values <object>');
+  if (customValues) parts.push(`--custom_values <${t('dialog.command.object')}>`);
   if (options.inputValues?.length) {
-    const n = options.inputValues.length;
-    parts.push(`--input_values <${n} element${n === 1 ? '' : 's'}>`);
+    parts.push(`--input_values <${t('dialog.command.elements', { count: options.inputValues.length })}>`);
   }
   return parts.join(' ');
 }
 
 function PreviewSection({ chainId, options }: { chainId: string; options: RunOptions }) {
+  const t = useT('run');
   const diskRevision = useDocuments(s => s.diskRevision);
   // The engine's preview takes --until and --force_process (with its dependents); not the input values nor the
   // chains that depend on this one (said below the lists).
@@ -238,10 +240,10 @@ function PreviewSection({ chainId, options }: { chainId: string; options: RunOpt
     if (options.until && !heading.includes(`until ${options.until}`)) ignored.push('--until');
   }
   return (
-    <section aria-label="Preview" className="flex flex-col gap-2">
+    <section aria-label={t('preview.title')} className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-xs font-medium text-fg-2">
-        Preview
-        <span className="font-normal text-fg-3">what runnerty would run, from the files on disk</span>
+        {t('preview.title')}
+        <span className="font-normal text-fg-3">{t('preview.subtitle')}</span>
       </div>
       {preview.isPending ? (
         <div className="flex gap-2">
@@ -262,32 +264,19 @@ function PreviewSection({ chainId, options }: { chainId: string; options: RunOpt
       ) : data ? (
         <>
           {ignored.length > 0 && (
-            <Note tone="warning">
-              The preview did not take {ignored.join(' and ')}: it lists what the chain runs without{' '}
-              {ignored.length === 1 ? 'it' : 'them'}. The run itself is started with every option.
-            </Note>
+            <Note tone="warning">{t('preview.ignored', { count: ignored.length, options: formatList(ignored) })}</Note>
           )}
           <div className={cn('flex gap-2', preview.isFetching && 'opacity-60')}>
-            <PreviewList title="Runs" items={data.runs} tone="runs" />
-            <PreviewList title="Does not run" items={data.skipped} tone="skipped" />
+            <PreviewList title={t('preview.runs')} items={data.runs} tone="runs" />
+            <PreviewList title={t('preview.skipped')} items={data.skipped} tone="skipped" />
           </div>
-          {options.forceChainDependents && (
-            <Note>
-              The preview does not take the chains that depend on {chainId}: it lists the processes of {chainId} only.
-              The others start after it.
-            </Note>
-          )}
-          {options.inputValues?.length ? (
-            <Note>
-              The preview does not take the input values: it lists the processes once, and an iterable chain runs them
-              once per element.
-            </Note>
-          ) : null}
+          {options.forceChainDependents && <Note>{t('preview.chainDependents', { chain: chainId })}</Note>}
+          {options.inputValues?.length ? <Note>{t('preview.inputs')}</Note> : null}
           {data.text && (
             <details className="group">
               <summary className="flex cursor-pointer list-none items-center gap-1 text-2xs text-fg-3 hover:text-fg-2">
                 <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
-                Output of runnerty --preview
+                {t('preview.output')}
               </summary>
               <pre className="mt-1.5 max-h-48 overflow-auto rounded-control border border-line bg-canvas px-2.5 py-2 font-mono text-[11px] leading-4 text-fg-2">
                 {data.text}
@@ -332,13 +321,15 @@ function JsonBox({
   );
 }
 
-const MODES: { value: Mode; label: string }[] = [
-  { value: 'all', label: 'Whole chain' },
-  { value: 'until', label: 'Until a process' },
-  { value: 'only', label: 'Only one process' }
-];
+const MODES = [
+  { value: 'all', label: 'dialog.mode.all' },
+  { value: 'until', label: 'dialog.mode.until' },
+  { value: 'only', label: 'dialog.mode.only' }
+] as const satisfies readonly { value: Mode; label: string }[];
 
 function RunDialog({ chainId }: { chainId: string }) {
+  const t = useT('run');
+  const common = useT('common');
   const project = useProject();
   const editor = useChainEditor(chainId);
   const dirty = useDirtyCount();
@@ -396,20 +387,12 @@ function RunDialog({ chainId }: { chainId: string }) {
         // The store's own review dialog takes over; nothing was run.
         setBusy(null);
         close();
-        toast({
-          tone: 'warning',
-          title: 'Not run',
-          description: 'Saving needs your review first. Run the chain again once it is saved.'
-        });
+        toast({ tone: 'warning', title: t('dialog.notRun'), description: t('dialog.notRun.description') });
         return;
       }
       if (outcome !== 'saved' && outcome !== 'nothing') {
         setBusy(null);
-        setError(
-          outcome === 'conflict' || outcome === 'blocked'
-            ? 'Not saved: a file changed on disk. Resolve the conflict, then run again. Nothing was run.'
-            : 'Not saved, so nothing was run.'
-        );
+        setError(outcome === 'conflict' || outcome === 'blocked' ? t('dialog.conflict') : t('dialog.notSaved'));
         return;
       }
     }
@@ -431,19 +414,19 @@ function RunDialog({ chainId }: { chainId: string }) {
       setError(
         err instanceof ApiError && err.code === 'invalid-run-request'
           ? err.message
-          : `The run did not start: ${errorMessage(err)}`
+          : t('dialog.didNotStart', { error: errorMessage(err) })
       );
     }
   };
 
   const footer = !supported ? (
-    <Button onClick={close}>Close</Button>
+    <Button onClick={close}>{common('action.close')}</Button>
   ) : (
     <>
-      <span className="mr-auto min-w-0 truncate font-mono text-[11px] text-fg-3" title="The run, as a command">
+      <span className="mr-auto min-w-0 truncate font-mono text-[11px] text-fg-3" title={t('dialog.command')}>
         {commandLine(chainId, options, Boolean(parsed.ok && parsed.value))}
       </span>
-      <Button onClick={close}>Cancel</Button>
+      <Button onClick={close}>{common('action.cancel')}</Button>
       {dirty > 0 ? (
         <>
           <Button
@@ -452,7 +435,7 @@ function RunDialog({ chainId }: { chainId: string }) {
             loading={busy === 'run'}
             onClick={() => void run(false)}
           >
-            Run saved version
+            {t('dialog.runSaved')}
           </Button>
           <Button
             variant="primary"
@@ -461,7 +444,7 @@ function RunDialog({ chainId }: { chainId: string }) {
             loading={busy === 'save'}
             onClick={() => void run(true)}
           >
-            Save and run
+            {t('dialog.saveAndRun')}
           </Button>
         </>
       ) : (
@@ -472,7 +455,7 @@ function RunDialog({ chainId }: { chainId: string }) {
           loading={busy === 'run'}
           onClick={() => void run(false)}
         >
-          Run
+          {common('action.run')}
         </Button>
       )}
     </>
@@ -480,19 +463,25 @@ function RunDialog({ chainId }: { chainId: string }) {
 
   const inputEditor = (
     <Field
-      label={iterable ? 'Input values' : 'Input values (--input_values)'}
+      label={iterable ? t('dialog.inputs') : t('dialog.inputs.flag')}
       error={inputs.ok ? undefined : inputs.error}
       hint={
         iterable
-          ? `Required: a JSON list of objects. ${chainId} is iterable (${iterable}): it runs once per element${
-              iterable === 'parallel' ? ', several at once' : ', one after another'
-            }.${fields.length ? ` Each element gives ${fields.join(', ')} (the chain's input).` : ''}`
-          : `A JSON list of objects. ${chainId} is not iterable: the engine takes only the first element, as the chain's input. It is meant for iterable chains, which run once per element.`
+          ? [
+              t(iterable === 'parallel' ? 'dialog.inputs.parallel' : 'dialog.inputs.sequential', {
+                chain: chainId,
+                mode: iterable
+              }),
+              fields.length ? t('dialog.inputs.fields', { fields: fields.join(', ') }) : ''
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : t('dialog.inputs.notIterable', { chain: chainId })
       }
     >
       {({ describedBy }) => (
         <JsonBox
-          label="Input values"
+          label={t('dialog.inputs')}
           describedBy={describedBy}
           value={inputsText}
           onChange={setInputsText}
@@ -511,8 +500,8 @@ function RunDialog({ chainId }: { chainId: string }) {
       onOpenChange={open => !open && close()}
       size="lg"
       icon={<Play />}
-      title={`Run ${chainId}`}
-      description="A forced run of the chain as it is saved on disk, followed live in the Studio."
+      title={t('dialog.title', { chain: chainId })}
+      description={t('dialog.description')}
       footer={footer}
     >
       <div className="flex flex-col gap-4">
@@ -523,33 +512,30 @@ function RunDialog({ chainId }: { chainId: string }) {
           >
             <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
             <span>
-              This project cannot be run from the Studio.{' '}
-              {project.data?.run.reason ?? 'The engine does not allow a forced run here.'}
+              {t('dialog.unsupported')} {project.data?.run.reason ?? t('dialog.unsupportedReason')}
             </span>
           </p>
         ) : (
           <>
             <p className="flex items-start gap-2 rounded-control border border-[color-mix(in_srgb,var(--rs-warning)_30%,transparent)] bg-warning-soft px-3 py-2 text-xs text-fg-2">
               <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
-              <span>
-                This really runs the chain&apos;s commands on this machine, with the project&apos;s config and
-                environment: queries, scripts and files included.
-              </span>
+              <span>{t('dialog.real')}</span>
             </p>
             {dirty > 0 && (
               <p className="flex items-start gap-2 rounded-control border border-line bg-tile px-3 py-2 text-xs text-fg-2">
                 <Save className="mt-px size-3.5 shrink-0 text-fg-3" />
                 <span>
-                  A run executes what is saved on disk, and {dirty === 1 ? 'one file has' : `${dirty} files have`}{' '}
-                  unsaved changes. <strong className="font-medium text-fg">Save and run</strong> saves them first;{' '}
-                  <strong className="font-medium text-fg">Run saved version</strong> leaves them as drafts.
+                  {t.rich('dialog.dirty', {
+                    count: dirty,
+                    strong: text => <strong className="font-medium text-fg">{text}</strong>
+                  })}
                 </span>
               </p>
             )}
             <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-fg-2">What runs</span>
+                  <span className="text-xs font-medium text-fg-2">{t('dialog.whatRuns')}</span>
                   {parts.length > 0 && (
                     <span className="flex min-w-0 gap-1">
                       {parts.map(part => (
@@ -561,60 +547,55 @@ function RunDialog({ chainId }: { chainId: string }) {
                   )}
                 </div>
                 <SegmentedControl
-                  label="Mode"
+                  label={t('dialog.mode')}
                   value={mode}
                   onValueChange={setMode}
                   fill
                   options={MODES.map(item => ({
-                    ...item,
+                    value: item.value,
+                    label: t(item.label),
                     disabled: item.value !== 'all' && targets.length === 0
                   }))}
                 />
-                {mode === 'all' && <Note>Every process of the chain, as its dependencies and conditions decide.</Note>}
+                {mode === 'all' && <Note>{t('dialog.all.note')}</Note>}
                 {mode === 'until' && (
                   <>
                     <Select
-                      label="Run until"
+                      label={t('dialog.until')}
                       value={until}
                       onValueChange={setUntil}
-                      placeholder="Choose the last process"
+                      placeholder={t('dialog.until.placeholder')}
                       options={targets}
                     />
-                    <Note>
-                      Runs this process and what it needs, then stops. Only processes of the main chain that are not
-                      for_each: the engine refuses the others.
-                    </Note>
+                    <Note>{t('dialog.until.note')}</Note>
                   </>
                 )}
                 {mode === 'only' && (
                   <>
                     <Select
-                      label="Only this process"
+                      label={t('dialog.only')}
                       value={only}
                       onValueChange={setOnly}
-                      placeholder="Choose the process"
+                      placeholder={t('dialog.only.placeholder')}
                       options={targets}
                     />
                     <Checkbox
                       checked={withDependents}
                       onCheckedChange={value => setWithDependents(value === true)}
-                      label="And what depends on it"
+                      label={t('dialog.only.dependents')}
                     />
-                    <Note tone="warning">
-                      The processes it depends on do not run: whatever it reads from them (their outputs, files and
-                      values) is empty.
-                    </Note>
+                    <Note tone="warning">{t('dialog.only.note')}</Note>
                   </>
                 )}
               </div>
               <Field
-                label="Custom values"
+                label={t('dialog.values')}
                 error={parsed.ok ? undefined : parsed.error}
-                hint="A JSON object. Values are data: they are not evaluated as expressions."
+                hint={t('dialog.values.hint')}
               >
                 {({ describedBy }) => (
                   <JsonBox
-                    label="Custom values"
+                    label={t('dialog.values')}
                     describedBy={describedBy}
                     value={valuesText}
                     onChange={setValuesText}
@@ -624,20 +605,20 @@ function RunDialog({ chainId }: { chainId: string }) {
               </Field>
             </div>
             <section
-              aria-label="Chains that depend on it"
+              aria-label={t('dependents.label')}
               className="flex flex-col gap-2 rounded-control border border-line bg-tile/40 px-3 py-2.5"
             >
               <Checkbox
                 checked={chainDependents}
                 disabled={dependents.length === 0}
                 onCheckedChange={value => setChainDependents(value === true)}
-                label="Also run the chains that depend on it"
+                label={t('dialog.chainDependents')}
               />
               {dependents.length === 0 ? (
-                <Note>No chain of the plan depends on {chainId} (depends_chains).</Note>
+                <Note>{t('dialog.chainDependents.none', { chain: chainId })}</Note>
               ) : (
                 <>
-                  <ul className="flex flex-wrap gap-1.5" aria-label="Dependent chains">
+                  <ul className="flex flex-wrap gap-1.5" aria-label={t('dependents.short')}>
                     {dependents.map(item => (
                       <li
                         key={item.id}
@@ -648,35 +629,29 @@ function RunDialog({ chainId }: { chainId: string }) {
                       >
                         <span className="font-mono text-[11px] text-fg">{item.id}</span>
                         <span>
-                          after {item.after}
-                          {item.process ? ` › ${item.process}` : ''}
+                          {item.process
+                            ? t('dialog.chainDependents.afterProcess', { chain: item.after, process: item.process })
+                            : t('dialog.chainDependents.after', { chain: item.after })}
                         </span>
-                        {item.iterable && <span className="text-fg-3">· once per element</span>}
-                        {item.disabled && <span className="text-warning">· disabled: not loaded</span>}
+                        {item.iterable && <span className="text-fg-3">{t('dialog.chainDependents.perElement')}</span>}
+                        {item.disabled && <span className="text-warning">{t('dialog.chainDependents.disabled')}</span>}
                       </li>
                     ))}
                   </ul>
-                  <Note>
-                    From the plan&apos;s depends_chains. Without this option a forced run starts none of them; with it,
-                    each starts when what it waits for ends, as in a normal run.
-                  </Note>
+                  <Note>{t('dialog.chainDependents.note')}</Note>
                 </>
               )}
             </section>
             {iterable ? (
               <div className="flex flex-col gap-2">
                 {inputEditor}
-                <Note tone="warning">
-                  The engine&apos;s API does not show the iterations of a forced iterable chain: this run is followed
-                  through its log only. Its process states stay unknown, and its result comes from the engine&apos;s
-                  exit code.
-                </Note>
+                <Note tone="warning">{t('dialog.inputs.iterableNote')}</Note>
               </div>
             ) : (
               <details className="group" open={inputsText.trim() !== '' || undefined}>
                 <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-fg-3 hover:text-fg-2">
                   <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
-                  Advanced: input values
+                  {t('dialog.inputs.advanced')}
                 </summary>
                 <div className="mt-2">{inputEditor}</div>
               </details>

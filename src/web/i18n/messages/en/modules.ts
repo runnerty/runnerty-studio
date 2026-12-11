@@ -1,4 +1,153 @@
 import type { SourceCatalog } from '../../types.ts';
 
-/** Messages of features/modules/. */
-export default {} as const satisfies SourceCatalog;
+/** Messages of features/modules/: the Modules page, adding a module and declaring it. */
+export default {
+  // The page.
+  'page.description':
+    'Executors, notifiers and triggers: installed in the project, declared in config.json, and the official list to add more.',
+  'page.adding': 'Adding <mono>{name}</mono>: {command}',
+  'page.notInList': '{name} is not in the official list',
+  'page.installWithNpm': 'Install it with npm.',
+  'missing.title': {
+    one: 'A declared module is not installed',
+    other: '{count} declared modules are not installed'
+  },
+  'missing.description':
+    'config.json declares them, but node_modules has no module for them: the engine refuses the config.',
+  'missing.add': 'Add module',
+  'missing.installWithNpm': 'install it with npm',
+
+  // The kinds of a module.
+  'kind.executor': 'executor',
+  'kind.notifier': 'notifier',
+  'kind.trigger': 'trigger',
+  'kind.unknown': 'unknown',
+  'kinds.executor': 'Executors',
+  'kinds.notifier': 'Notifiers',
+  'kinds.trigger': 'Triggers',
+  'kinds.all': 'All',
+
+  // Installed.
+  'installed.title': 'Installed',
+  'installed.description':
+    'Runnerty modules in node_modules, each with its schema.json, and the ids config.json declares them as.',
+  'installed.loadError': 'Could not load the modules',
+  'installed.empty.title': 'No modules installed',
+  'installed.empty.description': 'Add one from the official list below.',
+  'installed.column.module': 'Module',
+  'installed.column.kind': 'Kind',
+  'installed.column.type': 'Type in config.json',
+  'installed.column.declaredAs': 'Declared as',
+  'installed.column.schema': 'Schema',
+  'installed.column.version': 'Version',
+  'installed.declared': 'Declared in config.json',
+  'installed.notDeclared': 'Not declared',
+  'installed.unknownKind': 'unknown kind',
+  'installed.declare': 'Declare',
+
+  // The official list.
+  'catalog.title': 'Add a module',
+  'catalog.description':
+    "The official @runnerty modules. Those with a version for this project's Runnerty can be added.",
+  'catalog.refreshHint': 'Read the official list again',
+  'catalog.readError': 'The official list could not be read',
+  'catalog.refreshError': 'Could not refresh the list',
+  'catalog.search': 'Search modules',
+  'catalog.kind': 'Kind',
+  'catalog.shown': '{shown} of {total}',
+  'catalog.tags': 'Tags',
+  'catalog.loadError': 'Could not load the list',
+  'catalog.noMatch.title': 'No module matches',
+  'catalog.noMatch.description': 'Change the search or the filters.',
+  'catalog.bundled': 'Bundled list (offline)',
+  'catalog.official': 'Official list',
+  'catalog.officialUpdated': 'Official list · updated {date}',
+  'catalog.officialCached': 'Official list (cached)',
+  'catalog.officialUpdatedCached': 'Official list · updated {date} (cached)',
+  'item.deprecated': 'deprecated',
+  'item.repository': 'Repository',
+  'item.docs': 'Docs',
+  'item.installed': 'installed {version}',
+  'item.otherMajors': 'It has versions for Runnerty {majors}.',
+  'item.noVersion': 'No version for Runnerty {major} yet',
+  'item.declaredAs': 'Declared as <mono>{ids}</mono>',
+  'item.inNodeModules': 'In node_modules {version}',
+
+  // Adding a module.
+  'add.title': 'Add {name}',
+  'add.install': 'Install and declare',
+  'add.declareIt': 'Declare it',
+  'add.tryAgain': 'Try again',
+  'add.refused': 'The server refused it: {message}',
+  'add.intro':
+    'Installs <code>{name}</code> in this project with npm: <em>runnerty add</em> changes package.json and node_modules. Then the Studio declares it in config.json with a form, as an unsaved change you review and save.',
+  'add.introVersion':
+    'Installs <code>{name}</code> (<mono>{tag}</mono>, {range}) in this project with npm: <em>runnerty add</em> changes package.json and node_modules. Then the Studio declares it in config.json with a form, as an unsaved change you review and save.',
+  'add.command': 'Command',
+  'add.network': 'It needs the network (the npm registry) and runs in the project folder.',
+  'add.scaffold': "Also add the module's sample (a {file} and its assets, and its entries in config.json)",
+  'add.unsupported': '{name} has no version for Runnerty 4 yet (it has for {majors}). It cannot be added.',
+  'add.saveFirst': 'Save your changes first',
+  'add.pending': {
+    one: '{count} file has unsaved changes ({files}). Adding a module changes files on disk: everything must be saved before it starts.',
+    other:
+      '{count} files have unsaved changes ({files}). Adding a module changes files on disk: everything must be saved before it starts.'
+  },
+  'add.saveAll': 'Save all',
+  'add.busy': '{name} is being added: one module at a time. Wait until it ends.',
+  'job.running': 'running',
+  'job.installed': 'installed',
+  'job.failed': 'failed',
+  'job.exitCode': 'exit code {code}',
+  'job.lines': { one: '{count} line', other: '{count} lines' },
+  'job.output': 'Output of the command',
+  'job.waitingOutput': 'Waiting for output…',
+  'job.declareNow': '{name} is installed. Declare it now: give it an id and its settings.',
+  'job.declareNowSample':
+    '{name} is installed. Declare it now: give it an id and its settings. Its sample was added too: review its entries in config.json and the new plan file.',
+  'job.waitingList': 'Waiting for the project to list the module…',
+  'cause.network':
+    'No network: npm could not reach the registry. Check the connection (or the proxy of npm) and try again.',
+  'cause.notFound': 'npm did not find the package, or a version of it for this Runnerty.',
+  'cause.refused': 'The registry refused the request: check the npm login or the token of the registry.',
+  'cause.permissions': 'npm could not write in the project: check the permissions of node_modules and package.json.',
+  'cause.resolve':
+    'npm could not fit the module among the dependencies of the project (ERESOLVE): the log says which ones.',
+  'cause.noSpace': 'There is no space left on the disk.',
+  'cause.stopped': 'It took too long and was stopped.',
+  'cause.couldNotRun': 'runnerty could not be started in the project.',
+  'cause.other': 'npm or runnerty add failed: the log says why.',
+
+  // Declaring a module.
+  'declare.title': 'Declare {name}',
+  'declare.title.executor': 'Declare an executor',
+  'declare.title.notifier': 'Declare a notifier',
+  'declare.title.trigger': 'Declare a trigger',
+  'declare.title.module': 'Declare a module',
+  'declare.description': '{module} {version}: the settings every {kind} of this id uses. The plan can override them.',
+  'declare.pick': 'Pick an installed module, give it an id, and fill in its settings.',
+  'declare.button': 'Declare',
+  'declare.none.executor': 'No executor module installed',
+  'declare.none.notifier': 'No notifier module installed',
+  'declare.none.trigger': 'No trigger module installed',
+  'declare.none.module': 'No Runnerty module installed',
+  'declare.none.description':
+    'Add one from the official list in <link>Modules</link>: it is installed in the project, then declared here.',
+  'declare.readOnly': 'config.json cannot be changed now (read only, or not valid JSON).',
+  'declare.module': 'Module',
+  'declare.modulePlaceholder': 'Pick an installed module',
+  'declare.id': 'Id',
+  'declare.id.missing': 'Give it an id: the plan names it in exec.id, notifications or triggers.',
+  'declare.id.invalid': 'No spaces, quotes, "(", ")" or "@".',
+  'declare.id.taken': 'The config already declares the {kind} {id}.',
+  'declare.prefilled':
+    'Prefilled from the sample of the module. Secrets come as @ENV(NAME): their values stay in .env.',
+  'declare.noSample': 'The module has no sample: fill in what it needs.',
+  'declare.missingEnv': {
+    one: 'Not in .env yet: {names}. Add it to .env yourself (NAME=value); the Studio never writes .env.',
+    other: 'Not in .env yet: {names}. Add them to .env yourself (NAME=value); the Studio never writes .env.'
+  },
+  'declare.done': 'Declared {id}',
+  'declare.done.description': 'In config.json, unsaved: save to write it.',
+  'declare.openInConfig': 'Open in Config'
+} as const satisfies SourceCatalog;

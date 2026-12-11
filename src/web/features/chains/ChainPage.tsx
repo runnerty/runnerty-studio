@@ -41,6 +41,7 @@ import {
 } from '../../ui/index.ts';
 import type { CodeEditorHandle } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
+import { useT } from '../../i18n/index.ts';
 import { useExplain } from '../../client/queries.ts';
 import { currentText, useDirtyCount, useDocuments, useFileDoc, useIsDirty } from '../../store/documents.ts';
 import { diagnosticChain, useChain, useChains, useDiagnostics } from '../../store/project.ts';
@@ -75,6 +76,8 @@ function nodeOfProcess(graph: ChainGraph, process: string): string | undefined {
 }
 
 export function ChainPage({ id, focus }: { id: string; focus: { process?: string; path?: string } }) {
+  const t = useT('chains');
+  const common = useT('common');
   const status = useDocuments(s => s.status);
   const chain = useChain(id);
   const editor = useChainEditor(id);
@@ -140,7 +143,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
 
   const focusRange = useMemo(() => {
     if (!focus.process && !focus.path) return undefined;
-    return (t: string) => locateDiagnostic(t, { chain: id, process: focus.process, path: focus.path }, 'chain');
+    return (text: string) => locateDiagnostic(text, { chain: id, process: focus.process, path: focus.path }, 'chain');
   }, [focus.process, focus.path, id]);
 
   if (status === 'loading' || status === 'idle') {
@@ -157,9 +160,9 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
       <EmptyState
         icon={<Workflow />}
         heading={1}
-        title={`There is no chain ${id}`}
-        description="It is not in the plan, or its file was removed."
-        actions={<Button onClick={() => navigate(paths.chains())}>All chains</Button>}
+        title={t('page.notFound', { id })}
+        description={t('page.notFoundHint')}
+        actions={<Button onClick={() => navigate(paths.chains())}>{t('page.allChains')}</Button>}
       />
     );
   }
@@ -191,13 +194,13 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2.5">
           <h1 className="truncate text-xl font-semibold tracking-[-0.01em] text-fg">{chain.id}</h1>
-          {dirty && <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>unsaved</Badge>}
-          {chain.disabled && <Badge tone="warning">disabled</Badge>}
-          {parseError && <Badge tone="error">invalid JSON</Badge>}
-          {!doc.writable && <Badge tone="outline">read only</Badge>}
+          {dirty && <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>{common('file.unsaved')}</Badge>}
+          {chain.disabled && <Badge tone="warning">{t('state.disabled')}</Badge>}
+          {parseError && <Badge tone="error">{t('state.invalidJson')}</Badge>}
+          {!doc.writable && <Badge tone="outline">{t('state.readOnly')}</Badge>}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <IconButton size="sm" variant="ghost" label="Chain actions" icon={<Ellipsis />} />
+              <IconButton size="sm" variant="ghost" label={t('page.actions')} icon={<Ellipsis />} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               <DropdownMenuLabel className="font-mono">{chain.id}</DropdownMenuLabel>
@@ -206,10 +209,10 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
                 disabled={!writable}
                 onSelect={() => void openRenameChain(chain.id)}
               >
-                Rename chain…
+                {t('page.rename')}
               </DropdownMenuItem>
               <DropdownMenuItem icon={<CopyPlus />} onSelect={() => void openDuplicateChain(chain.id)}>
-                Duplicate chain…
+                {t('page.duplicate')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -218,28 +221,28 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
                 disabled={!writable}
                 onSelect={() => void openDeleteChain(chain.id)}
               >
-                Delete chain…
+                {t('page.delete')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
         <p className="mt-1 truncate text-[12.5px] text-fg-3">
-          {chain.name ?? 'No name'} · <span className="font-mono text-[11.5px]">{fileId}</span>
+          {chain.name ?? t('page.noName')} · <span className="font-mono text-[11.5px]">{fileId}</span>
         </p>
       </div>
       <dl className="hidden shrink-0 items-start gap-6 text-xs lg:flex">
         <div className="min-w-0 max-w-80">
-          <dt className="text-2xs text-fg-3">Starts</dt>
+          <dt className="text-2xs text-fg-3">{t('page.starts')}</dt>
           <dd className="mt-1">
             {row ? <StartsCell starts={row.starts} compact /> : <Skeleton className="h-4 w-40" />}
           </dd>
         </div>
         <div>
-          <dt className="text-2xs text-fg-3">Queue</dt>
-          <dd className="mt-1 font-mono text-[11.5px] text-fg-2">{chain.queue ?? 'none'}</dd>
+          <dt className="text-2xs text-fg-3">{t('page.queue')}</dt>
+          <dd className="mt-1 font-mono text-[11.5px] text-fg-2">{chain.queue ?? t('page.noQueue')}</dd>
         </div>
         <div>
-          <dt className="text-2xs text-fg-3">Next</dt>
+          <dt className="text-2xs text-fg-3">{t('page.next')}</dt>
           <dd className="mt-1 text-fg-2">
             {row?.next ? (
               <Tooltip content={relative(row.next.at)}>
@@ -248,7 +251,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
             ) : scheduled ? (
               '…'
             ) : (
-              <span className="text-fg-3">not scheduled</span>
+              <span className="text-fg-3">{t('page.notScheduled')}</span>
             )}
           </dd>
         </div>
@@ -258,35 +261,32 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
 
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2">
-      <Tooltip content="Undo" keys="mod+z">
+      <Tooltip content={common('action.undo')} keys="mod+z">
         <Button icon={<Undo2 />} disabled={!canUndo} onClick={() => undo()}>
-          Undo
+          {common('action.undo')}
         </Button>
       </Tooltip>
-      <Tooltip content="Redo" keys="mod+shift+z">
+      <Tooltip content={common('action.redo')} keys="mod+shift+z">
         <Button icon={<Redo2 />} disabled={!canRedo} onClick={() => redo()}>
-          Redo
+          {common('action.redo')}
         </Button>
       </Tooltip>
-      <Tooltip content="Fit the graph in view" keys="f">
+      <Tooltip content={t('toolbar.fitHint')} keys="f">
         <Button icon={<Maximize />} disabled={showJson} onClick={() => canvasCommands(id).fit()}>
-          Fit
+          {t('toolbar.fit')}
         </Button>
       </Tooltip>
-      <Tooltip content={outlineOpen ? 'Hide the outline' : 'Show the outline'}>
+      <Tooltip content={outlineOpen ? t('toolbar.hideOutline') : t('toolbar.showOutline')}>
         <Button
           variant="subtle"
           icon={<PanelLeft />}
           aria-pressed={outlineOpen}
           onClick={() => setOutlineOpen(!outlineOpen)}
         >
-          Outline
+          {t('toolbar.outline')}
         </Button>
       </Tooltip>
-      <Tooltip
-        content="Lines from the process that writes a value to the ones that read it (@OUT, @FILE, @ITEM)"
-        keys="d"
-      >
+      <Tooltip content={t('toolbar.dataFlowHint')} keys="d">
         <Button
           variant="subtle"
           icon={<Waypoints />}
@@ -294,24 +294,24 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
           disabled={showJson}
           onClick={() => setDataFlow(!dataFlow)}
         >
-          Data flow
+          {t('toolbar.dataFlow')}
         </Button>
       </Tooltip>
       <SegmentedControl<'canvas' | 'json'>
-        label="View"
+        label={t('toolbar.view')}
         value={showJson ? 'json' : 'canvas'}
         onValueChange={setView}
         options={[
-          { value: 'canvas', label: 'Canvas', disabled: Boolean(parseError) || !editor?.chain.value },
+          { value: 'canvas', label: t('toolbar.canvas'), disabled: Boolean(parseError) || !editor?.chain.value },
           { value: 'json', label: 'JSON' }
         ]}
       />
       {scheduled && (
         <Button variant="subtle" icon={<CalendarClock />} onClick={() => navigate(paths.schedules(chain.id))}>
-          Schedule
+          {t('toolbar.schedule')}
         </Button>
       )}
-      <Tooltip content="Triggers, values, defaults and notifications of the chain">
+      <Tooltip content={t('toolbar.settingsHint')}>
         <Button
           variant="subtle"
           icon={<SlidersHorizontal />}
@@ -323,7 +323,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
             } else setSettingsOpen(!settingsOpen);
           }}
         >
-          Chain settings
+          {t('toolbar.settings')}
         </Button>
       </Tooltip>
       <div className="flex-1" />
@@ -334,13 +334,13 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
         onClick={() => void save()}
         trailing={<Kbd keys="mod+s" />}
       >
-        Save
+        {common('action.save')}
       </Button>
       <Button icon={<Eye />} onClick={() => setPreviewOpen(true)}>
-        Preview
+        {common('action.preview')}
       </Button>
       <Button variant="primary" icon={<Play />} onClick={() => openRunDialog(chain.id)}>
-        Run chain
+        {common('action.runChain')}
       </Button>
     </div>
   );
@@ -351,7 +351,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
       {!doc.writable && (
         <div className="flex items-center gap-2 rounded-control border border-line bg-tile px-3 py-2 text-xs text-fg-2">
           <Lock className="size-3.5 shrink-0 text-fg-3" />
-          Read only{doc.readOnlyReason ? `: ${doc.readOnlyReason}` : ''}. The graph can be explored, not changed.
+          {doc.readOnlyReason ? t('readOnly.bannerReason', { reason: doc.readOnlyReason }) : t('readOnly.banner')}
         </div>
       )}
     </>
@@ -366,14 +366,14 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
         {parseError && (
           <span className="flex min-w-0 items-center gap-1.5 text-2xs text-error">
             <TriangleAlert className="size-3.5 shrink-0" />
-            <span className="truncate">Not valid JSON: {parseError}. Fix it here to see the graph again.</span>
+            <span className="truncate">{t('json.invalid', { error: parseError })}</span>
           </span>
         )}
       </div>
       <div className="min-h-0 flex-1">
         <FileEditor
           fileId={fileId}
-          label={`JSON of ${chain.id}`}
+          label={t('json.label', { chain: chain.id })}
           focus={focusRange}
           handle={jsonEditor}
           conflictBanner={false}
@@ -418,8 +418,8 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
                 <EmptyState
                   compact
                   icon={<TriangleAlert />}
-                  title="No problems"
-                  description="runnerty validate has nothing to say about this chain."
+                  title={t('problems.none')}
+                  description={t('problems.noneHint')}
                 />
               )
             }
@@ -439,8 +439,8 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
                 <EmptyState
                   compact
                   icon={<CalendarClock />}
-                  title="Not scheduled"
-                  description={row?.starts.length ? row.starts.map(s => s.text).join(' · ') : 'It runs on demand.'}
+                  title={t('next.notScheduled')}
+                  description={row?.starts.length ? row.starts.map(s => s.text).join(' · ') : t('next.onDemand')}
                 />
               )
             }

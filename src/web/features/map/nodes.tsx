@@ -17,6 +17,7 @@ import {
   Zap
 } from 'lucide-react';
 import { navigate, paths } from '../../app/router.ts';
+import { useT } from '../../i18n/index.ts';
 import { StatusDot, cn } from '../../ui/index.ts';
 import { MAX_STARTS } from './layout.ts';
 import type { MapChain, MapGrouping, MapStartKind } from './model.ts';
@@ -64,38 +65,40 @@ export function StartIcon({ kind, className }: { kind: MapStartKind; className?:
 
 /** The marks of a chain: problems (red circle / amber triangle) and unsaved (white dot), with what they mean. */
 export function ChainDots({ chain }: { chain: MapChain }) {
+  const common = useT('common');
   const p = chain.problems;
   return (
     <span className="flex shrink-0 items-center gap-1">
       {p?.error ? (
         <CircleAlert
           role="img"
-          aria-label={`${p.error} error${p.error > 1 ? 's' : ''}`}
+          aria-label={common('count.errors', { count: p.error })}
           className="size-3 shrink-0 text-error"
         />
       ) : p?.warning ? (
         <TriangleAlert
           role="img"
-          aria-label={`${p.warning} warning${p.warning > 1 ? 's' : ''}`}
+          aria-label={common('count.warnings', { count: p.warning })}
           className="size-3 shrink-0 text-warning"
         />
       ) : null}
       {chain.fileState === 'new' ? (
         <span className="rounded-[4px] bg-accent-soft px-1 text-[10px] font-medium leading-4 text-accent-text">
-          new
+          {common('file.new')}
         </span>
       ) : chain.fileState === 'modified' ? (
-        <StatusDot status="dirty" label="Unsaved changes" />
+        <StatusDot status="dirty" label={common('file.unsavedChanges')} />
       ) : null}
     </span>
   );
 }
 
 function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
+  const t = useT('map');
   const { chain, color } = data;
   const starts = chain.starts.slice(0, MAX_STARTS);
   const more = chain.starts.length - starts.length;
-  const label = `Chain ${chain.id}`;
+  const label = t('node.chain', { chain: chain.id });
   return (
     <div
       role="group"
@@ -132,18 +135,20 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
             <StartIcon kind={start.kind} />
             <span className="truncate font-mono text-[10.5px] text-fg-2" title={start.text}>
               {chain.iterable && start.kind === 'after'
-                ? `each row of ${start.text.slice('after '.length)}`
-                : start.text}
+                ? t('node.eachRowOf', { source: start.text.slice('after '.length) })
+                : start.kind === 'manual'
+                  ? t('node.onDemand')
+                  : start.text}
             </span>
           </li>
         ))}
-        {more > 0 && <li className="h-4 pl-[18px] text-[10.5px] text-fg-3">+{more} more</li>}
+        {more > 0 && <li className="h-4 pl-[18px] text-[10.5px] text-fg-3">{t('node.more', { count: more })}</li>}
       </ul>
       <div className="mt-auto flex min-w-0 items-center gap-1.5 pt-1.5">
         {chain.queue && (
           <span
             className="inline-flex h-[18px] max-w-[110px] items-center gap-1 truncate rounded-[5px] bg-tile-hover px-1.5 font-mono text-[10px] text-fg-2"
-            title={`Queue ${chain.queue}`}
+            title={t('node.queue', { queue: chain.queue })}
           >
             {color && <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />}
             {chain.queue}
@@ -152,19 +157,22 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
         {chain.disabled && (
           // (a word, not a dimmed card: the card stays readable)
           <span className="inline-flex h-[18px] items-center rounded-[5px] bg-tile-hover px-1.5 text-[10px] font-medium text-fg-2">
-            disabled
+            {t('node.disabled')}
           </span>
         )}
         {chain.iterable && (
           <span className="inline-flex h-[18px] items-center rounded-[5px] bg-[color-mix(in_srgb,var(--rs-cyan)_14%,transparent)] px-1.5 text-[10px] font-medium text-cyan">
-            iterable · {chain.iterable.mode}
+            {t('node.iterable', { mode: chain.iterable.mode })}
           </span>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-2 text-[10.5px] text-fg-3">
-          <span title="Processes">
-            <span className="tabular text-fg-2">{chain.processes}</span> proc
+          <span title={t('node.processes')}>
+            {t.rich('node.proc', {
+              count: chain.processes,
+              n: text => <span className="tabular text-fg-2">{text}</span>
+            })}
           </span>
-          <span className="flex items-center gap-1" title={chain.tests.join('\n') || 'No test runs it'}>
+          <span className="flex items-center gap-1" title={chain.tests.join('\n') || t('node.noTests')}>
             <FlaskConical className="size-3" aria-hidden="true" />
             <span className={cn('tabular', chain.tests.length ? 'text-fg-2' : 'text-fg-3')}>{chain.tests.length}</span>
           </span>
@@ -175,10 +183,11 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
 }
 
 function UnknownNode({ data, selected }: NodeProps<UnknownFlowNode>) {
+  const t = useT('map');
   return (
     <div
       role="group"
-      aria-label={`Unknown chain ${data.id}`}
+      aria-label={t('node.unknown', { chain: data.id })}
       className={cn(
         'rs-map-card flex h-full w-full items-center gap-2 rounded-[10px] border border-dashed bg-error-soft px-3',
         selected ? 'border-error' : 'border-[color-mix(in_srgb,var(--rs-error)_55%,transparent)]'
@@ -188,13 +197,15 @@ function UnknownNode({ data, selected }: NodeProps<UnknownFlowNode>) {
       <CircleHelp className="size-4 shrink-0 text-error" aria-hidden="true" />
       <span className="min-w-0">
         <span className="block truncate font-mono text-[11.5px] font-medium text-fg">{data.id}</span>
-        <span className="block truncate text-[10.5px] text-error">not a chain of the plan</span>
+        <span className="block truncate text-[10.5px] text-error">{t('node.notInPlan')}</span>
       </span>
     </div>
   );
 }
 
 function GroupNode({ data }: NodeProps<GroupFlowNode>) {
+  const t = useT('map');
+  const common = useT('common');
   return (
     <div
       className="h-full w-full rounded-[14px] border"
@@ -205,13 +216,13 @@ function GroupNode({ data }: NodeProps<GroupFlowNode>) {
     >
       <div className="flex h-[34px] items-center gap-2 px-3.5 text-[11px]">
         <span className="size-2 rounded-full" style={{ background: data.color }} aria-hidden="true" />
-        <span className="text-fg-3">{data.grouping}</span>
+        <span className="text-fg-3">{t(data.grouping === 'queue' ? 'group.queue' : 'group.namespace')}</span>
         <span className="font-mono font-medium text-fg-2">{data.name}</span>
         <span className="text-fg-4">·</span>
         <span className="text-fg-3">
-          {data.count} chain{data.count === 1 ? '' : 's'}
+          {common('count.chains', { count: data.count })}
           {data.grouping === 'queue' &&
-            (data.concurrency !== undefined ? ` · ${data.concurrency} at a time` : ' · one at a time')}
+            ` · ${data.concurrency !== undefined ? t('group.atATime', { count: data.concurrency }) : t('group.oneAtATime')}`}
         </span>
       </div>
     </div>

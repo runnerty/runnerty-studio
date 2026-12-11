@@ -24,6 +24,7 @@ import { confirmProjectChange } from '../changes/index.ts';
 import { targetsOf } from './model.ts';
 import { useTestResults } from './store.ts';
 import type { TestFileEditor } from './useTestFile.ts';
+import { getT, useT } from '../../i18n/index.ts';
 
 /** The project as the editor has it now (outside React: after a change was applied). */
 export function currentProject(): ProjectModel {
@@ -50,9 +51,11 @@ export function NewTestDialog({
   /** The chain to test (preset, can be changed). */
   chain?: string;
 }) {
+  const t = useT('tests');
+  const common = useT('common');
   const targets = useMemo(() => targetsOf(project), [project]);
   const [target, setTarget] = useState(chain ?? targets[0]?.value ?? '');
-  const [name, setName] = useState('ends well');
+  const [name, setName] = useState(() => t('newTest.defaultName'));
   const [path, setPath] = useState<string | null>(null);
   const proposed = useMemo(() => {
     if (!target) return '';
@@ -60,16 +63,16 @@ export function NewTestDialog({
     return result.ok ? (result.create?.[0]?.fileId ?? '') : '';
   }, [project, target]);
   const shownPath = path ?? proposed;
-  const pathProblem = shownPath ? testFilePathProblem(project, shownPath) : 'Give the path of the file.';
+  const pathProblem = shownPath ? testFilePathProblem(project, shownPath) : t('newTest.pathMissing');
   const scaffold = useMemo(() => (target ? scaffoldCase(project, target) : null), [project, target]);
 
   const create = async () => {
     const result = createTestFile(project, { chain: target, path: shownPath, name: name.trim() || undefined });
     onClose();
     const applied = await confirmProjectChange(result, {
-      title: 'New test',
-      description: `A test file for ${target} with one case: every process that can start is simulated. Fill the values, run it, then record what is right into expect.`,
-      confirmLabel: 'Create'
+      title: t('word.newTest'),
+      description: t('newTest.confirm', { chain: target }),
+      confirmLabel: common('action.create')
     });
     if (!applied) return;
     const fileId = applied.create?.[0]?.fileId ?? shownPath;
@@ -80,20 +83,20 @@ export function NewTestDialog({
     <Dialog
       open={open}
       onOpenChange={next => !next && onClose()}
-      title="New test"
-      description="A *.test.json file with one case, scaffolded from the chain. runnerty test runs it with every executor simulated."
+      title={t('word.newTest')}
+      description={t('newTest.description')}
       icon={<FlaskConical />}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{common('action.cancel')}</Button>
           <Button variant="primary" disabled={!target || Boolean(pathProblem)} onClick={() => void create()}>
-            Preview…
+            {t('newTest.preview')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Chain" hint="CHAIN/PROCESS runs only the rows of that for_each (with the rows in items).">
+        <Field label={t('editor.chain')} hint={t('newTest.chainHint')}>
           {({ id }) => (
             <Select
               id={id}
@@ -102,15 +105,19 @@ export function NewTestDialog({
                 setTarget(next);
                 setPath(null);
               }}
-              options={targets.map(t => ({ value: t.value, label: t.value, hint: t.forEach ? 'rows' : undefined }))}
+              options={targets.map(item => ({
+                value: item.value,
+                label: item.value,
+                hint: item.forEach ? t('newTest.rows') : undefined
+              }))}
               className="w-full"
             />
           )}
         </Field>
-        <Field label="Name of the first case">
+        <Field label={t('newTest.name')}>
           {({ id }) => <Input id={id} value={name} onChange={event => setName(event.target.value)} />}
         </Field>
-        <Field label="File" error={shownPath && pathProblem ? pathProblem : undefined}>
+        <Field label={t('newTest.file')} error={shownPath && pathProblem ? pathProblem : undefined}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -144,6 +151,8 @@ export function AddCaseDialog({
   /** A case to duplicate, preselected. */
   from?: TestCaseInfo;
 }) {
+  const t = useT('tests');
+  const common = useT('common');
   const cases = editor.info.cases;
   const [mode, setMode] = useState<'scaffold' | 'duplicate'>(from ? 'duplicate' : 'scaffold');
   const [source, setSource] = useState(String(from?.index ?? cases[0]?.index ?? 0));
@@ -161,7 +170,7 @@ export function AddCaseDialog({
             if (!scaffold.ok) return { ok: false as const, reason: scaffold.reason, message: scaffold.message };
             return addCase(editor.doc, scaffold.testCase);
           })();
-    const applied = editor.apply(result, { label: clean ? `Add case ${clean}` : 'Add a case' });
+    const applied = editor.apply(result, { label: clean ? t('undo.addCase', { name: clean }) : t('undo.addACase') });
     if (!applied.ok) return;
     onClose();
     const index = Number(applied.key ?? cases.length);
@@ -172,29 +181,29 @@ export function AddCaseDialog({
     <Dialog
       open={open}
       onOpenChange={next => !next && onClose()}
-      title={`Add a case to ${editor.fileId}`}
-      description="What the file shares (outside tests) applies to the new case too."
+      title={t('addCase.title', { file: editor.fileId })}
+      description={t('addCase.description')}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{common('action.cancel')}</Button>
           <Button variant="primary" disabled={taken || !target} onClick={add}>
-            Add case
+            {t('file.addCase')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <SegmentedControl<'scaffold' | 'duplicate'>
-          label="Start from"
+          label={t('addCase.startFrom')}
           value={mode}
           onValueChange={setMode}
           options={[
-            { value: 'scaffold', label: 'Scaffold from the chain' },
-            { value: 'duplicate', label: 'A copy of a case' }
+            { value: 'scaffold', label: t('addCase.scaffold') },
+            { value: 'duplicate', label: t('addCase.copy') }
           ]}
           className="self-start"
         />
-        <Field label={mode === 'duplicate' ? 'Case to copy' : 'Chain'}>
+        <Field label={mode === 'duplicate' ? t('addCase.caseToCopy') : t('editor.chain')}>
           {({ id }) =>
             mode === 'duplicate' ? (
               <Select
@@ -210,9 +219,13 @@ export function AddCaseDialog({
           }
         </Field>
         <Field
-          label="Name"
-          hint={mode === 'duplicate' && !clean ? 'Empty: "<name> (copy)".' : undefined}
-          error={taken ? 'Another case of the file has this name: --name could not tell them apart.' : undefined}
+          label={t('addCase.name')}
+          hint={
+            mode === 'duplicate' && !clean
+              ? t('addCase.emptyName', { pattern: `<${t('addCase.nameWord')}> (copy)` })
+              : undefined
+          }
+          error={taken ? t('addCase.taken') : undefined}
         >
           {({ id, invalid }) => (
             <Input id={id} aria-invalid={invalid} value={name} onChange={event => setName(event.target.value)} />
@@ -238,22 +251,20 @@ export function DeleteCaseDialog({
   info: TestCaseInfo;
   project: ProjectModel;
 }) {
+  const t = useT('tests');
+  const common = useT('common');
   const only = editor.info.cases.length <= 1;
   return (
     <Dialog
       open={open}
       onOpenChange={next => !next && onClose()}
-      title={only ? `Delete ${editor.fileId}?` : `Delete the case "${info.name}"?`}
-      description={
-        only
-          ? 'It is the only case of the file: the file is deleted when you save. Undo brings it back.'
-          : 'It is removed from the file. Undo brings it back; nothing is written until you save.'
-      }
+      title={only ? t('delete.fileTitle', { file: editor.fileId }) : t('delete.caseTitle', { name: info.name })}
+      description={only ? t('delete.only') : t('delete.case')}
       icon={<Trash2 />}
       tone="error"
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{common('action.cancel')}</Button>
           <Button
             variant="danger"
             onClick={() => {
@@ -262,11 +273,13 @@ export function DeleteCaseDialog({
                 void deleteFile(editor.fileId, project);
                 return;
               }
-              const result = editor.apply(removeCase(editor.doc, info.index), { label: `Delete case ${info.name}` });
+              const result = editor.apply(removeCase(editor.doc, info.index), {
+                label: t('undo.deleteCase', { name: info.name })
+              });
               if (result.ok) navigate(paths.tests({ file: editor.fileId, case: Math.max(0, info.index - 1) }));
             }}
           >
-            Delete
+            {common('action.delete')}
           </Button>
         </>
       }
@@ -276,10 +289,11 @@ export function DeleteCaseDialog({
 
 /** Deletes a test file after the dialog of the changes. Resolves true when it was removed (not saved yet). */
 export async function deleteFile(fileId: string, project: ProjectModel): Promise<boolean> {
+  const t = getT('tests');
   const applied = await confirmProjectChange(deleteTestFile(project, fileId), {
-    title: `Delete ${fileId}`,
-    description: 'The file and every case in it. It is removed when you save; undo brings it back.',
-    confirmLabel: 'Delete',
+    title: t('delete.file', { file: fileId }),
+    description: t('delete.file.description'),
+    confirmLabel: getT('common')('action.delete'),
     danger: true
   });
   if (!applied) return false;

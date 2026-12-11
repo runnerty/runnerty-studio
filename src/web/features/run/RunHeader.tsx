@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Copy, OctagonX, Square, TriangleAlert } from 'lucide-react';
 import type { RunSnapshot } from '../../../shared/api.ts';
 import { errorMessage } from '../../client/client.ts';
+import { useT } from '../../i18n/index.ts';
 import { Badge, Button, Dialog, IconButton, StatusDot, Tooltip, cn, toast } from '../../ui/index.ts';
 import {
   chainStatusDot,
@@ -34,7 +35,7 @@ export function RunStatusPill({ run, className }: { run: Pick<RunSnapshot, 'stat
   return (
     <Badge tone={chainStatusTone[run.status]} className={cn('gap-1.5 pl-1.5', className)}>
       <StatusDot status={chainStatusDot(run.status)} label={null} size="xs" />
-      {chainStatusLabel[run.status]}
+      {chainStatusLabel(run.status)}
     </Badge>
   );
 }
@@ -47,6 +48,8 @@ export function showsReason(run: RunSnapshot): boolean {
 }
 
 function StopButton({ run, size }: { run: RunSnapshot; size: 'sm' | 'md' }) {
+  const t = useT('run');
+  const common = useT('common');
   const requested = useRunStore(s => s.stopRequested[run.id] === true);
   const [confirm, setConfirm] = useState<'stop' | 'force' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +61,11 @@ function StopButton({ run, size }: { run: RunSnapshot; size: 'sm' | 'md' }) {
       await useRunStore.getState().stop(run.id, forced);
       setConfirm(null);
     } catch (error) {
-      toast({ tone: 'error', title: forced ? 'Force stop failed' : 'Stop failed', description: errorMessage(error) });
+      toast({
+        tone: 'error',
+        title: forced ? t('stop.forceFailed') : t('stop.failed'),
+        description: errorMessage(error)
+      });
     } finally {
       setBusy(false);
     }
@@ -72,7 +79,7 @@ function StopButton({ run, size }: { run: RunSnapshot; size: 'sm' | 'md' }) {
         icon={force ? <OctagonX /> : <Square />}
         onClick={() => setConfirm(force ? 'force' : 'stop')}
       >
-        {force ? 'Force stop' : 'Stop'}
+        {force ? t('stop.force') : common('action.stop')}
       </Button>
       <Dialog
         open={confirm !== null}
@@ -80,22 +87,18 @@ function StopButton({ run, size }: { run: RunSnapshot; size: 'sm' | 'md' }) {
         size="sm"
         tone={confirm === 'force' ? 'error' : 'warning'}
         icon={confirm === 'force' ? <OctagonX /> : <Square />}
-        title={confirm === 'force' ? `Force stop ${run.chain}?` : `Stop ${run.chain}?`}
-        description={
-          confirm === 'force'
-            ? 'The engine and every process it started are killed now. States the engine had not reported yet become unknown.'
-            : 'The engine is asked to stop the chain: running processes are stopped and nothing else starts. If it does not stop, press again to force it.'
-        }
+        title={confirm === 'force' ? t('stop.forceTitle', { chain: run.chain }) : t('stop.title', { chain: run.chain })}
+        description={confirm === 'force' ? t('stop.forceDescription') : t('stop.description')}
         footer={
           <>
-            <Button onClick={() => setConfirm(null)}>Cancel</Button>
+            <Button onClick={() => setConfirm(null)}>{common('action.cancel')}</Button>
             <Button
               variant="danger"
               loading={busy}
               icon={confirm === 'force' ? <OctagonX /> : <Square />}
               onClick={() => void go(confirm === 'force')}
             >
-              {confirm === 'force' ? 'Force stop' : 'Stop run'}
+              {confirm === 'force' ? t('stop.force') : t('stop.confirm')}
             </Button>
           </>
         }
@@ -114,6 +117,7 @@ export interface RunHeaderProps {
 
 /** Status, start, live duration, execution id, until, and Stop while the run goes on. */
 export function RunHeader({ run, extra, size = 'sm', className }: RunHeaderProps) {
+  const t = useT('run');
   const active = isActive(run);
   const now = useNow(active);
   const duration = durationOf(run.startedAt, run.endedAt, now);
@@ -128,22 +132,22 @@ export function RunHeader({ run, extra, size = 'sm', className }: RunHeaderProps
           {run.reason}
         </span>
       )}
-      <Fact label="Started">{clock(run.startedAt)}</Fact>
-      <Fact label={active ? 'Running for' : 'Took'}>{duration ?? '—'}</Fact>
+      <Fact label={t('fact.started')}>{clock(run.startedAt)}</Fact>
+      <Fact label={active ? t('fact.runningFor') : t('fact.took')}>{duration ?? '—'}</Fact>
       {run.executionId && (
         <span className="flex min-w-0 items-center gap-1 text-xs text-fg-3">
-          <span>Execution</span>
+          <span>{t('fact.execution')}</span>
           <span className="truncate font-mono text-[11px] text-fg-2" title={run.executionId}>
             {run.executionId}
           </span>
           <IconButton
             size="sm"
             className="size-6"
-            label="Copy execution id"
+            label={t('fact.copyExecution')}
             icon={<Copy />}
             onClick={() =>
               void copyText(run.executionId ?? '').then(ok =>
-                toast({ tone: ok ? 'success' : 'error', title: ok ? 'Execution id copied' : 'Could not copy' })
+                toast({ tone: ok ? 'success' : 'error', title: ok ? t('fact.executionCopied') : t('copyFailed') })
               )
             }
           />
@@ -151,9 +155,9 @@ export function RunHeader({ run, extra, size = 'sm', className }: RunHeaderProps
       )}
       <ModeBadges run={run} />
       {run.observation === 'logs' && (
-        <Tooltip content="The engine's API was not reachable: process states are unknown.">
+        <Tooltip content={t('logOnly.tooltip')}>
           <Badge tone="warning" icon={<TriangleAlert />}>
-            Log only
+            {t('logOnly')}
           </Badge>
         </Tooltip>
       )}
@@ -199,15 +203,14 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 /** The banner of a run observed only through its log. */
 export function LogsOnlyBanner() {
+  const t = useT('run');
   return (
     <div
       role="note"
       className="flex items-start gap-2 rounded-control border border-[color-mix(in_srgb,var(--rs-warning)_30%,transparent)] bg-warning-soft px-3 py-2 text-xs text-fg-2"
     >
       <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
-      <span>
-        Only the log is known for this run: the engine&apos;s API was not reachable, so process states are unknown.
-      </span>
+      <span>{t('logOnly.banner')}</span>
     </div>
   );
 }

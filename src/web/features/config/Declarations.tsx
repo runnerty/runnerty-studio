@@ -38,27 +38,16 @@ import {
 } from './model.tsx';
 import { SectionHeader } from './parts.tsx';
 import { UsageList } from './UsageList.tsx';
+import { sectionLabel } from './sections.ts';
+import { useT } from '../../i18n/index.ts';
+import type { MessageKey } from '../../i18n/index.ts';
 
-const KIND_TEXT: Record<ConfigKind, { title: string; description: string; plural: string; usedAs: string }> = {
-  executor: {
-    title: 'Executors',
-    plural: 'executors',
-    description: 'What runs the processes. A process names one in exec.id; the settings here are its defaults.',
-    usedAs: 'exec.id of a process'
-  },
-  notifier: {
-    title: 'Notifiers',
-    plural: 'notifiers',
-    description: 'Where notifications go. A notification names one in its id; the settings here are its defaults.',
-    usedAs: 'the id of a notification'
-  },
-  trigger: {
-    title: 'Triggers',
-    plural: 'triggers',
-    description: 'What starts chains: schedules, webhooks… A chain names one in triggers[].id.',
-    usedAs: 'triggers[].id of a chain'
-  }
-};
+/** The words of a kind: `usedAs` (where the plan names one) and the section's description, translated when read. */
+const KIND_TEXT = {
+  executor: { description: 'kind.executor.description', usedAs: 'kind.executor.usedAs' },
+  notifier: { description: 'kind.notifier.description', usedAs: 'kind.notifier.usedAs' },
+  trigger: { description: 'kind.trigger.description', usedAs: 'kind.trigger.usedAs' }
+} as const satisfies Record<ConfigKind, { description: MessageKey<'config'>; usedAs: MessageKey<'config'> }>;
 
 interface Declared {
   index: number;
@@ -81,6 +70,7 @@ export function DeclarationsSection({
   onItem: (id: string | undefined) => void;
   onConfigPath: (path: string) => void;
 }) {
+  const t = useT('config');
   const model = useConfig();
   const { config, modules, editor, writable } = model;
   const section = SECTION_OF_KIND[kind];
@@ -111,26 +101,26 @@ export function DeclarationsSection({
   return (
     <div className="flex flex-col gap-4">
       <SectionHeader
-        title={text.title}
-        description={text.description}
+        title={sectionLabel(section)}
+        description={t(text.description)}
         actions={
           <Button icon={<Plus />} disabled={!writable} onClick={() => setAdding(true)}>
-            Add {kind}
+            {t('decl.add', { kind })}
           </Button>
         }
       />
       {raw !== undefined && !Array.isArray(raw) ? (
-        <Note tone="warning">"{section}" is not a list: the engine refuses it. Fix it in the JSON view.</Note>
+        <Note tone="warning">{t('decl.notList', { section })}</Note>
       ) : declared.length === 0 ? (
         <Card>
           <EmptyState
             compact
             icon={<Icon />}
-            title={`No ${text.plural} declared`}
-            description={`The plan can only use what is declared here (${text.usedAs}).`}
+            title={t('decl.empty.title', { section })}
+            description={t('decl.empty.description', { usedAs: t(text.usedAs) })}
             actions={
               <Button icon={<Plus />} disabled={!writable} onClick={() => setAdding(true)}>
-                Add {kind}
+                {t('decl.add', { kind })}
               </Button>
             }
           />
@@ -138,7 +128,7 @@ export function DeclarationsSection({
       ) : (
         <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
           <Card className="overflow-hidden">
-            <ul className="flex flex-col p-1.5" aria-label={text.title}>
+            <ul className="flex flex-col p-1.5" aria-label={sectionLabel(section)}>
               {declared.map(entry => {
                 const module = moduleOfType(modules, entry.type);
                 const active = entry === selected;
@@ -157,25 +147,27 @@ export function DeclarationsSection({
                         status={!module && modules.length ? 'error' : entry.uses.length ? 'end' : 'neutral'}
                         size="xs"
                         label={
-                          !module && modules.length ? 'Module not installed' : entry.uses.length ? 'Used' : 'Not used'
+                          !module && modules.length
+                            ? t('decl.moduleNotInstalled')
+                            : entry.uses.length
+                              ? t('decl.used')
+                              : t('decl.notUsed')
                         }
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-mono text-[12px] font-medium text-fg">
-                          {entry.id || '(no id)'}
+                          {entry.id || t('decl.noId')}
                         </span>
                         <span className="block truncate text-2xs text-fg-3">
-                          {shortModuleName(entry.type) || 'no type'}
+                          {shortModuleName(entry.type) || t('decl.noType')}
                           {module ? ` · ${module.version}` : ''}
                         </span>
                       </span>
                       {!module && modules.length ? (
-                        <Badge tone="error">not installed</Badge>
+                        <Badge tone="error">{t('decl.notInstalled')}</Badge>
                       ) : (
                         <span className="tabular shrink-0 text-2xs text-fg-3">
-                          {entry.uses.length
-                            ? `${entry.uses.length} use${entry.uses.length === 1 ? '' : 's'}`
-                            : 'unused'}
+                          {entry.uses.length ? t('usage.uses', { count: entry.uses.length }) : t('decl.unused')}
                         </span>
                       )}
                     </button>
@@ -214,6 +206,8 @@ function DeclarationDetail({
   onItem: (id: string | undefined) => void;
   onConfigPath: (path: string) => void;
 }) {
+  const t = useT('config');
+  const common = useT('common');
   const { modules, editor, writable, set, doc, apply, fileId } = useConfig();
   const section = SECTION_OF_KIND[kind];
   const module = moduleOfType(modules, entry.type);
@@ -231,13 +225,13 @@ function DeclarationDetail({
       setBlocked(result.uses);
       return;
     }
-    const applied = apply(result, { label: `Remove ${kind} ${entry.id}` });
+    const applied = apply(result, { label: t('decl.history.remove', { kind, id: entry.id }) });
     if (applied.ok) {
       onItem(undefined);
       toast({
-        title: `Removed ${entry.id}`,
-        description: 'Unsaved: save to write config.json.',
-        action: { label: 'Undo', onClick: () => useDocuments.getState().undo() }
+        title: t('decl.removed', { id: entry.id }),
+        description: t('decl.removedDescription'),
+        action: { label: common('action.undo'), onClick: () => useDocuments.getState().undo() }
       });
     }
   };
@@ -246,7 +240,7 @@ function DeclarationDetail({
     let id = `${entry.id}_copy`;
     for (let n = 2; taken.includes(id); n++) id = `${entry.id}_copy_${n}`;
     const result = apply(addConfigDeclaration(doc(), kind, { ...entry.value, id }), {
-      label: `Duplicate ${kind} ${entry.id}`
+      label: t('decl.history.duplicate', { kind, id: entry.id })
     });
     if (result.ok) onItem(id);
   };
@@ -256,26 +250,36 @@ function DeclarationDetail({
       <header className="flex items-start gap-3 border-b border-line px-4 py-3.5">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <h3 className="truncate font-mono text-[15px] font-semibold text-fg">{entry.id || '(no id)'}</h3>
-            <Badge mono>{entry.type || 'no type'}</Badge>
+            <h3 className="truncate font-mono text-[15px] font-semibold text-fg">{entry.id || t('decl.noId')}</h3>
+            <Badge mono>{entry.type || t('decl.noType')}</Badge>
           </div>
           <p className="mt-1 truncate text-xs text-fg-3">
             {module
               ? `${module.name} ${module.version}`
               : modules.length
-                ? 'Module not installed'
-                : 'Reading the modules…'}
+                ? t('decl.moduleNotInstalled')
+                : t('decl.readingModules')}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Tooltip content="Rename: also in every chain and test that uses it">
-            <IconButton label="Rename" icon={<Pencil />} disabled={!writable} onClick={() => setRenaming(true)} />
+          <Tooltip content={t('decl.renameHint')}>
+            <IconButton
+              label={common('action.rename')}
+              icon={<Pencil />}
+              disabled={!writable}
+              onClick={() => setRenaming(true)}
+            />
           </Tooltip>
-          <Tooltip content="Duplicate">
-            <IconButton label="Duplicate" icon={<CopyPlus />} disabled={!writable} onClick={duplicate} />
+          <Tooltip content={common('action.duplicate')}>
+            <IconButton
+              label={common('action.duplicate')}
+              icon={<CopyPlus />}
+              disabled={!writable}
+              onClick={duplicate}
+            />
           </Tooltip>
-          <Tooltip content={entry.uses.length ? 'Remove: refused while chains use it' : 'Remove'}>
-            <IconButton label="Remove" icon={<Trash2 />} disabled={!writable} onClick={remove} />
+          <Tooltip content={entry.uses.length ? t('decl.removeHint') : common('action.remove')}>
+            <IconButton label={common('action.remove')} icon={<Trash2 />} disabled={!writable} onClick={remove} />
           </Tooltip>
         </div>
       </header>
@@ -287,15 +291,17 @@ function DeclarationDetail({
           >
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-error" aria-hidden="true" />
             <div className="min-w-0 flex-1 text-xs">
-              <p className="font-medium text-fg">The module {entry.type || '(no type)'} is not installed</p>
+              <p className="font-medium text-fg">
+                {t('decl.missing.title', { type: entry.type || t('decl.noTypeParens') })}
+              </p>
               <p className="mt-0.5 text-fg-2">
-                The engine refuses a config that declares a module it cannot load.{' '}
-                {official ? `Add ${official} to the project.` : 'Install its package in the project with npm.'}
+                {t('decl.missing.refused')}{' '}
+                {official ? t('decl.missing.addOfficial', { package: official }) : t('decl.missing.install')}
               </p>
             </div>
             {official && (
               <Button size="sm" icon={<PackagePlus />} asChild>
-                <a href={`/modules?add=${encodeURIComponent(official)}`}>Add module</a>
+                <a href={`/modules?add=${encodeURIComponent(official)}`}>{t('decl.missing.addModule')}</a>
               </Button>
             )}
           </div>
@@ -306,27 +312,29 @@ function DeclarationDetail({
         {literalSecrets.map(([key]) => (
           <Note key={key} tone="warning">
             <span>
-              <span className="font-mono">{key}</span> is written in config.json: anyone who reads the file reads it.{' '}
+              {t.rich('decl.secret', { key, code: text => <span className="font-mono">{text}</span> })}{' '}
               <button
                 type="button"
                 className="font-medium underline underline-offset-2 disabled:opacity-40"
                 disabled={!writable}
                 onClick={() => setMoving(key)}
               >
-                Move to .env
+                {t('decl.moveToEnv')}
               </button>
             </span>
           </Note>
         ))}
 
         <div className="flex flex-col gap-1">
-          <h4 className="text-xs font-semibold text-fg">Settings</h4>
+          <h4 className="text-xs font-semibold text-fg">{t('decl.settings')}</h4>
           <p className="text-2xs text-fg-3">
             {!module?.schema.config
-              ? 'No schema to build a form from: the settings are shown as JSON.'
+              ? t('decl.settings.noSchema')
               : settingsCount(module.schema.config, entry.value) === 0
-                ? `${module.name} has no settings in config.json: declaring it is enough.`
-                : `From the schema of ${module.name}. Every ${kind} that names ${entry.id || 'it'} gets them; the plan can override them.`}
+                ? t('decl.settings.none', { module: module.name })
+                : entry.id
+                  ? t('decl.settings.fromSchema', { module: module.name, kind, id: entry.id })
+                  : t('decl.settings.fromSchemaNoId', { module: module.name, kind })}
           </p>
         </div>
         <SchemaForm
@@ -373,17 +381,20 @@ function UsedBy({
   kind: ConfigKind;
   onConfigPath: (path: string) => void;
 }) {
+  const t = useT('config');
   if (uses.length === 0)
-    return (
-      <p className="text-xs text-fg-3">Not used: no chain, default or test names it ({KIND_TEXT[kind].usedAs}).</p>
-    );
+    return <p className="text-xs text-fg-3">{t('decl.usedBy.none', { usedAs: t(KIND_TEXT[kind].usedAs) })}</p>;
   const chains = new Set(uses.map(use => use.chain).filter(Boolean));
   return (
     <Disclosure
       label={
         <span>
-          Used by {uses.length} {uses.length === 1 ? 'place' : 'places'}
-          {chains.size ? ` in ${chains.size} chain${chains.size === 1 ? '' : 's'}` : ''}
+          {chains.size
+            ? t('decl.usedBy.inChains', {
+                count: chains.size,
+                places: t('decl.usedBy.places', { count: uses.length })
+              })
+            : t('decl.usedBy.places', { count: uses.length })}
         </span>
       }
     >
@@ -407,6 +418,8 @@ function RenameDialog({
   uses: number;
   onRenamed: (id: string) => void;
 }) {
+  const t = useT('config');
+  const common = useT('common');
   const fieldId = useId();
   const { editor } = useConfig();
   const [value, setValue] = useState(id);
@@ -418,7 +431,7 @@ function RenameDialog({
       return;
     }
     if (!DECLARATION_ID.test(next)) {
-      setError('No spaces, quotes, "(", ")" or "@".');
+      setError(t('name.invalidId'));
       return;
     }
     const result = renameConfigId(editor.project, kind, id, next);
@@ -427,7 +440,10 @@ function RenameDialog({
       return;
     }
     onOpenChange(false);
-    const applied = await confirmProjectChange(result, { title: `Rename ${id} to ${next}`, confirmLabel: 'Rename' });
+    const applied = await confirmProjectChange(result, {
+      title: t('rename.confirmTitle', { id, next }),
+      confirmLabel: common('action.rename')
+    });
     if (applied) onRenamed(next);
   };
   return (
@@ -442,24 +458,20 @@ function RenameDialog({
       }}
       size="sm"
       icon={<Pencil />}
-      title={`Rename ${id}`}
-      description={
-        uses
-          ? `The ${uses} place${uses === 1 ? '' : 's'} that name it change too: you see every change before it is applied.`
-          : 'Nothing names it yet.'
-      }
+      title={t('rename.title', { id })}
+      description={uses ? t('rename.places', { count: uses }) : t('rename.nothing')}
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={() => onOpenChange(false)}>{common('action.cancel')}</Button>
           <Button variant="primary" disabled={!next} onClick={() => void submit()}>
-            Continue
+            {common('action.continue')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor={fieldId} className="text-xs font-medium text-fg-2">
-          New id
+          {t('rename.newId')}
         </label>
         <Input
           id={fieldId}
@@ -503,6 +515,8 @@ function InUseDialog({
   onClose: () => void;
   onConfigPath: (path: string) => void;
 }) {
+  const t = useT('config');
+  const common = useT('common');
   return (
     <Dialog
       open={uses !== null}
@@ -510,9 +524,9 @@ function InUseDialog({
       size="lg"
       tone="warning"
       icon={<CircleAlert />}
-      title={`${id} is in use`}
-      description={`It cannot be removed while something names it: change these to another ${kind} first, or rename it.`}
-      footer={<Button onClick={onClose}>Close</Button>}
+      title={t('inUse.title', { id })}
+      description={t('inUse.description', { kind })}
+      footer={<Button onClick={onClose}>{common('action.close')}</Button>}
     >
       {uses && (
         <UsageList
@@ -559,6 +573,8 @@ export function MoveToEnvDialog({
   target: { owner: string; key: string; path: (string | number)[] } | null;
   onClose: () => void;
 }) {
+  const t = useT('config');
+  const common = useT('common');
   const fieldId = useId();
   const { set } = useConfig();
   const envNames = useEnvNames();
@@ -578,22 +594,22 @@ export function MoveToEnvDialog({
       }}
       size="md"
       icon={<KeyRound />}
-      title={target ? `Move ${target.key} to .env` : 'Move to .env'}
-      description="The value leaves config.json; the engine reads it from .env when it starts."
+      title={target ? t('moveEnv.title', { key: target.key }) : t('decl.moveToEnv')}
+      description={t('moveEnv.description')}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{common('action.cancel')}</Button>
           <Button
             variant="primary"
             disabled={!valid}
             onClick={() => {
               if (!target) return;
-              set(target.path, `@ENV(${value})`, { label: `Move ${target.key} to .env` });
+              set(target.path, `@ENV(${value})`, { label: t('moveEnv.title', { key: target.key }) });
               setName('');
               onClose();
             }}
           >
-            Use @ENV({value || 'NAME'})
+            {t('moveEnv.use', { name: value || 'NAME' })}
           </Button>
         </>
       }
@@ -601,7 +617,7 @@ export function MoveToEnvDialog({
       <ol className="flex list-decimal flex-col gap-3 pl-4 text-xs text-fg-2">
         <li>
           <label htmlFor={fieldId} className="block">
-            Name of the variable
+            {t('moveEnv.variable')}
           </label>
           <Input
             id={fieldId}
@@ -615,20 +631,24 @@ export function MoveToEnvDialog({
           />
           {known && (
             <p id={`${fieldId}-known`} className="mt-1 text-2xs text-fg-3">
-              {value} is already in .env.
+              {t('moveEnv.known', { name: value })}
             </p>
           )}
         </li>
         <li>
           <p>
-            Add a line <code className="font-mono text-fg">{value || 'NAME'}=…</code> with the value to .env yourself:
-            the Studio never writes .env and never shows its values. Keep .env out of version control.
+            {t.rich('moveEnv.step2', {
+              name: value || 'NAME',
+              code: text => <code className="font-mono text-fg">{text}</code>
+            })}
           </p>
         </li>
         <li>
           <p>
-            Here the field becomes <code className="font-mono text-fg">@ENV({value || 'NAME'})</code>; the value is gone
-            from config.json when you save. If config.json was ever committed with it, change the secret too.
+            {t.rich('moveEnv.step3', {
+              name: value || 'NAME',
+              code: text => <code className="font-mono text-fg">{text}</code>
+            })}
           </p>
         </li>
       </ol>

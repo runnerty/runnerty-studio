@@ -1,5 +1,6 @@
 import { isObject } from '../../../../shared/jsonedit.ts';
 import { useProject } from '../../../client/queries.ts';
+import { useT } from '../../../i18n/index.ts';
 import { Select } from '../../../ui/index.ts';
 import { FieldFrame, JsonWidget, Note, SchemaForm, hintsFor, objectShape, useFormEnv } from '../../forms/index.ts';
 import { schemaFromValue, useElement, useModuleOf } from '../model.ts';
@@ -7,6 +8,7 @@ import { Muted, Section } from '../parts.tsx';
 
 /** The executor and the form of its module's params (with the Studio's hints). */
 export function ExecTab() {
+  const t = useT('inspector');
   const { editor, value, set } = useElement();
   const { disabled } = useFormEnv();
   const exec = value.exec;
@@ -23,15 +25,15 @@ export function ExecTab() {
 
   if (exec === undefined) {
     return (
-      <Section title="Executor">
-        <Muted>No exec: a for_each with rows runs its row processes instead.</Muted>
+      <Section title={t('exec.executor')}>
+        <Muted>{t('exec.none')}</Muted>
       </Section>
     );
   }
   if (!execObject) {
     return (
-      <Section title="Executor">
-        <Note tone="warning">exec is not an object: edit it as JSON.</Note>
+      <Section title={t('exec.executor')}>
+        <Note tone="warning">{t('exec.notObject')}</Note>
         <JsonWidget value={exec} label="exec" onChange={next => set(['exec'], next)} />
       </Section>
     );
@@ -45,37 +47,30 @@ export function ExecTab() {
   if (executorId && !executors.some(executor => executor.id === executorId))
     options.push({
       value: executorId,
-      label: <span className="font-mono text-error">{executorId} (not in config)</span>,
+      label: <span className="font-mono text-error">{t('notInConfig', { id: executorId })}</span>,
       hint: undefined
     });
 
   return (
     <>
-      <Section
-        title="Executor"
-        description={type ? `${hints?.title ?? type} · ${type}` : 'An executor declared in config.json.'}
-      >
-        <FieldFrame label="Executor" path={['exec', 'id']} required>
+      <Section title={t('exec.executor')} description={type ? `${hints?.title ?? type} · ${type}` : t('exec.declared')}>
+        <FieldFrame label={t('exec.executor')} path={['exec', 'id']} required>
           {ids => (
             <Select
               id={ids.id}
               size="md"
-              label="Executor"
+              label={t('exec.executor')}
               value={executorId}
               disabled={disabled}
-              onValueChange={next => set(['exec'], switchExecutor(execObject, next, schemaOf(next)), 'Change executor')}
+              onValueChange={next => set(['exec'], switchExecutor(execObject, next, schemaOf(next)), t('exec.change'))}
               options={options}
               className="w-full"
             />
           )}
         </FieldFrame>
-        {type && !module && (
-          <Note tone="warning">
-            The module {type} is not installed in the project: the form shows the params as written.
-          </Note>
-        )}
+        {type && !module && <Note tone="warning">{t('exec.notInstalled', { type })}</Note>}
       </Section>
-      <Section title="Params" path="exec">
+      <Section title={t('exec.params')} path="exec">
         <SchemaForm
           schema={params ?? schemaFromValue(execObject, ['id'])}
           hints={hints}

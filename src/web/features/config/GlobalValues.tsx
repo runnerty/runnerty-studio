@@ -16,6 +16,7 @@ import {
 import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Tooltip, cn } from '../../ui/index.ts';
 import { EnumWidget, FieldFrame, JsonWidget, Note, PlainInput, TextWidget, useFormEnv } from '../forms/index.ts';
 import { useConfig } from './model.tsx';
+import { useT } from '../../i18n/index.ts';
 import { CopyText, Explain, SectionHeader } from './parts.tsx';
 
 const NAME = /^[A-Za-z0-9_-]+$/;
@@ -31,6 +32,7 @@ interface PendingConfirm {
 
 /** `global_values`: groups of values every chain reads as `@GV(group_key)`. */
 export function GlobalValuesSection() {
+  const t = useT('config');
   const { config, editor, writable, apply, doc } = useConfig();
   const project = editor.project;
   const entries = useMemo(() => globalValues(editor.doc), [editor.doc]);
@@ -67,8 +69,7 @@ export function GlobalValuesSection() {
         label,
         result,
         references: result.remaining,
-        description:
-          'These read the old name and are not rewritten (an expression may build the name): change them by hand.'
+        description: t('globals.remaining')
       });
       return;
     }
@@ -78,7 +79,7 @@ export function GlobalValuesSection() {
   const addGroup = () => {
     const name = newGroup.trim();
     if (!NAME.test(name)) {
-      setGroupError('Letters, digits, "_" and "-".');
+      setGroupError(t('name.invalidGlobal'));
       return;
     }
     const result = apply(addGlobalGroup(doc(), name), { silent: true });
@@ -91,20 +92,15 @@ export function GlobalValuesSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionHeader
-        title="Global values"
-        description="Values every chain reads as @GV(group_key). A chain's custom_values with the same name win; values sent from outside never override them."
-      />
-      {raw !== undefined && !Array.isArray(raw) && !isObject(raw) && (
-        <Note tone="warning">"global_values" is neither a list nor an object: fix it in the JSON view.</Note>
-      )}
+      <SectionHeader title={t('section.globalValues')} description={t('globals.description')} />
+      {raw !== undefined && !Array.isArray(raw) && !isObject(raw) && <Note tone="warning">{t('globals.invalid')}</Note>}
       {groups.length === 0 ? (
         <Card>
           <EmptyState
             compact
             icon={<Variable />}
-            title="No global values"
-            description="Paths, hosts, lists of codes… anything several chains read. Start with a group."
+            title={t('globals.empty.title')}
+            description={t('globals.empty.description')}
           />
         </Card>
       ) : (
@@ -121,13 +117,13 @@ export function GlobalValuesSection() {
         ))
       )}
       <Card className="flex flex-wrap items-center gap-2 px-4 py-3">
-        <span className="text-xs font-medium text-fg-2">New group</span>
+        <span className="text-xs font-medium text-fg-2">{t('globals.newGroup')}</span>
         <Input
           size="sm"
           mono
           className="w-52"
           placeholder="paths"
-          aria-label="Name of the new group"
+          aria-label={t('globals.newGroupName')}
           value={newGroup}
           disabled={!writable}
           aria-invalid={Boolean(groupError)}
@@ -140,12 +136,11 @@ export function GlobalValuesSection() {
           }}
         />
         <Button size="sm" icon={<Plus />} disabled={!writable || !newGroup.trim()} onClick={addGroup}>
-          Add group
+          {t('globals.addGroup')}
         </Button>
         {groupError && <span className="text-2xs text-error">{groupError}</span>}
         <Explain className="basis-full">
-          A group holds values: <span className="font-mono">paths</span> with <span className="font-mono">exports</span>{' '}
-          is read as <span className="font-mono">@GV(paths_exports)</span>.
+          {t.rich('globals.groupExample', { code: text => <span className="font-mono">{text}</span> })}
         </Explain>
       </Card>
       <ConfirmRemaining
@@ -178,6 +173,8 @@ function GroupCard({
   taken: string[];
   reset: number;
 }) {
+  const t = useT('config');
+  const common = useT('common');
   const { doc, editor, writable, apply } = useConfig();
   const [renaming, setRenaming] = useState(false);
   const single = entries.length === 1 && entries[0].key === '';
@@ -187,7 +184,7 @@ function GroupCard({
     for (let n = 2; keys.includes(key); n++) key = `${list ? 'list' : 'value'}_${n}`;
     apply(
       setGlobalValue(doc(), group, key, list ? { format: 'text', value: [], quotechar: "'", delimiter: ',' } : ''),
-      { label: `Add @GV(${group}_${key})` }
+      { label: t('globals.history.add', { name: `@GV(${group}_${key})` }) }
     );
   };
   return (
@@ -196,7 +193,7 @@ function GroupCard({
         {renaming ? (
           <InlineName
             initial={group}
-            label={`Rename the group ${group}`}
+            label={t('globals.renameGroupOf', { group })}
             taken={taken.filter(name => name !== group)}
             onCancel={() => setRenaming(false)}
             onCommit={next => {
@@ -204,21 +201,21 @@ function GroupCard({
               if (next === group) return;
               onApply(
                 renameGlobalGroup(doc(), group, next, editor.project),
-                `Rename group ${group}`,
-                `Rename the group ${group} to ${next}`,
-                'Rename'
+                t('globals.history.renameGroup', { group }),
+                t('globals.renameGroupTo', { group, next }),
+                common('action.rename')
               );
             }}
           />
         ) : (
           <>
             <h3 className="font-mono text-[13px] font-semibold text-fg">{group}</h3>
-            <Badge>{single ? 'value' : entries.length}</Badge>
+            <Badge>{single ? t('globals.valueBadge') : entries.length}</Badge>
             {!single && (
-              <Tooltip content="Rename the group">
+              <Tooltip content={t('globals.renameGroup')}>
                 <IconButton
                   size="sm"
-                  label="Rename the group"
+                  label={t('globals.renameGroup')}
                   icon={<Pencil />}
                   disabled={!writable}
                   onClick={() => setRenaming(true)}
@@ -231,27 +228,27 @@ function GroupCard({
           {!single && (
             <>
               <Button size="sm" variant="subtle" icon={<Plus />} disabled={!writable} onClick={() => add(false)}>
-                Value
+                {t('globals.addValue')}
               </Button>
-              <Tooltip content="A list written as text: 'ES','PT' (format, quote char, delimiter)">
+              <Tooltip content={t('globals.listHint')}>
                 <Button size="sm" variant="subtle" icon={<List />} disabled={!writable} onClick={() => add(true)}>
-                  List
+                  {t('globals.addList')}
                 </Button>
               </Tooltip>
             </>
           )}
-          <Tooltip content="Remove the group and its values">
+          <Tooltip content={t('globals.removeGroupHint')}>
             <IconButton
               size="sm"
-              label={`Remove the group ${group}`}
+              label={t('globals.removeGroupOf', { group })}
               icon={<Trash2 />}
               disabled={!writable}
               onClick={() =>
                 onApply(
                   removeGlobalGroup(doc(), group, editor.project),
-                  `Remove group ${group}`,
-                  `Remove the group ${group}`,
-                  'Remove'
+                  t('globals.history.removeGroup', { group }),
+                  t('globals.removeGroupOf', { group }),
+                  common('action.remove')
                 )
               }
             />
@@ -260,10 +257,10 @@ function GroupCard({
       </header>
       {single ? (
         <Note className="m-4" tone="warning">
-          "{group}" is a value, not a group: the engine reads values inside groups. Edit it in the JSON view.
+          {t('globals.notGroup', { group })}
         </Note>
       ) : entries.length === 0 ? (
-        <p className="px-4 py-3 text-xs text-fg-3">No values yet.</p>
+        <p className="px-4 py-3 text-xs text-fg-3">{t('globals.noValues')}</p>
       ) : (
         <ul className="divide-y divide-line">
           {entries.map(entry => (
@@ -295,6 +292,8 @@ function ValueRow({
   onApply: (result: OperationResult, label: string, title: string, confirmLabel: string) => void;
   reset: number;
 }) {
+  const t = useT('config');
+  const common = useT('common');
   const { doc, editor, writable } = useConfig();
   const relative = entry.path.slice(editor.doc.path.length);
   const read = `@GV(${entry.name})`;
@@ -309,14 +308,14 @@ function ValueRow({
           onRename={next =>
             onApply(
               renameGlobalValue(doc(), entry.group, entry.key, next, editor.project),
-              `Rename @GV(${entry.name})`,
-              `Rename ${read} to @GV(${entry.group}_${next})`,
-              'Rename'
+              t('globals.history.rename', { name: read }),
+              t('globals.renameTo', { name: read, next: `@GV(${entry.group}_${next})` }),
+              common('action.rename')
             )
           }
         />
         <span className="text-2xs text-fg-3">
-          {readers.length ? `read in ${readers.length} place${readers.length === 1 ? '' : 's'}` : 'not read'}
+          {readers.length ? t('globals.readIn', { count: readers.length }) : t('globals.notRead')}
         </span>
       </div>
       <ValueEditor path={relative} value={entry.value} name={entry.name} />
@@ -324,16 +323,16 @@ function ValueRow({
         <CopyText text={read} />
         <IconButton
           size="sm"
-          label={`Remove ${read}`}
+          label={t('globals.remove', { name: read })}
           icon={<X />}
           disabled={!writable}
           className="text-fg-3"
           onClick={() =>
             onApply(
               removeGlobalValue(doc(), entry.group, entry.key, editor.project),
-              `Remove ${read}`,
-              `Remove ${read}`,
-              'Remove'
+              t('globals.remove', { name: read }),
+              t('globals.remove', { name: read }),
+              common('action.remove')
             )
           }
         />
@@ -344,8 +343,9 @@ function ValueRow({
 
 /** The value of a global value: a text (with expressions), the `{ format, value, quotechar, delimiter }` form, or JSON. */
 function ValueEditor({ path, value, name }: { path: JsonPath; value: unknown; name: string }) {
+  const t = useT('config');
   const { set } = useConfig();
-  const label = `Value of @GV(${name})`;
+  const label = t('globals.valueOf', { name: `@GV(${name})` });
   if (typeof value === 'string')
     return (
       <FieldFrame label={label} labelHidden path={path}>
@@ -363,6 +363,7 @@ function ValueEditor({ path, value, name }: { path: JsonPath; value: unknown; na
 }
 
 function FormattedValue({ path, value, name }: { path: JsonPath; value: Record<string, unknown>; name: string }) {
+  const t = useT('config');
   const { set } = useConfig();
   const format = typeof value.format === 'string' ? value.format : undefined;
   const known = ['format', 'value', 'quotechar', 'delimiter'];
@@ -370,11 +371,11 @@ function FormattedValue({ path, value, name }: { path: JsonPath; value: Record<s
   return (
     <div className="flex flex-col gap-2.5 rounded-control border border-line bg-tile/50 p-2.5">
       <div className="grid grid-cols-[minmax(0,1fr)_88px_88px] gap-2">
-        <FieldFrame label="Format" path={[...path, 'format']}>
+        <FieldFrame label={t('globals.format')} path={[...path, 'format']}>
           {ids => (
             <EnumWidget
               id={ids.id}
-              label={`Format of @GV(${name})`}
+              label={t('globals.formatOf', { name: `@GV(${name})` })}
               value={format}
               fx={false}
               segmented
@@ -388,7 +389,7 @@ function FormattedValue({ path, value, name }: { path: JsonPath; value: Record<s
         </FieldFrame>
         {format !== 'json' && (
           <>
-            <FieldFrame label="Quote" path={[...path, 'quotechar']}>
+            <FieldFrame label={t('globals.quote')} path={[...path, 'quotechar']}>
               {ids => (
                 <PlainInput
                   id={ids.id}
@@ -398,7 +399,7 @@ function FormattedValue({ path, value, name }: { path: JsonPath; value: Record<s
                 />
               )}
             </FieldFrame>
-            <FieldFrame label="Delimiter" path={[...path, 'delimiter']}>
+            <FieldFrame label={t('globals.delimiter')} path={[...path, 'delimiter']}>
               {ids => (
                 <PlainInput
                   id={ids.id}
@@ -412,26 +413,20 @@ function FormattedValue({ path, value, name }: { path: JsonPath; value: Record<s
         )}
       </div>
       <FieldFrame
-        label="Value"
+        label={t('globals.value')}
         path={[...path, 'value']}
         deep
-        help={
-          format === 'json'
-            ? 'Read as JSON text, with its expressions resolved.'
-            : `A list is read as one text: ${listExample(value)}.`
-        }
+        help={format === 'json' ? t('globals.jsonHelp') : t('globals.listHelp', { example: listExample(value) })}
       >
         {() => (
           <JsonWidget
             value={value.value}
-            label={`Value of @GV(${name})`}
+            label={t('globals.valueOf', { name: `@GV(${name})` })}
             onChange={next => set([...path, 'value'], next)}
           />
         )}
       </FieldFrame>
-      {others.length > 0 && (
-        <Explain>Also written: {others.join(', ')} (kept as they are; edit them in the JSON view).</Explain>
-      )}
+      {others.length > 0 && <Explain>{t('globals.alsoWritten', { keys: others.join(', ') })}</Explain>}
     </div>
   );
 }
@@ -459,6 +454,7 @@ function KeyCell({
   reset: number;
   onRename: (next: string) => void;
 }) {
+  const t = useT('config');
   const [text, setText] = useState(value);
   // The name asked for last: blur after Enter does not ask again.
   const asked = useRef<string | null>(null);
@@ -467,11 +463,7 @@ function KeyCell({
     asked.current = null;
   }, [value, reset]);
   const trimmed = text.trim();
-  const problem = !NAME.test(trimmed)
-    ? 'Letters, digits, "_" and "-".'
-    : taken.includes(trimmed)
-      ? 'Already in this group.'
-      : null;
+  const problem = !NAME.test(trimmed) ? t('name.invalidGlobal') : taken.includes(trimmed) ? t('name.inGroup') : null;
   const commit = () => {
     if (trimmed === value || asked.current === trimmed) return;
     if (problem) {
@@ -486,7 +478,7 @@ function KeyCell({
       <Input
         size="sm"
         mono
-        aria-label={`Name of ${value}`}
+        aria-label={t('globals.nameOf', { name: value })}
         value={text}
         disabled={disabled}
         aria-invalid={trimmed !== value && Boolean(problem)}
@@ -519,10 +511,12 @@ function InlineName({
   onCommit: (next: string) => void;
   onCancel: () => void;
 }) {
+  const t = useT('config');
+  const common = useT('common');
   const [text, setText] = useState(initial);
   const { disabled } = useFormEnv();
   const trimmed = text.trim();
-  const problem = !NAME.test(trimmed) ? 'Letters, digits, "_" and "-".' : taken.includes(trimmed) ? 'Taken.' : null;
+  const problem = !NAME.test(trimmed) ? t('name.invalidGlobal') : taken.includes(trimmed) ? t('name.taken') : null;
   return (
     <div className="flex items-center gap-1.5">
       <Input
@@ -542,12 +536,12 @@ function InlineName({
       />
       <IconButton
         size="sm"
-        label="Rename"
+        label={common('action.rename')}
         icon={<Check />}
         disabled={Boolean(problem)}
         onClick={() => onCommit(trimmed)}
       />
-      <IconButton size="sm" label="Cancel" icon={<X />} onClick={onCancel} />
+      <IconButton size="sm" label={common('action.cancel')} icon={<X />} onClick={onCancel} />
       {problem && <span className="text-2xs text-error">{problem}</span>}
     </div>
   );
@@ -563,6 +557,7 @@ export function ConfirmRemaining({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const common = useT('common');
   return (
     <Dialog
       open={pending !== null}
@@ -574,9 +569,9 @@ export function ConfirmRemaining({
       description={pending?.description}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{common('action.cancel')}</Button>
           <Button variant="primary" onClick={onConfirm}>
-            {pending?.confirmLabel ?? 'Apply'}
+            {pending?.confirmLabel ?? common('action.apply')}
           </Button>
         </>
       }

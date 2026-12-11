@@ -1,3 +1,5 @@
+import { dateTime, fullDateTime } from '../../../../lib/format.ts';
+
 /**
  * Time zones and dates for the schedule builder: the IANA list of the browser, the offset of a zone at a date,
  * and the conversion between an ISO date and the wall time of a zone (for date-time pickers).
@@ -88,20 +90,7 @@ export function isoFromWall(wall: string, zone: string): string | null {
   return `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${pad(Number.isNaN(s) ? 0 : s)}${isoOffset(offset)}`;
 }
 
-/** A date in a zone, short: `Thu 10 Dec, 19:50`. */
+/** A date in a zone, short, in the Studio's language: `Thu 10 Dec, 19:50` / `jue, 10 dic, 19:50`. */
 export function formatIn(date: Date, zone: string | undefined, withYear = false): string {
-  const options: Intl.DateTimeFormatOptions = {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    ...(withYear ? { year: 'numeric' } : {})
-  };
-  try {
-    return new Intl.DateTimeFormat('en-GB', { ...options, ...(zone ? { timeZone: zone } : {}) }).format(date);
-  } catch {
-    return new Intl.DateTimeFormat('en-GB', options).format(date);
-  }
+  return withYear ? fullDateTime(date, zone) : dateTime(date, zone);
 }

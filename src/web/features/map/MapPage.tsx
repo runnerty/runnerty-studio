@@ -22,13 +22,15 @@ import { ChevronDown, ChevronUp, Maximize, MousePointerClick, Network, Plus } fr
 import { Button, EmptyState, SegmentedControl, Skeleton } from '../../ui/index.ts';
 import { PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
+import { getT, useT } from '../../i18n/index.ts';
+import type { Translator } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { openCreateChain } from '../chain-actions/index.ts';
 import { MapSidePanel } from './MapSidePanel.tsx';
 import { MAP_SIZES, chainHeight, layoutMap, mapSignature } from './layout.ts';
 import type { MapLayout } from './layout.ts';
 import { groupColors, groupOf, unknownKey, useMapData } from './model.ts';
-import type { MapData, MapGrouping } from './model.ts';
+import type { MapData, MapEdge, MapGrouping } from './model.ts';
 import { EDGE_COLORS, edgeLook } from './look.ts';
 import { mapNodeTypes } from './nodes.tsx';
 import type { MapFlowNode } from './nodes.tsx';
@@ -57,6 +59,8 @@ export function MapPage({ chain }: { chain?: string }) {
 }
 
 function MapInner({ selected }: { selected?: string }) {
+  const t = useT('map');
+  const common = useT('common');
   const status = useDocuments(s => s.status);
   const data = useMapData();
   const [chosen, setChosen] = useState<MapGrouping | null>(storedGrouping);
@@ -172,7 +176,9 @@ function MapInner({ selected }: { selected?: string }) {
     return out;
   }, [layout, signature, data, grouping, colors, selected, related]);
 
-  const edges = useMemo<Edge[]>(() => edgesOf(data, selected), [data, selected]);
+  // `t` changes with the language: the labels and accessible names are built again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const edges = useMemo<Edge[]>(() => edgesOf(data, selected), [data, selected, t]);
 
   const flow = useReactFlow();
   const fit = useCallback(() => void flow.fitView({ ...FIT, duration: 260 }), [flow]);
@@ -186,10 +192,10 @@ function MapInner({ selected }: { selected?: string }) {
 
   const links = data.edges.length;
   const summary = [
-    `${data.chains.length} chain${data.chains.length === 1 ? '' : 's'}`,
-    `${links} depends_chains link${links === 1 ? '' : 's'}`,
-    data.queues.length ? `${data.queues.length} queue${data.queues.length === 1 ? '' : 's'}` : null,
-    data.namespaces.length ? `${data.namespaces.length} namespace${data.namespaces.length === 1 ? '' : 's'}` : null
+    common('count.chains', { count: data.chains.length }),
+    t('summary.links', { count: links }),
+    data.queues.length ? t('summary.queues', { count: data.queues.length }) : null,
+    data.namespaces.length ? t('summary.namespaces', { count: data.namespaces.length }) : null
   ]
     .filter(Boolean)
     .join(' · ');
@@ -228,21 +234,21 @@ function MapInner({ selected }: { selected?: string }) {
   return (
     <div className="mx-auto flex h-full w-full max-w-[1560px] flex-col gap-4 px-6 pt-5 pb-5">
       <PageHeader
-        title="Map"
-        description="Every chain of the plan and what starts it. Laid out automatically from the files: nothing is stored."
+        title={t('page.title')}
+        description={t('page.description')}
         aside={status === 'ready' ? <span className="text-2xs text-fg-3">{summary}</span> : undefined}
         toolbar={
           <>
-            <span className="text-xs text-fg-3">Group by</span>
+            <span className="text-xs text-fg-3">{t('page.groupBy')}</span>
             <SegmentedControl<MapGrouping>
-              label="Group by"
+              label={t('page.groupBy')}
               size="sm"
               value={grouping}
               onValueChange={setGrouping}
               options={[
-                { value: 'none', label: 'None' },
-                { value: 'queue', label: 'Queue', disabled: !data.chains.some(c => c.queue) },
-                { value: 'namespace', label: 'Namespace', disabled: !data.namespaces.length }
+                { value: 'none', label: common('word.none') },
+                { value: 'queue', label: t('page.queue'), disabled: !data.chains.some(c => c.queue) },
+                { value: 'namespace', label: t('page.namespace'), disabled: !data.namespaces.length }
               ]}
             />
           </>
@@ -250,10 +256,10 @@ function MapInner({ selected }: { selected?: string }) {
         actions={
           <>
             <Button icon={<Maximize />} onClick={fit} disabled={!nodes.length}>
-              Fit
+              {t('page.fit')}
             </Button>
             <Button variant="primary" icon={<Plus />} onClick={() => void openCreateChain()}>
-              New chain
+              {t('page.newChain')}
             </Button>
           </>
         }
@@ -261,7 +267,7 @@ function MapInner({ selected }: { selected?: string }) {
       <div className="flex min-h-[420px] flex-1 gap-3">
         <section
           ref={canvasRef}
-          aria-label="Map of chains"
+          aria-label={t('page.label')}
           className="rs-map relative min-w-0 flex-1 overflow-hidden rounded-card border border-line"
           onKeyDown={event => {
             if (event.key === 'Enter' && selected && !selected.startsWith('?')) open(selected);
@@ -276,11 +282,11 @@ function MapInner({ selected }: { selected?: string }) {
             <div className="flex h-full items-center justify-center">
               <EmptyState
                 icon={<Network />}
-                title="No chains yet"
-                description="The plan has no chains. Create the first one."
+                title={t('page.empty')}
+                description={t('page.emptyHint')}
                 actions={
                   <Button variant="primary" icon={<Plus />} onClick={() => void openCreateChain()}>
-                    New chain
+                    {t('page.newChain')}
                   </Button>
                 }
               />
@@ -309,7 +315,7 @@ function MapInner({ selected }: { selected?: string }) {
                 position="bottom-right"
                 pannable
                 zoomable
-                ariaLabel="Overview of the map"
+                ariaLabel={t('page.minimap')}
                 bgColor="var(--rs-map-minimap-bg)"
                 maskColor="var(--rs-map-minimap-mask)"
                 nodeColor={node =>
@@ -345,6 +351,7 @@ function MapInner({ selected }: { selected?: string }) {
 }
 
 function edgesOf(data: MapData, selected: string | undefined): Edge[] {
+  const t = getT('map');
   const ids = new Set(data.chains.map(c => c.id));
   const out: Edge[] = [];
   for (const edge of data.edges) {
@@ -360,7 +367,7 @@ function edgesOf(data: MapData, selected: string | undefined): Edge[] {
       selectable: false,
       focusable: false,
       className: near ? undefined : 'rs-dim',
-      ariaLabel: `${edge.to} starts after ${edge.from}${edge.process ? ` › ${edge.process}` : ''}${edge.problem ? `: ${edge.problem}` : ''}`,
+      ariaLabel: edgeName(t, edge),
       style: {
         stroke: look.color,
         strokeWidth: selected && near ? 1.8 : 1.3,
@@ -384,6 +391,13 @@ function edgesOf(data: MapData, selected: string | undefined): Edge[] {
   return out;
 }
 
+function edgeName(t: Translator<'map'>, edge: MapEdge): string {
+  const label = edge.process
+    ? t('edge.labelProcess', { to: edge.to, from: edge.from, process: edge.process })
+    : t('edge.label', { to: edge.to, from: edge.from });
+  return edge.problem ? t('edge.withProblem', { label, problem: edge.problem }) : label;
+}
+
 function LegendLine({ color, dash, label, text }: { color: string; dash?: string; label?: string; text: string }) {
   return (
     <li className="flex items-center gap-1.5">
@@ -402,6 +416,7 @@ function LegendLine({ color, dash, label, text }: { color: string; dash?: string
 }
 
 function Legend({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const t = useT('map');
   return (
     <div className="flex max-w-[760px] items-start gap-3 rounded-control border border-line-strong bg-raised/95 py-1.5 pl-1.5 pr-3 text-[10.5px] text-fg-3 shadow-float backdrop-blur">
       <button
@@ -410,30 +425,30 @@ function Legend({ open, onToggle }: { open: boolean; onToggle: () => void }) {
         aria-expanded={open}
         className="flex h-5 shrink-0 items-center gap-1 rounded-[5px] px-1.5 font-medium text-fg-2 hover:bg-tile-hover hover:text-fg"
       >
-        Legend
+        {t('legend.title')}
         {open ? <ChevronDown className="size-3" /> : <ChevronUp className="size-3" />}
       </button>
       {open && (
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 py-0.5">
-          <LegendLine color={EDGE_COLORS.end} text="after the chain ends" />
-          <LegendLine color={EDGE_COLORS.process} label="› P" text="after its process P" />
-          <LegendLine color={EDGE_COLORS.rows} dash="2 4" text="iterable: one run per row" />
-          <LegendLine color={EDGE_COLORS.unknown} dash="5 4" text="not in the plan" />
+          <LegendLine color={EDGE_COLORS.end} text={t('legend.end')} />
+          <LegendLine color={EDGE_COLORS.process} label="› P" text={t('legend.process')} />
+          <LegendLine color={EDGE_COLORS.rows} dash="2 4" text={t('legend.rows')} />
+          <LegendLine color={EDGE_COLORS.unknown} dash="5 4" text={t('legend.unknown')} />
           <li className="flex items-center gap-1.5">
             <span className="size-[7px] rounded-full bg-error" />
-            <span className="size-[7px] rounded-full bg-warning" /> problems
+            <span className="size-[7px] rounded-full bg-warning" /> {t('legend.problems')}
           </li>
           <li className="flex items-center gap-1.5">
-            <span className="size-[7px] rounded-full bg-fg" /> unsaved
+            <span className="size-[7px] rounded-full bg-fg" /> {t('legend.unsaved')}
           </li>
           <li className="flex items-center gap-1.5">
             <span className="rounded-[4px] bg-accent-soft px-1 text-[10px] font-medium leading-4 text-accent-text">
-              new
+              {t('legend.new')}
             </span>
-            not on disk yet
+            {t('legend.notOnDisk')}
           </li>
           <li className="flex items-center gap-1.5 text-fg-3">
-            <MousePointerClick className="size-3" aria-hidden="true" /> double-click opens
+            <MousePointerClick className="size-3" aria-hidden="true" /> {t('legend.doubleClick')}
           </li>
         </ul>
       )}

@@ -1,30 +1,34 @@
 import type { FieldHint, ModuleHints } from '../types.ts';
+import { localized, text } from './text.ts';
 
 const csvOptions: FieldHint = {
-  label: 'CSV options',
+  label: text('label.csvOptions'),
   group: 'advanced',
   order: ['headers', 'delimiter', 'quote', 'alwaysWriteHeaders', 'rowDelimiter'],
   fields: {
     headers: {
-      label: 'Headers',
-      help: 'true to detect them from the first row, or the list of names.',
+      label: text('mysql.csv.headers'),
+      help: text('mysql.csv.headers.help'),
       widget: 'json'
     },
-    delimiter: { label: 'Delimiter', placeholder: ',' },
-    quote: { label: 'Quote', placeholder: '"' },
-    alwaysWriteHeaders: { label: 'Always write headers', help: 'Also when no rows are written.' },
-    rowDelimiter: { label: 'Row delimiter', placeholder: '\\n' }
+    delimiter: { label: text('label.delimiter'), placeholder: ',' },
+    quote: { label: text('label.quote'), placeholder: '"' },
+    alwaysWriteHeaders: {
+      label: text('mysql.csv.alwaysWriteHeaders'),
+      help: text('mysql.csv.alwaysWriteHeaders.help')
+    },
+    rowDelimiter: { label: text('mysql.csv.rowDelimiter'), placeholder: '\\n' }
   }
 };
 
 /** @runnerty/executor-mysql (README: "Values in a query", "Generation of files"). */
-export const mysqlHints: ModuleHints = {
+export const mysqlHints: ModuleHints = localized({
   type: '@runnerty-executor-mysql',
-  title: 'MySQL',
-  alternativesLabel: 'Query from',
+  title: text('title.mysql'),
+  alternativesLabel: text('mysql.alternatives'),
   alternatives: [
-    { key: 'command', label: 'Query' },
-    { key: 'command_file', label: 'SQL file' }
+    { key: 'command', label: text('label.query') },
+    { key: 'command_file', label: text('label.sqlFile') }
   ],
   order: [
     'command',
@@ -42,49 +46,49 @@ export const mysqlHints: ModuleHints = {
   ],
   fields: {
     command: {
-      label: 'Query',
+      label: text('label.query'),
       widget: 'sql',
       rows: 4,
-      help: 'With multipleStatements (the default), several statements separated by ;. Each ? is a parameter of values.'
+      help: text('mysql.command.help')
     },
     command_file: {
-      label: 'SQL file',
-      help: 'The path of a file with the query, instead of writing it here.',
+      label: text('label.sqlFile'),
+      help: text('mysql.commandFile.help'),
       placeholder: './sql/report.sql'
     },
     values: {
-      label: 'Parameters',
+      label: text('label.parameters'),
       widget: 'values',
-      help: 'The values of the ? of the query, in order. The client sends each one escaped, whatever it contains.',
-      note: 'Data from outside the plan goes here, never in the query text.'
+      help: text('mysql.values.help'),
+      note: text('mysql.values.note')
     },
     args: {
-      label: 'Arguments',
+      label: text('label.arguments'),
       widget: 'kv',
       group: 'advanced',
-      help: 'More values that the expressions of the query read with @GV.',
-      note: 'Replaced as text in the query, not sent as parameters: not safe for data from outside the plan.',
+      help: text('mysql.args.help'),
+      note: text('mysql.args.note'),
       noteTone: 'warning'
     },
     csvFileExport: {
-      label: 'Export to CSV',
-      help: 'The file where the rows are written as CSV.',
+      label: text('mysql.csvFileExport'),
+      help: text('mysql.csvFileExport.help'),
       placeholder: '@FILE(report)'
     },
     xlsxFileExport: {
-      label: 'Export to XLSX',
+      label: text('mysql.xlsxFileExport'),
       group: 'advanced',
-      help: 'The file where the rows are written as a spreadsheet.'
+      help: text('mysql.xlsxFileExport.help')
     },
-    fileExport: { label: 'Export to file', group: 'advanced', help: 'The file where the rows are written as JSON.' },
+    fileExport: { label: text('mysql.fileExport'), group: 'advanced', help: text('mysql.fileExport.help') },
     queryTimeout: {
-      label: 'Query timeout (ms)',
+      label: text('label.queryTimeout'),
       group: 'advanced',
-      help: 'Milliseconds the query can last, its rows included. Overrides the one of the executor.'
+      help: text('mysql.queryTimeout.help')
     },
-    localInFile: { label: 'Local in file', group: 'advanced', help: 'The file of a LOAD DATA LOCAL INFILE.' },
-    xlsxAuthorName: { label: 'XLSX author', group: 'advanced' },
-    xlsxSheetName: { label: 'XLSX sheet name', group: 'advanced' },
+    localInFile: { label: text('mysql.localInFile'), group: 'advanced', help: text('mysql.localInFile.help') },
+    xlsxAuthorName: { label: text('mysql.xlsxAuthorName'), group: 'advanced' },
+    xlsxSheetName: { label: text('mysql.xlsxSheetName'), group: 'advanced' },
     csvOptions
   }
-};
+});

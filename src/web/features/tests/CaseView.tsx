@@ -46,12 +46,13 @@ import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts
 import { CaseEditor, type EditorTab } from './CaseEditor.tsx';
 import { caseContext } from './context.ts';
 import { AddCaseDialog, DeleteCaseDialog, currentProject } from './dialogs.tsx';
-import { caseKey, caseOverlay, findCase, plural } from './model.ts';
+import { caseKey, caseOverlay, findCase } from './model.ts';
 import { CaseStatusBadge, DraftNote } from './parts.tsx';
 import { RecordDialog } from './RecordDialog.tsx';
 import { ResultPanel, type ResultTab } from './ResultPanel.tsx';
 import { scopeKey, stateOfCase, useTestResults } from './store.ts';
 import { useTestFile } from './useTestFile.ts';
+import { useT } from '../../i18n/index.ts';
 
 class CanvasBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -64,6 +65,7 @@ class CanvasBoundary extends Component<{ fallback: ReactNode; children: ReactNod
 }
 
 function Missing({ title, description }: { title: string; description: string }) {
+  const t = useT('tests');
   return (
     <div className="p-6">
       <EmptyState
@@ -71,13 +73,15 @@ function Missing({ title, description }: { title: string; description: string })
         heading={1}
         title={title}
         description={description}
-        actions={<Button onClick={() => navigate(paths.tests())}>All tests</Button>}
+        actions={<Button onClick={() => navigate(paths.tests())}>{t('word.allTests')}</Button>}
       />
     </div>
   );
 }
 
 export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: string }) {
+  const t = useT('tests');
+  const common = useT('common');
   const editor = useTestFile(fileId);
   const project = useProjectModel();
   const root = useProject().data?.root;
@@ -132,14 +136,12 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
   );
 
   if (!editor)
-    return (
-      <Missing title={`There is no test file ${fileId}`} description="It is not in the project, or it was removed." />
-    );
+    return <Missing title={t('case.missingFile', { file: fileId })} description={t('case.missingFile.description')} />;
   if (!info || !context)
     return (
       <Missing
-        title="There is no such case"
-        description={`${fileId} has ${plural(editor.info.cases.length, 'case')}; this one is not among them (renamed or removed?).`}
+        title={t('case.missing')}
+        description={t('case.missing.description', { file: fileId, count: editor.info.cases.length })}
       />
     );
 
@@ -168,22 +170,22 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
         <div className="flex min-w-0 items-center gap-2.5">
           <h1 className="truncate text-xl font-semibold tracking-[-0.01em] text-fg">{info.name}</h1>
           <CaseStatusBadge state={state} />
-          {editor.state === 'new' && <Badge tone="accent">new file</Badge>}
+          {editor.state === 'new' && <Badge tone="accent">{t('case.newFile')}</Badge>}
           {editor.state === 'modified' && (
-            <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>unsaved</Badge>
+            <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>{common('file.unsaved')}</Badge>
           )}
           <DraftNote dirty={dirty} />
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <IconButton size="sm" variant="ghost" label="Case actions" icon={<Ellipsis />} />
+              <IconButton size="sm" variant="ghost" label={t('case.actions')} icon={<Ellipsis />} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               <DropdownMenuLabel>{info.name}</DropdownMenuLabel>
               <DropdownMenuItem icon={<Plus />} disabled={!editor.writable} onSelect={() => setDialog('add')}>
-                Add a case…
+                {t('case.addCase')}
               </DropdownMenuItem>
               <DropdownMenuItem icon={<CopyPlus />} disabled={!editor.writable} onSelect={() => setDialog('duplicate')}>
-                Duplicate case…
+                {t('case.duplicate')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -192,16 +194,17 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
                 disabled={!editor.writable}
                 onSelect={() => setDialog('delete')}
               >
-                {editor.info.cases.length <= 1 ? 'Delete file…' : 'Delete case…'}
+                {editor.info.cases.length <= 1 ? t('word.deleteFile') : t('case.delete')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
         <p className="mt-1 truncate text-[12.5px] text-fg-3">
-          <span className="font-mono text-[11.5px] text-fg-2">{info.target ?? 'no chain'}</span>
+          <span className="font-mono text-[11.5px] text-fg-2">{info.target ?? t('word.noChain')}</span>
           {' · '}
           <span className="font-mono text-[11.5px]">{fileId}</span>
-          {editor.info.cases.length > 1 && ` · case ${position + 1} of ${editor.info.cases.length}`}
+          {editor.info.cases.length > 1 &&
+            ` · ${t('case.position', { index: position + 1, total: editor.info.cases.length })}`}
         </p>
       </div>
       <dl className="hidden shrink-0 items-start gap-6 text-xs lg:flex">
@@ -211,16 +214,16 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
             {typeof info.effective.at === 'string' ? (
               info.effective.at
             ) : (
-              <span className="font-sans text-fg-3">now</span>
+              <span className="font-sans text-fg-3">{t('case.now')}</span>
             )}
           </dd>
         </div>
         <div>
-          <dt className="text-2xs text-fg-3">Simulated</dt>
+          <dt className="text-2xs text-fg-3">{t('case.simulated')}</dt>
           <dd className="tabular mt-1 text-fg-2">{simulatedCount}</dd>
         </div>
         <div>
-          <dt className="text-2xs text-fg-3">Expects</dt>
+          <dt className="text-2xs text-fg-3">{t('case.expects')}</dt>
           <dd className="mt-1 font-mono text-[11.5px] text-fg-2">
             {expectStatus ?? <span className="font-sans text-fg-3">—</span>}
           </dd>
@@ -232,21 +235,21 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2">
       <Button icon={<ArrowLeft />} onClick={() => navigate(paths.tests())}>
-        All tests
+        {t('word.allTests')}
       </Button>
-      <Tooltip content="Undo" keys="mod+z">
+      <Tooltip content={common('action.undo')} keys="mod+z">
         <Button icon={<Undo2 />} disabled={!canUndo} onClick={() => useDocuments.getState().undo()}>
-          Undo
+          {common('action.undo')}
         </Button>
       </Tooltip>
-      <Tooltip content="Redo" keys="mod+shift+z">
+      <Tooltip content={common('action.redo')} keys="mod+shift+z">
         <Button icon={<Redo2 />} disabled={!canRedo} onClick={() => useDocuments.getState().redo()}>
-          Redo
+          {common('action.redo')}
         </Button>
       </Tooltip>
-      <Tooltip content="Fit the graph in view">
+      <Tooltip content={t('case.fit.tooltip')}>
         <Button icon={<Maximize />} disabled={!graph} onClick={() => canvasCommands(chainId).fit()}>
-          Fit
+          {t('case.fit')}
         </Button>
       </Tooltip>
       <Button
@@ -255,16 +258,16 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
         disabled={!chainEditor}
         onClick={() => navigate(paths.chain(chainId))}
       >
-        Open chain
+        {t('word.openChain')}
       </Button>
-      <Tooltip content="Copy what the last run did into expect">
+      <Tooltip content={t('case.record.tooltip')}>
         <Button
           variant="subtle"
           icon={<ClipboardCheck />}
           disabled={!outcome || !editor.writable}
           onClick={() => setRecording(true)}
         >
-          Record from the last run…
+          {t('case.record')}
         </Button>
       </Tooltip>
       <div className="flex-1" />
@@ -275,10 +278,10 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
         onClick={() => void useDocuments.getState().save()}
         trailing={<Kbd keys="mod+s" />}
       >
-        Save
+        {common('action.save')}
       </Button>
       <Button variant="primary" icon={<Play />} disabled={running !== null} loading={isRunning} onClick={runCase}>
-        Run case
+        {t('word.runCase')}
       </Button>
     </div>
   );
@@ -287,25 +290,23 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
     <EmptyState
       compact
       icon={<Network />}
-      title="The graph is not available"
-      description={info.chain ? `The chain ${info.chain} is not in the plan as it is now.` : 'The case names no chain.'}
+      title={t('graph.unavailable')}
+      description={info.chain ? t('graph.notInPlan', { chain: info.chain }) : t('graph.noChain')}
     />
   ) : (
     <CanvasBoundary
       fallback={
-        <EmptyState
-          compact
-          icon={<Network />}
-          title="The graph is not available"
-          description="The graph could not be drawn."
-        />
+        <EmptyState compact icon={<Network />} title={t('graph.unavailable')} description={t('graph.failed')} />
       }
     >
       <ChainCanvas
         chainId={chainId}
         readOnly
         overlay={overlay}
-        overlayNote={`Case ${info.name} · ${fileId}${state.status === 'stale' ? ' · changed since this run' : ''}`}
+        overlayNote={t(state.status === 'stale' ? 'case.overlayStale' : 'case.overlay', {
+          name: info.name,
+          file: fileId
+        })}
       />
     </CanvasBoundary>
   );
@@ -319,12 +320,15 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-3 px-6">
         <section
-          aria-label="Graph of the case"
+          aria-label={t('case.graph')}
           className="flex min-h-0 flex-col overflow-hidden rounded-card border border-line bg-card"
         >
           {canvas}
         </section>
-        <aside aria-label="Case editor" className="min-h-0 overflow-hidden rounded-card border border-line bg-card">
+        <aside
+          aria-label={t('case.editor')}
+          className="min-h-0 overflow-hidden rounded-card border border-line bg-card"
+        >
           <CaseEditor
             context={context}
             tab={editorTab}

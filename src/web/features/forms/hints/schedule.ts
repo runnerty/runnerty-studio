@@ -1,9 +1,10 @@
 import type { ModuleHints } from '../types.ts';
+import { localized, text } from './text.ts';
 
 /** @runnerty/trigger-schedule (its schema has descriptions; durable params need general.scheduler.durable). */
-export const scheduleHints: ModuleHints = {
+export const scheduleHints: ModuleHints = localized({
   type: '@runnerty-trigger-schedule',
-  title: 'Schedule',
+  title: text('title.schedule'),
   order: [
     'schedule_interval',
     'start_date',
@@ -15,35 +16,43 @@ export const scheduleHints: ModuleHints = {
     'calendars'
   ],
   fields: {
-    schedule_interval: { label: 'When', help: 'A cron expression of 5 fields (6 with seconds first).' },
-    start_date: { label: 'From', placeholder: '2030-01-31T00:00:00Z', help: 'Not started before this date (ISO).' },
-    end_date: { label: 'Until', placeholder: '2030-12-31T23:59:59Z', help: 'Not started from this date (ISO).' },
+    schedule_interval: { label: text('schedule.when'), help: text('schedule.when.help') },
+    start_date: {
+      label: text('schedule.from'),
+      placeholder: '2030-01-31T00:00:00Z',
+      help: text('schedule.from.help')
+    },
+    end_date: {
+      label: text('schedule.until'),
+      placeholder: '2030-12-31T23:59:59Z',
+      help: text('schedule.until.help')
+    },
     deadline: {
-      label: 'Deadline',
+      label: text('schedule.deadline'),
       widget: 'text',
       placeholder: '90m',
-      help: 'Each occurrence must end well within this time of its scheduled date, else on_deadline.'
+      help: text('schedule.deadline.help')
     },
     missed: {
-      label: 'Missed occurrences',
-      help: 'While Runnerty was stopped: run them all, only the last, or skip them. Durable scheduler only.'
+      label: text('schedule.missed'),
+      help: text('schedule.missed.help')
     },
     interrupted: {
-      label: 'If interrupted',
-      help: 'Running when Runnerty stopped: hold it as interrupted, or run it again. Durable scheduler only.'
+      label: text('schedule.interrupted'),
+      help: text('schedule.interrupted.help')
     },
     missed_max_age: {
-      label: 'Missed max age',
+      label: text('schedule.missedMaxAge'),
       widget: 'text',
       placeholder: '6h',
-      help: 'Missed occurrences older than this never run.'
+      help: text('schedule.missedMaxAge.help')
     },
     calendars: {
-      label: 'Calendars',
+      label: text('label.calendars'),
       fields: {
-        allow: { label: 'Only on', help: 'A calendar of the config: only its dates start the chain.' },
-        disallow: { label: 'Never on', help: 'A calendar of the config: its dates never start the chain.' }
+        allow: { label: text('label.onlyOn'), help: text('schedule.allow.help') },
+        disallow: { label: text('label.neverOn'), help: text('schedule.disallow.help') }
       }
     }
   }
-};
+});

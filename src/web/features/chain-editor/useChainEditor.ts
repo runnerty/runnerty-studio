@@ -23,7 +23,10 @@ import {
   useEditorDocuments
 } from '../../store/documents.ts';
 import type { DocumentsState, FileChange, FileState } from '../../store/documents.ts';
+import { getT } from '../../i18n/index.ts';
 import { toast } from '../../ui/Toast.tsx';
+
+const t = getT('chain-editor');
 
 /**
  * The one bridge between the document store (texts) and the plan ↔ graph model. See README.md next to this file.
@@ -80,15 +83,15 @@ export function resolveProjectChanges(state: StoreFiles, result: ProjectOperatio
     for (const { fileId, edits } of result.changes) {
       const known = files.get(fileId);
       const before = known ? known.after : (currentText(state, fileId) ?? null);
-      if (before === null) return { ok: false, message: `${fileId} is not a file of the project.` };
+      if (before === null) return { ok: false, message: t('refused.notInProject', { file: fileId }) };
       if (!edits.length) continue;
-      if (!writableOf(fileId)) return { ok: false, message: `${fileId} is read only.` };
+      if (!writableOf(fileId)) return { ok: false, message: t('refused.readOnly', { file: fileId }) };
       const after = applyEdits(before, edits, editOptionsOf(state, fileId));
       files.set(fileId, { fileId, kind: kindOf(fileId), change: 'modified', before: known?.before ?? before, after });
     }
     for (const create of result.create ?? []) {
       if (files.has(create.fileId) || currentText(state, create.fileId) !== undefined)
-        return { ok: false, message: `${create.fileId} already exists.` };
+        return { ok: false, message: t('refused.exists', { file: create.fileId }) };
       files.set(create.fileId, {
         fileId: create.fileId,
         kind: create.kind,
@@ -98,10 +101,10 @@ export function resolveProjectChanges(state: StoreFiles, result: ProjectOperatio
       });
     }
     for (const fileId of result.remove ?? []) {
-      if (files.has(fileId)) return { ok: false, message: `${fileId} is both changed and removed.` };
+      if (files.has(fileId)) return { ok: false, message: t('refused.changedAndRemoved', { file: fileId }) };
       const before = currentText(state, fileId);
-      if (before === undefined) return { ok: false, message: `${fileId} is not a file of the project.` };
-      if (!writableOf(fileId)) return { ok: false, message: `${fileId} is read only.` };
+      if (before === undefined) return { ok: false, message: t('refused.notInProject', { file: fileId }) };
+      if (!writableOf(fileId)) return { ok: false, message: t('refused.readOnly', { file: fileId }) };
       files.set(fileId, { fileId, kind: kindOf(fileId), change: 'removed', before, after: null });
     }
   } catch (error) {
@@ -117,7 +120,7 @@ export function resolveProjectChanges(state: StoreFiles, result: ProjectOperatio
  */
 export function applyProjectResult(result: ProjectOperationResult, options: ApplyOptions = {}): ProjectOperationResult {
   const refuse = (refusal: ProjectRefusal): ProjectOperationResult => {
-    if (!options.silent) toast({ tone: 'warning', title: 'Not possible', description: refusal.message });
+    if (!options.silent) toast({ tone: 'warning', title: t('refused.title'), description: refusal.message });
     return refusal;
   };
   if (!result.ok) return refuse(result);
@@ -130,7 +133,7 @@ export function applyProjectResult(result: ProjectOperationResult, options: Appl
     label: options.label ?? result.summary,
     coalesceKey: options.coalesceKey
   });
-  if (!applied) return refuse({ ok: false, reason: 'read-only', message: 'A file of this change is read only.' });
+  if (!applied) return refuse({ ok: false, reason: 'read-only', message: t('refused.someReadOnly') });
   return result;
 }
 
@@ -162,7 +165,7 @@ export function useProjectEditor(): ProjectEditor {
 /** Applies a single-file OperationResult to `fileId` (shared by the chain and config editors). */
 function applyToFile(fileId: string, result: OperationResult, options: ApplyOptions): OperationResult {
   const refuse = (message: string) => {
-    if (!options.silent) toast({ tone: 'warning', title: 'Not possible', description: message });
+    if (!options.silent) toast({ tone: 'warning', title: t('refused.title'), description: message });
   };
   if (!result.ok) {
     refuse(result.message);

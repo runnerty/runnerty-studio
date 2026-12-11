@@ -1,4 +1,94 @@
 import type { SourceCatalog } from '../../types.ts';
 
 /** Messages of features/map/. */
-export default {} as const satisfies SourceCatalog;
+export default {
+  // The page.
+  'page.title': 'Map',
+  'page.description':
+    'Every chain of the plan and what starts it. Laid out automatically from the files: nothing is stored.',
+  'page.groupBy': 'Group by',
+  'page.queue': 'Queue',
+  'page.namespace': 'Namespace',
+  'page.fit': 'Fit',
+  'page.newChain': 'New chain',
+  'page.label': 'Map of chains',
+  'page.minimap': 'Overview of the map',
+  'page.empty': 'No chains yet',
+  'page.emptyHint': 'The plan has no chains. Create the first one.',
+  'summary.links': { one: '{count} depends_chains link', other: '{count} depends_chains links' },
+  'summary.queues': { one: '{count} queue', other: '{count} queues' },
+  'summary.namespaces': { one: '{count} namespace', other: '{count} namespaces' },
+  'preview.label': 'Map of {chains} and {links}',
+
+  // The links.
+  'edge.unknownProcess': '› {process} · unknown',
+  'edge.unknownChain': 'unknown chain',
+  'edge.rowsOf': 'rows of {process}',
+  'edge.rows': 'rows',
+  'edge.unknown': 'unknown',
+  'edge.label': '{to} starts after {from}',
+  'edge.labelProcess': '{to} starts after {from} › {process}',
+  'edge.withProblem': '{label}: {problem}',
+  'edge.noProcess': '{chain} has no process {process} in its main chain.',
+  'edge.notInPlan': '{chain} is not a chain of the plan.',
+
+  // The legend.
+  'legend.title': 'Legend',
+  'legend.end': 'after the chain ends',
+  'legend.process': 'after its process P',
+  'legend.rows': 'iterable: one run per row',
+  'legend.unknown': 'not in the plan',
+  'legend.problems': 'problems',
+  'legend.unsaved': 'unsaved',
+  'legend.new': 'new',
+  'legend.notOnDisk': 'not on disk yet',
+  'legend.doubleClick': 'double-click opens',
+
+  // The cards.
+  'node.chain': 'Chain {chain}',
+  'node.unknown': 'Unknown chain {chain}',
+  'node.notInPlan': 'not a chain of the plan',
+  'node.onDemand': 'on demand',
+  'node.eachRowOf': 'each row of {source}',
+  'node.more': '+{count} more',
+  'node.queue': 'Queue {queue}',
+  'node.disabled': 'disabled',
+  'node.iterable': 'iterable · {mode}',
+  'node.processes': 'Processes',
+  'node.proc': '<n>{count}</n> proc',
+  'node.noTests': 'No test runs it',
+  'group.queue': 'queue',
+  'group.namespace': 'namespace',
+  'group.atATime': '{count} at a time',
+  'group.oneAtATime': 'one at a time',
+
+  // The side panel.
+  'panel.notInPlan': 'Not a chain of the plan',
+  'panel.namedIn': 'Named in depends_chains of',
+  'panel.unknownHint':
+    'The engine answers unknown-chain: those chains never start. Fix the id there, or create the chain.',
+  'panel.run': 'Run…',
+  'panel.rename': 'Rename…',
+  'panel.duplicate': 'Duplicate…',
+  'panel.delete': 'Delete…',
+  'panel.howItStarts': 'How it starts',
+  'panel.legacyIterable': 'Legacy iterable chain ({mode}): it runs once per row of <code>{source}</code>.',
+  'panel.startsAfter': 'Starts after',
+  'panel.noDepends': 'No depends_chains',
+  'panel.startsNext': 'Starts next',
+  'panel.nothingWaits': 'No chain waits for it',
+  'panel.details': 'Details',
+  'panel.file': 'File',
+  'panel.state': 'State',
+  'panel.stateNew': 'new · not on disk yet',
+  'panel.stateUnsaved': 'unsaved changes',
+  'panel.stateDisabled': 'disabled',
+  'panel.stateSaved': 'saved',
+  'panel.queue': 'Queue',
+  'panel.namespace': 'Namespace',
+  'panel.processes': 'Processes',
+  'panel.problems': 'Problems',
+  'panel.none': 'none',
+  'panel.tests': 'Tests ({count})',
+  'panel.noTests': 'No test runs it'
+} as const satisfies SourceCatalog;

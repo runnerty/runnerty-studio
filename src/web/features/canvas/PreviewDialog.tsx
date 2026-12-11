@@ -2,10 +2,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { api } from '../../client/client.ts';
+import { useT } from '../../i18n/index.ts';
 import { Badge, Dialog, Skeleton } from '../../ui/index.ts';
 import { useDirtyCount, useDocuments } from '../../store/documents.ts';
 
 export function PreviewDialog({ chainId, open, onClose }: { chainId: string; open: boolean; onClose: () => void }) {
+  const t = useT('canvas');
   const diskRevision = useDocuments(s => s.diskRevision);
   const dirty = useDirtyCount() > 0;
   const preview = useQuery({
@@ -20,8 +22,8 @@ export function PreviewDialog({ chainId, open, onClose }: { chainId: string; ope
     <Dialog
       open={open}
       onOpenChange={value => !value && onClose()}
-      title={`Preview of ${chainId}`}
-      description={`What a run would do, as runnerty -f ${chainId} --preview prints it${dirty ? ' (of the saved files)' : ''}.`}
+      title={t('preview.title', { chain: chainId })}
+      description={t(dirty ? 'preview.descriptionSaved' : 'preview.description', { chain: chainId })}
       icon={<Eye />}
       size="lg"
     >
@@ -29,7 +31,7 @@ export function PreviewDialog({ chainId, open, onClose }: { chainId: string; ope
         <Skeleton className="h-40" />
       ) : preview.error || data?.error ? (
         <p className="rounded-control border border-line bg-tile px-3 py-2 text-xs text-error">
-          {data?.error ?? (preview.error instanceof Error ? preview.error.message : 'The preview failed.')}
+          {data?.error ?? (preview.error instanceof Error ? preview.error.message : t('preview.failed'))}
         </p>
       ) : data ? (
         <div className="flex flex-col gap-3">
@@ -41,7 +43,7 @@ export function PreviewDialog({ chainId, open, onClose }: { chainId: string; ope
             ))}
             {data.skipped.map(label => (
               <Badge key={label} mono tone="outline">
-                {label} · skipped
+                {t('preview.skipped', { label })}
               </Badge>
             ))}
           </div>

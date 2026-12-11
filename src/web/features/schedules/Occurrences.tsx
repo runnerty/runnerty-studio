@@ -3,29 +3,31 @@ import { CircleSlash } from 'lucide-react';
 import type { ExplainOccurrence } from '../../../shared/api.ts';
 import { Badge, DotGrid, TBody, THead, Table, Td, Th, Tr, Tooltip } from '../../ui/index.ts';
 import { dateTime, dayKey, hourIn, localTimeZone, relative, zoneName } from '../../lib/format.ts';
+import { formatDate, useT } from '../../i18n/index.ts';
 
 export type TimeMode = 'both' | 'chain' | 'local';
 
 /** The calendar verdict of an occurrence: runs, or skipped with the CLI's reasons. */
 export function Verdict({ occurrence }: { occurrence: ExplainOccurrence }) {
+  const t = useT('schedules');
   if (occurrence.runs) {
     return occurrence.reasons.length ? (
       <Tooltip content={occurrence.reasons.join(' · ')}>
         <span tabIndex={0}>
-          <Badge tone="success">runs · note</Badge>
+          <Badge tone="success">{t('verdict.runsNote')}</Badge>
         </span>
       </Tooltip>
     ) : (
-      <Badge tone="success">runs</Badge>
+      <Badge tone="success">{t('verdict.runs')}</Badge>
     );
   }
   return (
     <span className="flex min-w-0 items-center gap-2">
       <Badge tone="neutral" icon={<CircleSlash />}>
-        skipped
+        {t('verdict.skipped')}
       </Badge>
       <span className="truncate text-2xs text-fg-3" title={occurrence.reasons.join(' · ')}>
-        {occurrence.reasons.join(' · ') || 'no reason given'}
+        {occurrence.reasons.join(' · ') || t('verdict.noReason')}
       </span>
     </span>
   );
@@ -37,7 +39,7 @@ export function OccurrenceTable({
   tz,
   mode = 'both',
   compact,
-  zoneLabel = 'Chain time'
+  zoneLabel
 }: {
   occurrences: ExplainOccurrence[];
   tz?: string;
@@ -46,6 +48,7 @@ export function OccurrenceTable({
   /** Header of the column in `tz` (a zone chosen by the user instead of the chain's own). */
   zoneLabel?: string;
 }) {
+  const t = useT('schedules');
   const sameZone = !tz || tz === localTimeZone;
   const showChain = !sameZone && mode !== 'local';
   const showLocal = sameZone || mode !== 'chain';
@@ -54,14 +57,12 @@ export function OccurrenceTable({
       <THead>
         <tr>
           <Th className="w-10">#</Th>
-          {showChain && (
-            <Th>
-              {zoneLabel} · {tz}
-            </Th>
+          {showChain && <Th>{t('table.zone', { label: zoneLabel ?? t('table.chainTime'), zone: tz })}</Th>}
+          {showLocal && (
+            <Th>{sameZone ? t('table.time', { zone: localTimeZone }) : t('table.local', { zone: localTimeZone })}</Th>
           )}
-          {showLocal && <Th>{sameZone ? `Time · ${localTimeZone}` : `Local · ${localTimeZone}`}</Th>}
-          {!compact && <Th>When</Th>}
-          <Th>Calendar</Th>
+          {!compact && <Th>{t('table.when')}</Th>}
+          <Th>{t('table.calendar')}</Th>
         </tr>
       </THead>
       <TBody>
@@ -102,8 +103,9 @@ export function CoverageGrid({
   tz?: string;
   maxDays?: number;
 }) {
+  const t = useT('schedules');
   const { rows, extraDays } = useMemo(() => {
-    if (!occurrences.length) return { rows: [] as { label: string; cells: (number | null)[] }[], extraDays: 0 };
+    if (!occurrences.length) return { rows: [] as { day: string; cells: (number | null)[] }[], extraDays: 0 };
     const first = occurrences[0].at;
     const last = occurrences[occurrences.length - 1].at;
     const firstDay = dayKey(first, tz);
@@ -124,11 +126,7 @@ export function CoverageGrid({
       cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
     const out = days.slice(0, maxDays).map(d => ({
-      label: new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-        weekday: 'short',
-        day: 'numeric',
-        timeZone: 'UTC'
-      }),
+      day: d,
       cells: Array.from({ length: 24 }, (_, h) => {
         if ((d === firstDay && h < firstHour) || (d === lastDay && h > lastHour)) return null;
         return counts.get(`${d}|${h}`) ?? 0;
@@ -138,6 +136,8 @@ export function CoverageGrid({
   }, [occurrences, tz, maxDays]);
 
   if (!rows.length) return null;
+  // Labelled while rendering, not in the memo: they follow the language.
+  const labels = rows.map(r => formatDate(new Date(`${r.day}T12:00:00Z`), { weekday: 'short', day: 'numeric' }, 'UTC'));
   // DotGrid draws columns: transpose so hours run left to right and days top to bottom.
   const columns = Array.from({ length: 24 }, (_, h) => ({
     label: h % 6 === 0 ? String(h).padStart(2, '0') : '',
@@ -147,18 +147,18 @@ export function CoverageGrid({
     <div className="flex flex-col gap-1.5">
       <DotGrid
         columns={columns}
-        rowLabels={rows.map(r => r.label)}
+        rowLabels={labels}
         dot={8}
         gap={3}
         tone="accent"
-        label={`Occurrences by hour over the covered period, in ${tz ?? 'local time'}`}
+        label={tz ? t('grid.label', { zone: tz }) : t('grid.labelLocal')}
         cellTitle={(c, r, v) =>
           v === null
-            ? `${rows[r].label} ${c}:00 — not covered`
-            : `${rows[r].label} ${String(c).padStart(2, '0')}:00 — ${v} occurrence${v === 1 ? '' : 's'}`
+            ? t('grid.notCovered', { day: labels[r], hour: String(c) })
+            : t('grid.cell', { day: labels[r], hour: String(c).padStart(2, '0'), count: v })
         }
       />
-      {extraDays > 0 && <p className="text-2xs text-fg-3">+{extraDays} more days in the list</p>}
+      {extraDays > 0 && <p className="text-2xs text-fg-3">{t('grid.moreDays', { count: extraDays })}</p>}
     </div>
   );
 }

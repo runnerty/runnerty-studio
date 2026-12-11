@@ -24,6 +24,7 @@ import {
 import { errorMessage } from '../../client/client.ts';
 import { useChains } from '../../store/project.ts';
 import { dateTime, localTimeZone, zoneName } from '../../lib/format.ts';
+import { useT } from '../../i18n/index.ts';
 import { instantOf, isValidZone, wallClock } from '../schedules/period.ts';
 import { useBackfill } from './api.ts';
 import { CommandText, engineWhen } from './parts.tsx';
@@ -83,6 +84,8 @@ export function BackfillDialog({
   engineRunning: boolean | undefined;
   onClose: () => void;
 }) {
+  const t = useT('scheduler');
+  const common = useT('common');
   const chains = useChains();
   const scheduled = useMemo(() => chains.filter(c => c.triggers.some(t => t.kind === 'schedule')), [chains]);
   const [chain, setChain] = useState(start.chain ?? scheduled[0]?.id ?? '');
@@ -108,13 +111,13 @@ export function BackfillDialog({
   const fromAt = fromLocalInput(from, tz);
   const toAt = fromLocalInput(to, tz);
   const problem = !chain
-    ? 'Pick a chain.'
+    ? t('backfill.problem.chain')
     : fromAt === undefined || toAt === undefined
-      ? 'Give both dates.'
+      ? t('backfill.problem.dates')
       : fromAt > toAt
-        ? '“From” is after “to”.'
+        ? t('backfill.problem.order')
         : toAt > Date.now()
-          ? 'A backfill registers past occurrences: “to” must not be in the future.'
+          ? t('backfill.problem.future')
           : undefined;
   const request = {
     chain,
@@ -145,39 +148,39 @@ export function BackfillDialog({
       onOpenChange={open => !open && onClose()}
       size="lg"
       icon={<Rewind />}
-      title="Backfill a chain"
-      description="Register the occurrences of a past period so the engine runs them, one at a time and oldest first, with their original date (CHAIN_SCHEDULED_AT). Only meaningful for chains that use @SCHEDULED_AT."
+      title={t('backfill.title')}
+      description={t('backfill.description')}
       footer={
         step === 'pick' ? (
           <>
-            <Button onClick={onClose}>Cancel</Button>
+            <Button onClick={onClose}>{common('action.cancel')}</Button>
             <Button
               disabled={Boolean(problem)}
               loading={preview.isPending}
               onClick={() => preview.mutate({ ...request, preview: true })}
             >
-              Preview
+              {common('action.preview')}
             </Button>
             <Button variant="primary" disabled={!current || !plan || willDo === 0} onClick={() => setStep('confirm')}>
-              Backfill…
+              {t('action.backfill')}
             </Button>
           </>
         ) : step === 'confirm' ? (
           <>
             <Button icon={<ArrowLeft />} onClick={() => setStep('pick')} disabled={apply.isPending}>
-              Back
+              {common('action.back')}
             </Button>
             <Button
               variant="primary"
               loading={apply.isPending}
               onClick={() => apply.mutate({ ...request, preview: false }, { onSettled: () => setStep('done') })}
             >
-              Register {willDo} occurrence{willDo === 1 ? '' : 's'}
+              {t('backfill.register', { count: willDo })}
             </Button>
           </>
         ) : (
           <Button variant="primary" onClick={onClose}>
-            Close
+            {common('action.close')}
           </Button>
         )
       }
@@ -185,7 +188,7 @@ export function BackfillDialog({
       {step === 'pick' && (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.2fr_1fr_1fr]">
-            <Field label="Chain">
+            <Field label={t('col.chain')}>
               {({ id }) => (
                 <Select
                   id={id}
@@ -199,12 +202,12 @@ export function BackfillDialog({
                 />
               )}
             </Field>
-            <Field label={`From · ${tz}`}>
+            <Field label={t('backfill.from', { tz })}>
               {({ id }) => (
                 <Input id={id} type="datetime-local" step={1} value={from} onChange={e => setFrom(e.target.value)} />
               )}
             </Field>
-            <Field label={`To · ${tz}`}>
+            <Field label={t('backfill.to', { tz })}>
               {({ id }) => (
                 <Input id={id} type="datetime-local" step={1} value={to} onChange={e => setTo(e.target.value)} />
               )}
@@ -212,17 +215,10 @@ export function BackfillDialog({
           </div>
           <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
             <div className="flex max-w-md flex-col gap-1">
-              <Checkbox
-                checked={retry}
-                onCheckedChange={v => setRetry(v === true)}
-                label="Run again the ones already registered that did not end well"
-              />
-              <p className="pl-6 text-2xs leading-4 text-fg-3">
-                --retry. Without it a backfill is idempotent: what is registered is left as it is, so a period never
-                runs twice.
-              </p>
+              <Checkbox checked={retry} onCheckedChange={v => setRetry(v === true)} label={t('backfill.retry')} />
+              <p className="pl-6 text-2xs leading-4 text-fg-3">{t('backfill.retryHint')}</p>
             </div>
-            <Field label="At most" className="w-32" hint="occurrences (--limit)">
+            <Field label={t('backfill.limit')} className="w-32" hint={t('backfill.limitHint')}>
               {({ id, describedBy }) => (
                 <Input
                   id={id}
@@ -247,7 +243,7 @@ export function BackfillDialog({
             <div className={current ? undefined : 'opacity-50'}>
               <CommandText
                 command={preview.data.command}
-                note={current ? 'Preview: nothing is changed.' : 'The period changed: preview again.'}
+                note={current ? t('command.previewNote') : t('backfill.stale')}
               />
               {preview.data.error && !plan?.items && <p className="mt-2 text-xs text-error">{preview.data.error}</p>}
               {plan && (
@@ -258,25 +254,34 @@ export function BackfillDialog({
                     </p>
                   ))}
                   <p className="tabular text-xs text-fg-2">
-                    <b className="text-fg">{create.length}</b> to register, {exists.length} already registered
-                    {retry ? ` (${again.length} of them run again)` : ''}, {excluded.length} excluded by calendars.
+                    {retry
+                      ? t.rich('backfill.summaryRetry', {
+                          create: create.length,
+                          exists: exists.length,
+                          again: again.length,
+                          excluded: excluded.length,
+                          b: text => <b className="text-fg">{text}</b>
+                        })
+                      : t.rich('backfill.summary', {
+                          create: create.length,
+                          exists: exists.length,
+                          excluded: excluded.length,
+                          b: text => <b className="text-fg">{text}</b>
+                        })}
                   </p>
                   {current && willDo === 0 && (
                     <p className="text-xs text-fg-3">
-                      Nothing to register in this period
-                      {exists.length && !retry
-                        ? ': every occurrence is registered already (“run again” asks for the ones that did not end well).'
-                        : '.'}
+                      {exists.length && !retry ? t('backfill.nothingRegistered') : t('backfill.nothing')}
                     </p>
                   )}
                   {items.length > 0 && (
                     <div className="max-h-[260px] overflow-y-auto rounded-control border border-line">
-                      <Table aria-label="Occurrences of the backfill">
+                      <Table aria-label={t('backfill.table')}>
                         <THead>
                           <tr>
-                            <Th>Scheduled at · {tz}</Th>
-                            <Th>Schedule</Th>
-                            <Th>Backfill</Th>
+                            <Th>{t('backfill.col.scheduledAt', { tz })}</Th>
+                            <Th>{t('col.schedule')}</Th>
+                            <Th>{t('backfill.col.backfill')}</Th>
                           </tr>
                         </THead>
                         <TBody>
@@ -286,16 +291,17 @@ export function BackfillDialog({
                               <Td mono>{item.expression}</Td>
                               <Td>
                                 {item.action === 'create' ? (
-                                  <Badge tone="accent">will be registered</Badge>
+                                  <Badge tone="accent">{t('backfill.willRegister')}</Badge>
                                 ) : item.action === 'calendar' ? (
                                   <span className="text-2xs text-fg-3">
-                                    excluded by a calendar: {(item.reasons ?? []).join('; ')}
+                                    {t('backfill.excludedBy', { reasons: (item.reasons ?? []).join('; ') })}
                                   </span>
                                 ) : (
                                   <span className="text-2xs text-fg-3">
-                                    already registered: #{item.firing?.id}{' '}
-                                    {stateText(item.firing?.state ?? '', item.firing?.reason)}
-                                    {again.includes(item) ? ' · runs again' : ''}
+                                    {t(again.includes(item) ? 'backfill.existsAgain' : 'backfill.exists', {
+                                      id: String(item.firing?.id ?? ''),
+                                      state: stateText(item.firing?.state ?? '', item.firing?.reason)
+                                    })}
                                   </span>
                                 )}
                               </Td>
@@ -309,10 +315,7 @@ export function BackfillDialog({
               )}
             </div>
           )}
-          <p className="text-2xs leading-4 text-fg-3">
-            Backfilled occurrences have no deadline. Calendars are checked as for live runs; excluded dates are not
-            registered.
-          </p>
+          <p className="text-2xs leading-4 text-fg-3">{t('backfill.footnote')}</p>
         </div>
       )}
 
@@ -321,25 +324,26 @@ export function BackfillDialog({
           <p className="text-[13px] leading-5 text-fg">
             {create.length > 0 && (
               <>
-                <b>{create.length}</b> occurrence{create.length === 1 ? '' : 's'} of{' '}
-                <b className="font-mono">{chain}</b> from <b className="tabular">{show(request.from)}</b> to{' '}
-                <b className="tabular">{show(request.to)}</b> will be registered{again.length ? ', and ' : '. '}
+                {t.rich(again.length ? 'backfill.confirm.createAnd' : 'backfill.confirm.create', {
+                  count: create.length,
+                  chain,
+                  from: show(request.from),
+                  to: show(request.to),
+                  b: text => <b>{text}</b>,
+                  mono: text => <b className="font-mono">{text}</b>,
+                  at: text => <b className="tabular">{text}</b>
+                })}{' '}
               </>
             )}
             {again.length > 0 && (
-              <>
-                <b>{again.length}</b> registered occurrence{again.length === 1 ? '' : 's'} that did not end well will
-                run again.{' '}
-              </>
+              <>{t.rich('backfill.confirm.again', { count: again.length, b: text => <b>{text}</b> })} </>
             )}
-            The engine runs them one at a time, oldest first, with their original date, {engineWhen(engineRunning)}.
+            {t('backfill.confirm.engine', { engineWhen: engineWhen(engineRunning) })}
           </p>
-          <p className="text-xs text-fg-3">
-            This changes the registry. {excluded.length} excluded by calendars stay out.
-          </p>
+          <p className="text-xs text-fg-3">{t('backfill.confirm.changes', { excluded: excluded.length })}</p>
           <CommandText
             command={apply.data?.command ?? (preview.data?.command ?? '').replace(/\s--preview\b/, '')}
-            note="This is what the Studio runs."
+            note={t('command.studioRuns')}
           />
         </div>
       )}
@@ -349,13 +353,17 @@ export function BackfillDialog({
           {apply.isError ? (
             <p className="text-xs text-error">{errorMessage(apply.error)}</p>
           ) : apply.data && !apply.data.ok ? (
-            <p className="text-xs text-error">The backfill was not done. {apply.data.error}</p>
+            <p className="text-xs text-error">{t('backfill.notDone', { detail: apply.data.error ?? '' })}</p>
           ) : (
             <p className="text-[13px] text-fg">
-              ✔ {done?.result?.created ?? 0} registered, {done?.result?.retried ?? 0} asked to run again,{' '}
-              {done?.result?.unchanged ?? 0} left as they were, {done?.result?.excluded ?? 0} excluded by calendars.
+              {t('backfill.done', {
+                created: done?.result?.created ?? 0,
+                retried: done?.result?.retried ?? 0,
+                unchanged: done?.result?.unchanged ?? 0,
+                excluded: done?.result?.excluded ?? 0
+              })}
               {done?.result?.created || done?.result?.retried
-                ? ` The engine runs them ${engineRunning ? 'now, one at a time' : 'when it starts'}.`
+                ? ` ${t(engineRunning ? 'backfill.done.now' : 'backfill.done.whenStarts')}`
                 : ''}
             </p>
           )}

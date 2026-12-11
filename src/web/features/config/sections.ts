@@ -1,5 +1,7 @@
 /** The sections of the Config page, and which one a path of the config (a diagnostic, a link) belongs to. */
 import { parsePathString } from '../../../shared/jsonedit.ts';
+import { getT } from '../../i18n/index.ts';
+import type { MessageKey } from '../../i18n/index.ts';
 
 export type SectionId =
   | 'executors'
@@ -16,27 +18,58 @@ export type SectionId =
   | 'other'
   | 'json';
 
+export type SectionGroup = 'modules' | 'values' | 'engine' | 'network' | 'file';
+
 export interface SectionInfo {
   id: SectionId;
-  label: string;
-  group: 'Modules' | 'Values' | 'Engine' | 'Network' | 'File';
+  group: SectionGroup;
 }
 
 export const SECTIONS: SectionInfo[] = [
-  { id: 'executors', label: 'Executors', group: 'Modules' },
-  { id: 'notifiers', label: 'Notifiers', group: 'Modules' },
-  { id: 'triggers', label: 'Triggers', group: 'Modules' },
-  { id: 'global-values', label: 'Global values', group: 'Values' },
-  { id: 'defaults', label: 'Defaults', group: 'Values' },
-  { id: 'queues', label: 'Queues', group: 'Engine' },
-  { id: 'scheduler', label: 'Scheduler', group: 'Engine' },
-  { id: 'calendars', label: 'Calendars', group: 'Engine' },
-  { id: 'files', label: 'Files & isolation', group: 'Engine' },
-  { id: 'servers', label: 'Servers', group: 'Network' },
-  { id: 'api', label: 'API', group: 'Network' },
-  { id: 'other', label: 'Other (JSON)', group: 'File' },
-  { id: 'json', label: 'JSON', group: 'File' }
+  { id: 'executors', group: 'modules' },
+  { id: 'notifiers', group: 'modules' },
+  { id: 'triggers', group: 'modules' },
+  { id: 'global-values', group: 'values' },
+  { id: 'defaults', group: 'values' },
+  { id: 'queues', group: 'engine' },
+  { id: 'scheduler', group: 'engine' },
+  { id: 'calendars', group: 'engine' },
+  { id: 'files', group: 'engine' },
+  { id: 'servers', group: 'network' },
+  { id: 'api', group: 'network' },
+  { id: 'other', group: 'file' },
+  { id: 'json', group: 'file' }
 ];
+
+const SECTION_LABEL = {
+  executors: 'section.executors',
+  notifiers: 'section.notifiers',
+  triggers: 'section.triggers',
+  'global-values': 'section.globalValues',
+  defaults: 'section.defaults',
+  queues: 'section.queues',
+  scheduler: 'section.scheduler',
+  calendars: 'section.calendars',
+  files: 'section.files',
+  servers: 'section.servers',
+  api: 'section.api',
+  other: 'section.other',
+  json: 'section.json'
+} as const satisfies Record<SectionId, MessageKey<'config'>>;
+
+const GROUP_LABEL = {
+  modules: 'group.modules',
+  values: 'group.values',
+  engine: 'group.engine',
+  network: 'group.network',
+  file: 'group.file'
+} as const satisfies Record<SectionGroup, MessageKey<'config'>>;
+
+/** The name of a section in the active language: `Executors`, `Global values`… */
+export const sectionLabel = (id: SectionId): string => getT('config')(SECTION_LABEL[id]);
+
+/** The name of a group of sections in the active language. */
+export const groupLabel = (group: SectionGroup): string => getT('config')(GROUP_LABEL[group]);
 
 export const isSectionId = (value: string): value is SectionId => SECTIONS.some(section => section.id === value);
 

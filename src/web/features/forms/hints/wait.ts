@@ -1,23 +1,24 @@
 import type { ModuleHints } from '../types.ts';
+import { localized, text } from './text.ts';
 
 /** @runnerty/executor-wait (README: "The time"). */
-export const waitHints: ModuleHints = {
+export const waitHints: ModuleHints = localized({
   type: '@runnerty-executor-wait',
-  title: 'Wait',
+  title: text('title.wait'),
   order: ['time', 'output', 'error', 'seconds'],
   fields: {
     time: {
-      label: 'Time',
+      label: text('label.time'),
       widget: 'text',
       placeholder: '30s',
-      help: '"500ms", "30s", "5m", "2h", "1 day" or milliseconds. Without it (and without seconds) it waits 60 seconds.'
+      help: text('wait.time.help')
     },
-    output: { label: 'Output', help: 'What the process gives as its output when the time is over.' },
-    error: { label: 'Fail with', help: 'Makes the process fail with this message when the time is over.' },
+    output: { label: text('label.output'), help: text('wait.output.help') },
+    error: { label: text('wait.error'), help: text('wait.error.help') },
     seconds: {
-      label: 'Seconds',
+      label: text('label.seconds'),
       group: 'advanced',
-      help: 'A number of seconds: the param of version 1, used without time.'
+      help: text('wait.seconds.help')
     }
   }
-};
+});

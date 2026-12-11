@@ -11,6 +11,7 @@ import {
   type ProcessNode,
   type SimpleTerm
 } from '../../../../shared/model/index.ts';
+import { getT, useT } from '../../../i18n/index.ts';
 import { IconButton, SegmentedControl, Select } from '../../../ui/index.ts';
 import {
   FieldFrame,
@@ -23,8 +24,8 @@ import {
   TextWidget,
   useFormEnv
 } from '../../forms/index.ts';
-import { ConditionBuilder, ProcessSelect, STATUS_HELP, StatusSelect } from '../conditions/ConditionBuilder.tsx';
-import { type Inherited, shortValue, useElement } from '../model.ts';
+import { ConditionBuilder, ProcessSelect, StatusSelect, statusHelp } from '../conditions/ConditionBuilder.tsx';
+import { type Inherited, inheritedFrom, shortValue, useElement } from '../model.ts';
 import { LinkButton, Muted, Section } from '../parts.tsx';
 
 // ───────────────────────────── Inheritable fields ─────────────────────────────
@@ -37,16 +38,17 @@ function inheritActions(
   onReset: () => void,
   disabled: boolean
 ): ReactNode {
+  const t = getT('inspector');
   if (own === undefined && inherited)
     return (
-      <LinkButton onClick={onOverride} disabled={disabled} title="Copy the inherited value into this element">
-        Override
+      <LinkButton onClick={onOverride} disabled={disabled} title={t('inherit.overrideHint')}>
+        {t('inherit.override')}
       </LinkButton>
     );
   if (own !== undefined)
     return (
       <ResetButton
-        label={inherited ? 'Reset to the inherited value' : 'Remove'}
+        label={inherited ? t('inherit.reset') : getT('common')('action.remove')}
         onClick={onReset}
         disabled={disabled}
       />
@@ -56,16 +58,23 @@ function inheritActions(
 
 function inheritedHelp(inherited: Inherited | undefined, own: unknown): ReactNode {
   if (!inherited) return undefined;
-  return own === undefined
-    ? `Inherited from ${inherited.from}: ${shortValue(inherited.value)}.`
-    : `Overrides ${shortValue(inherited.value)} of ${inherited.from}.`;
+  const t = getT('inspector');
+  const params = { from: inheritedFrom(inherited.from), value: shortValue(inherited.value) };
+  return own === undefined ? t('inherit.help', params) : t('inherit.overrides', params);
 }
 
-const ACTION_HELP: Record<string, string> = {
-  abort: 'The chain fails once the running processes end.',
-  continue: 'The chain goes on; this failure does not count in its result.',
-  retry: "The whole chain runs again, up to the chain's retries."
-};
+/** "From chain defaults": the help of a field that shows an inherited value. */
+function fromHelp(field: { own: unknown; inherited: Inherited | undefined }): string | undefined {
+  return field.inherited && field.own === undefined
+    ? getT('inspector')('inherit.short', { from: inheritedFrom(field.inherited.from) })
+    : undefined;
+}
+
+const ACTION_HELP = {
+  abort: 'onFail.abort',
+  continue: 'onFail.continue',
+  retry: 'onFail.retry'
+} as const;
 
 export interface FlowFieldsProps {
   /** Which fields to show (all by default). */
@@ -78,6 +87,7 @@ export interface FlowFieldsProps {
 
 /** retries, retry_delay, timeout, queue, priority, chain_action_on_fail and the three flags. */
 export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps) {
+  const t = useT('inspector');
   const { value, set } = useElement();
   const { disabled } = useFormEnv();
   const listId = useId();
@@ -96,13 +106,13 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
 
   return (
     <>
-      <Section title="Retries and timeout" path="retries">
+      <Section title={t('retries.title')} path="retries">
         <div className="grid grid-cols-2 gap-3">
           {show('retries') && (
             <FieldFrame
-              label="Retries"
+              label={t('retries.label')}
               path={['retries']}
-              help={retries.inherited && retries.own === undefined ? `From ${retries.inherited.from}` : undefined}
+              help={fromHelp(retries)}
               actions={inheritActions(
                 retries.own,
                 retries.inherited,
@@ -116,10 +126,12 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                   id={ids.id}
                   describedBy={ids.describedBy}
                   invalid={ids.invalid}
-                  label="Retries"
+                  label={t('retries.label')}
                   value={retries.own}
                   integer
-                  placeholder={retries.inherited ? `inherited: ${shortValue(retries.inherited.value)}` : '0'}
+                  placeholder={
+                    retries.inherited ? t('inherit.placeholder', { value: shortValue(retries.inherited.value) }) : '0'
+                  }
                   fx={false}
                   onChange={next => set(['retries'], next)}
                 />
@@ -128,9 +140,9 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
           )}
           {show('retry_delay') && (
             <FieldFrame
-              label="Retry delay"
+              label={t('field.retryDelay')}
               path={['retry_delay']}
-              help={delay.inherited && delay.own === undefined ? `From ${delay.inherited.from}` : undefined}
+              help={fromHelp(delay)}
               actions={inheritActions(
                 delay.own,
                 delay.inherited,
@@ -143,7 +155,7 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                 typeof delay.own === 'number' ? (
                   <NumberWidget
                     id={ids.id}
-                    label="Retry delay (ms)"
+                    label={t('retryDelay.ms')}
                     value={delay.own}
                     fx={false}
                     onChange={next => set(['retry_delay'], next)}
@@ -153,7 +165,11 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                     id={ids.id}
                     describedBy={ids.describedBy}
                     value={delay.own as string | undefined}
-                    placeholder={delay.inherited ? `inherited: ${shortValue(delay.inherited.value)}` : 'none'}
+                    placeholder={
+                      delay.inherited
+                        ? t('inherit.placeholder', { value: shortValue(delay.inherited.value) })
+                        : t('placeholder.noDelay')
+                    }
                     onChange={next => set(['retry_delay'], next)}
                   />
                 )
@@ -163,13 +179,10 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
         </div>
         {show('timeout') && (
           <FieldFrame
-            label="Timeout"
+            label={t('timeout.label')}
             path={['timeout']}
             deep
-            help={
-              inheritedHelp(timeout.inherited, timeout.own) ??
-              'After this time the process is stopped: end (ends well) or error (fails, retried if it has retries). on_timeout fires in both.'
-            }
+            help={inheritedHelp(timeout.inherited, timeout.own) ?? t('timeout.help')}
             actions={inheritActions(
               timeout.own,
               timeout.inherited,
@@ -180,20 +193,23 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
           >
             {ids =>
               timeout.own !== undefined && !ownTimeout ? (
-                <JsonWidget value={timeout.own} label="Timeout" onChange={next => set(['timeout'], next)} />
+                <JsonWidget value={timeout.own} label={t('timeout.label')} onChange={next => set(['timeout'], next)} />
               ) : (
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5">
                   <PlainInput
                     id={ids.id}
-                    label="Timeout delay"
+                    label={t('timeout.delay')}
                     describedBy={ids.describedBy}
                     value={
                       ownTimeout ? (ownTimeout.delay === undefined ? undefined : String(ownTimeout.delay)) : undefined
                     }
                     placeholder={
                       inheritedTimeout
-                        ? `inherited: ${String(inheritedTimeout.delay)} · ${String(inheritedTimeout.action ?? 'end')}`
-                        : 'none'
+                        ? t('inherit.timeoutPlaceholder', {
+                            delay: String(inheritedTimeout.delay),
+                            action: String(inheritedTimeout.action ?? 'end')
+                          })
+                        : t('placeholder.noTimeout')
                     }
                     onChange={next => {
                       if (next === undefined) set(['timeout'], undefined);
@@ -201,7 +217,7 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                     }}
                   />
                   <SegmentedControl
-                    label="Timeout action"
+                    label={t('timeout.action')}
                     size="sm"
                     value={ownTimeout ? String(ownTimeout.action ?? 'end') : ''}
                     onValueChange={next => {
@@ -221,12 +237,12 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
       </Section>
 
       {show('chain_action_on_fail') && (
-        <Section title="When it fails" path="chain_action_on_fail">
+        <Section title={t('onFail.title')} path="chain_action_on_fail">
           <FieldFrame
-            label="Chain action on fail"
+            label={t('onFail.label')}
             path={['chain_action_on_fail']}
             deep
-            help={action.inherited && action.own === undefined ? `From ${action.inherited.from}` : undefined}
+            help={fromHelp(action)}
             actions={inheritActions(
               action.own,
               action.inherited,
@@ -238,17 +254,17 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
             {() =>
               action.own !== undefined && typeof action.own !== 'string' ? (
                 <div className="flex flex-col gap-1.5">
-                  <Note tone="warning">A legacy form ({'{ "action": … }'}): edit it as JSON, or replace it.</Note>
+                  <Note tone="warning">{t('onFail.legacyForm')}</Note>
                   <JsonWidget
                     value={action.own}
-                    label="Chain action on fail"
+                    label={t('onFail.label')}
                     onChange={next => set(['chain_action_on_fail'], next)}
                   />
                 </div>
               ) : (
                 <div className="flex flex-col gap-1.5">
                   <SegmentedControl
-                    label="Chain action on fail"
+                    label={t('onFail.label')}
                     size="sm"
                     fill
                     value={actionValue ?? ''}
@@ -257,9 +273,13 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                   />
                   <Muted>
                     {actionValue === undefined && (
-                      <span className="text-fg-3">{action.inherited ? 'Inherited · ' : 'Default · '}</span>
+                      <span className="text-fg-3">
+                        {t(action.inherited ? 'onFail.inherited' : 'onFail.default')} ·{' '}
+                      </span>
                     )}
-                    {ACTION_HELP[effectiveAction] ?? `"${effectiveAction}" is a legacy value (end = abort).`}
+                    {Object.hasOwn(ACTION_HELP, effectiveAction)
+                      ? t(ACTION_HELP[effectiveAction as keyof typeof ACTION_HELP])
+                      : t('onFail.legacyValue', { value: effectiveAction })}
                   </Muted>
                 </div>
               )
@@ -268,24 +288,24 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
           {show('ignore_in_final_chain_status') && (
             <TriState
               name="ignore_in_final_chain_status"
-              label="Leave out of the chain result"
-              help={`Whether this failure is left out of the chain's result. Default: yes with continue, else no.`}
+              label={t('ignoreInFinal.label')}
+              help={t('ignoreInFinal.help')}
               inherited={inherit('ignore_in_final_chain_status')}
             />
           )}
           {show('notificate_only_last_fail') && (
             <TriState
               name="notificate_only_last_fail"
-              label="Notify only the last fail"
-              help="on_fail only for the last attempt, not for each retry."
+              label={t('onlyLastFail.label')}
+              help={t('onlyLastFail.help')}
               inherited={inherit('notificate_only_last_fail')}
             />
           )}
           {show('fail_on_child_fail') && !defaults && (
             <TriState
               name="fail_on_child_fail"
-              label="Fail when a child fails"
-              help="Fails when a chain or a row it started fails."
+              label={t('failOnChild.label')}
+              help={t('failOnChild.help')}
               inherited={undefined}
             />
           )}
@@ -293,14 +313,18 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
       )}
 
       {(show('queue') || show('priority')) && !defaults && (
-        <Section title="Queue" path="queue">
+        <Section title={t('field.queue')} path="queue">
           <div className="grid grid-cols-[minmax(0,1fr)_92px] gap-3">
             <FieldFrame
-              label="Queue"
+              label={t('field.queue')}
               path={['queue']}
               actions={
                 value.queue !== undefined ? (
-                  <ResetButton label="Remove queue" onClick={() => set(['queue'], undefined)} disabled={disabled} />
+                  <ResetButton
+                    label={t('queue.remove')}
+                    onClick={() => set(['queue'], undefined)}
+                    disabled={disabled}
+                  />
                 ) : undefined
               }
             >
@@ -310,7 +334,7 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                     id={ids.id}
                     describedBy={ids.describedBy}
                     value={typeof value.queue === 'string' ? value.queue : undefined}
-                    placeholder="none"
+                    placeholder={t('placeholder.noQueue')}
                     list={listId}
                     onChange={next => set(['queue'], next)}
                   />
@@ -318,11 +342,11 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                 </>
               )}
             </FieldFrame>
-            <FieldFrame label="Priority" path={['priority']}>
+            <FieldFrame label={t('field.priority')} path={['priority']}>
               {ids => (
                 <NumberWidget
                   id={ids.id}
-                  label="Priority"
+                  label={t('field.priority')}
                   value={value.priority}
                   placeholder="0"
                   fx={false}
@@ -331,9 +355,7 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
               )}
             </FieldFrame>
           </div>
-          <Muted>
-            Holds a slot of the queue from its start to its end, retries included. Higher priority starts first.
-          </Muted>
+          <Muted>{t('queue.help')}</Muted>
         </Section>
       )}
     </>
@@ -352,11 +374,15 @@ function TriState({
   help: string;
   inherited: Inherited | undefined;
 }) {
+  const t = useT('inspector');
+  const common = useT('common');
   const { value, set } = useElement();
   const { disabled } = useFormEnv();
   const own = value[name];
   const current = own === true ? 'yes' : own === false ? 'no' : '';
-  const inheritedText = inherited ? `Inherited ${inherited.value === true ? 'yes' : 'no'}` : 'Default';
+  const inheritedText = inherited
+    ? t(inherited.value === true ? 'tri.inheritedYes' : 'tri.inheritedNo')
+    : t('tri.default');
   return (
     <FieldFrame label={label} path={[name]} help={help} inline>
       {() =>
@@ -370,8 +396,8 @@ function TriState({
             onValueChange={next => set([name], next === 'unset' ? undefined : next === 'yes')}
             options={[
               { value: 'unset', label: inheritedText, disabled },
-              { value: 'yes', label: 'Yes', disabled },
-              { value: 'no', label: 'No', disabled }
+              { value: 'yes', label: common('word.yes'), disabled },
+              { value: 'no', label: common('word.no'), disabled }
             ]}
           />
         )
@@ -401,28 +427,25 @@ export function DependsOn({
   nodes: GraphNode[];
   onEditJson: (path: JsonPath) => void;
 }) {
+  const t = useT('inspector');
   const { value, set } = useElement();
   const { disabled } = useFormEnv();
   const [builder, setBuilder] = useState(false);
   const own = value.depends_process;
   const processes = eligibleSources(nodes, node);
-  const write = (next: unknown) => set(['depends_process'], next, 'Edit depends_process');
+  const write = (next: unknown) => set(['depends_process'], next, t('undo.edit', { name: 'depends_process' }));
 
   if (node.placement.kind === 'sequence' && own === undefined) {
     return (
       <Muted>
-        Step {node.step} of the sequence: it runs after{' '}
-        {node.step === 1 ? 'the start of the chain' : `step ${(node.step ?? 2) - 1} ends well`}. A step cannot declare
-        depends_process.
+        {node.step === 1
+          ? t('depends.stepFirst', { step: 1 })
+          : t('depends.stepNext', { step: node.step ?? '?', previous: (node.step ?? 2) - 1 })}
       </Muted>
     );
   }
   if (node.perRow && own === undefined) {
-    return (
-      <Muted>
-        A for_each waits for its from process ({node.perRow.from ?? '?'}) and cannot declare depends_process.
-      </Muted>
-    );
+    return <Muted>{t('depends.perRow', { from: node.perRow.from ?? '?' })}</Muted>;
   }
 
   const terms = simpleTerms(own);
@@ -431,16 +454,14 @@ export function DependsOn({
     return (
       <div className="flex flex-col gap-1.5">
         <Note tone="warning">
-          {node.dependency?.tree.kind === 'opaque'
-            ? node.dependency.tree.reason
-            : 'A form the engine does not read as written.'}
+          {node.dependency?.tree.kind === 'opaque' ? node.dependency.tree.reason : t('depends.opaque')}
         </Note>
         <code className="block rounded-small bg-tile px-2 py-1.5 font-mono text-[11px] break-all text-fg-2">
           {JSON.stringify(own)}
         </code>
         <LinkButton onClick={() => onEditJson(['depends_process'])}>
           <Braces />
-          Edit as JSON
+          {t('editAsJson')}
         </LinkButton>
       </div>
     );
@@ -450,12 +471,12 @@ export function DependsOn({
     const unused = processes.filter(id => !terms.some(term => term.process === id));
     return (
       <div className="flex flex-col gap-1.5">
-        {terms.length === 0 && <Muted>Nothing: it starts with the chain.</Muted>}
+        {terms.length === 0 && <Muted>{t('depends.nothing')}</Muted>}
         {terms.map((term, index) => (
           <div key={`${term.process}:${index}`} className="flex flex-col gap-0.5">
             <div className="flex items-center gap-1">
               <ProcessSelect
-                label={`Dependency ${index + 1}`}
+                label={t('depends.item', { number: index + 1 })}
                 value={term.process}
                 processes={[term.process, ...unused].filter(
                   (id, at, all) => all.indexOf(id) === at && processes.includes(id)
@@ -463,7 +484,7 @@ export function DependsOn({
                 onChange={process => setTerms(terms.map((other, at) => (at === index ? { ...other, process } : other)))}
               />
               <StatusSelect
-                label={`Status of ${term.process}`}
+                label={t('depends.statusOf', { process: term.process })}
                 value={term.status}
                 onChange={(status: DependencyStatus) =>
                   setTerms(terms.map((other, at) => (at === index ? { ...other, status } : other)))
@@ -471,14 +492,14 @@ export function DependsOn({
               />
               <IconButton
                 size="sm"
-                label={`Remove ${term.process}`}
+                label={t('remove', { name: term.process })}
                 icon={<X />}
                 disabled={disabled}
                 onClick={() => setTerms(terms.filter((_, at) => at !== index))}
                 className="size-6 text-fg-3"
               />
             </div>
-            {term.status !== 'end' && <p className="pl-1 text-2xs text-fg-3">{STATUS_HELP[term.status]}</p>}
+            {term.status !== 'end' && <p className="pl-1 text-2xs text-fg-3">{statusHelp(term.status)}</p>}
           </div>
         ))}
         <div className="flex items-center gap-1">
@@ -486,8 +507,8 @@ export function DependsOn({
             <Select
               key={terms.map(term => term.process).join(',')}
               size="sm"
-              label="Add a dependency"
-              placeholder="Add a dependency…"
+              label={t('depends.add')}
+              placeholder={t('depends.addPlaceholder')}
               value={undefined}
               disabled={disabled}
               icon={<Plus />}
@@ -496,11 +517,11 @@ export function DependsOn({
               className="min-w-0 flex-1"
             />
           )}
-          <LinkButton onClick={() => setBuilder(true)} disabled={disabled} title="ANY, nested groups, values">
-            Condition…
+          <LinkButton onClick={() => setBuilder(true)} disabled={disabled} title={t('depends.conditionHint')}>
+            {t('depends.condition')}
           </LinkButton>
         </div>
-        {terms.length > 1 && <Muted>All of them (ALL).</Muted>}
+        {terms.length > 1 && <Muted>{t('depends.all')}</Muted>}
       </div>
     );
   }
@@ -508,7 +529,7 @@ export function DependsOn({
     <div className="flex flex-col gap-1.5">
       {node.join && (
         <p className="rounded-small bg-tile px-2 py-1.5 text-2xs text-fg-2">
-          <span className="text-fg-3">Runs when </span>
+          <span className="text-fg-3">{t('depends.runsWhen')} </span>
           <span className="font-mono">{node.join.text}</span>
         </p>
       )}
@@ -516,11 +537,11 @@ export function DependsOn({
         value={own ?? []}
         context="depends_process"
         processes={processes}
-        label="Depends on"
+        label={t('flow.dependsOn')}
         onChange={next => write(next === undefined || (Array.isArray(next) && next.length === 0) ? undefined : next)}
         onEditJson={() => onEditJson(['depends_process'])}
       />
-      {terms && <LinkButton onClick={() => setBuilder(false)}>Back to the list</LinkButton>}
+      {terms && <LinkButton onClick={() => setBuilder(false)}>{t('depends.backToList')}</LinkButton>}
     </div>
   );
 }
@@ -544,6 +565,7 @@ export function ConditionField({
   context?: ConditionContext;
   onEditJson: (path: JsonPath) => void;
 }) {
+  const t = useT('inspector');
   const { value, set } = useElement();
   const { disabled } = useFormEnv();
   const [draft, setDraft] = useState<unknown>(undefined);
@@ -556,7 +578,7 @@ export function ConditionField({
           <div className="flex">
             <LinkButton disabled={disabled} onClick={() => setDraft({ '': { $eq: '' } })}>
               <Plus />
-              Add condition
+              {t('condition.add')}
             </LinkButton>
           </div>
         ) : (
@@ -570,7 +592,7 @@ export function ConditionField({
               if (own === undefined && (next === undefined || isDraft(next))) setDraft(next);
               else {
                 setDraft(undefined);
-                set([name], next, `Edit ${name}`);
+                set([name], next, t('undo.edit', { name }));
               }
             }}
           />

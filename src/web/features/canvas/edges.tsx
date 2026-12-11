@@ -8,6 +8,7 @@ import type { Edge, EdgeProps } from '@xyflow/react';
 import { FileText, Lock, Trash2, TriangleAlert } from 'lucide-react';
 import type { JsonPath } from '../../../shared/jsonedit.ts';
 import { DEPENDENCY_STATUSES, type DependencyStatus, type GraphEdge } from '../../../shared/model/index.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { IconButton, SegmentedControl, Tooltip, cn } from '../../ui/index.ts';
 import { useCanvas } from './state.ts';
 import type { ChainEdgeData, DataEdgeData } from './state.ts';
@@ -41,16 +42,21 @@ export const MARKER = {
   emphasis: 'var(--rs-marker-emph)'
 } as const;
 
-const STATUS_TITLE: Record<DependencyStatus, string> = {
-  end: 'Waits for it to end well',
-  fail: 'Waits for it to fail',
-  finalized: 'Waits for it to finish, well or not',
-  ignored: 'Waits for it to be ignored',
-  running: 'Waits for it to start running',
-  stopped: 'Waits for it to be stopped'
-};
+const t = getT('canvas');
 
-/** How an edge looks (without selection). */
+const STATUS_TITLE = {
+  end: 'edge.waitsEnd',
+  fail: 'edge.waitsFail',
+  finalized: 'edge.waitsFinalized',
+  ignored: 'edge.waitsIgnored',
+  running: 'edge.waitsRunning',
+  stopped: 'edge.waitsStopped'
+} as const satisfies Record<DependencyStatus, string>;
+
+/**
+ * How an edge looks (without selection). The labels of a status are its key in Runnerty (`fail` for `$fail`), the
+ * same in every language; the tooltip explains it.
+ */
 export function edgeLook(edge: GraphEdge): EdgeLook {
   if (edge.kind === 'start') return { stroke: 'var(--rs-edge-start)', marker: MARKER.start, width: 1.25, labels: [] };
   if (edge.kind === 'sequence')
@@ -59,7 +65,7 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
       marker: MARKER.strong,
       width: 2.75,
       labels: [],
-      title: 'Next step of the sequence'
+      title: t('edge.nextStep')
     };
   if (edge.kind === 'rows')
     return {
@@ -67,8 +73,8 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
       marker: CYAN,
       width: 1.6,
       dash: '2 5',
-      labels: [{ text: 'rows', tone: 'cyan' }],
-      title: `Each row of ${edge.source} runs the processes of ${edge.target}`
+      labels: [{ text: t('edge.rowsLabel'), tone: 'cyan' }],
+      title: t('edge.rowsTitle', { source: edge.source, target: edge.target })
     };
   const status = edge.status ?? 'end';
   const look: EdgeLook = {
@@ -76,7 +82,7 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
     marker: MARKER.neutral,
     width: 1.5,
     labels: [],
-    title: `${STATUS_TITLE[status]}: ${edge.source}`
+    title: t('edge.title', { status: t(STATUS_TITLE[status]), source: edge.source })
   };
   switch (status) {
     case 'fail':
@@ -100,13 +106,13 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
       break;
   }
   if (edge.afterRows) {
-    look.labels.push({ text: 'after rows', tone: 'cyan' });
-    look.title += `. It also waits for all the rows of ${(edge.rowsOf ?? []).join(', ')}`;
+    look.labels.push({ text: t('edge.afterRowsLabel'), tone: 'cyan' });
+    look.title = t('edge.afterRowsTitle', { title: look.title ?? '', list: (edge.rowsOf ?? []).join(', ') });
   }
   if (edge.opaque) {
     look.dash = '8 4';
-    look.labels.push({ text: 'legacy', tone: 'warning' });
-    look.title = `A legacy form of depends_process (3.x): edit it as JSON`;
+    look.labels.push({ text: t('edge.legacyLabel'), tone: 'warning' });
+    look.title = t('edge.legacyTitle');
   }
   if (edge.ignored) {
     look.stroke = DIM;
@@ -115,22 +121,19 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
     if (look.labels.length === 0) look.labels.push({ text: status });
     look.labels = look.labels.map(label => ({ ...label, struck: true, tone: 'dim' }));
     look.labels[0] = { ...look.labels[0], warning: true };
-    look.title = 'The engine does not read this term: it is a second key of the same object. Write it in a $and.';
+    look.title = t('edge.ignoredTitle');
   }
   return look;
 }
 
 /** Why an edge cannot be edited, or null. */
 export function edgeLock(edge: GraphEdge): string | null {
-  if (edge.kind === 'start')
-    return 'Nothing to wait for: this process starts with the chain. Link another block to it to make it wait.';
-  if (edge.kind === 'sequence')
-    return 'Order of the sequence: each step runs after the previous one. Reorder steps in the JSON.';
-  if (edge.kind === 'rows')
-    return 'The for_each takes its rows from this process ("from"). Change it in the for_each header.';
-  if (edge.opaque) return 'A legacy form of depends_process: edit it as JSON.';
-  if (edge.ignored) return 'The engine does not read this term (a second key of the same object): edit it as JSON.';
-  if (!edge.editable) return 'Part of a condition: edit it in the inspector.';
+  if (edge.kind === 'start') return t('edge.lockStart');
+  if (edge.kind === 'sequence') return t('edge.lockSequence');
+  if (edge.kind === 'rows') return t('edge.lockRows');
+  if (edge.opaque) return t('edge.lockLegacy');
+  if (edge.ignored) return t('edge.lockIgnored');
+  if (!edge.editable) return t('edge.lockCondition');
   return null;
 }
 
@@ -166,6 +169,7 @@ export function ChainEdgeView({
   style
 }: EdgeProps<ChainFlowEdge>) {
   const ctx = useCanvas();
+  const tr = useT('canvas');
   const [path] = getBezierPath({
     sourceX,
     sourceY,
@@ -223,7 +227,11 @@ export function ChainEdgeView({
                 // (the link itself is the keyboard's way to it: see the canvas's arrow keys)
                 tabIndex={-1}
                 onClick={() => ctx.selectEdge(id)}
-                aria-label={`Edge ${edge.source} to ${edge.target}: ${look.labels.map(l => l.text).join(', ')}`}
+                aria-label={tr('edge.label', {
+                  source: edge.source,
+                  target: edge.target,
+                  labels: look.labels.map(l => l.text).join(', ')
+                })}
               >
                 {look.labels.map((label, i) => (
                   <span
@@ -242,19 +250,23 @@ export function ChainEdgeView({
       )}
       {toolbar && (
         <EdgeToolbar edgeId={id} x={labelX} y={labelY} alignY="top" isVisible className="nodrag nopan">
-          <div className="rs-edge-toolbar" role="toolbar" aria-label={`Edge ${edge.source} to ${edge.target}`}>
+          <div
+            className="rs-edge-toolbar"
+            role="toolbar"
+            aria-label={tr('edge.toolbar', { source: edge.source, target: edge.target })}
+          >
             {ctx.editable && !lock ? (
               <>
                 <SegmentedControl<DependencyStatus>
                   size="sm"
-                  label="Status the target waits for"
+                  label={tr('edge.statusLabel')}
                   value={edge.status ?? 'end'}
                   onValueChange={status => ctx.setEdgeStatus(edge, status)}
                   options={DEPENDENCY_STATUSES.map(status => ({ value: status, label: status }))}
                 />
                 <IconButton
                   size="sm"
-                  label="Remove this dependency"
+                  label={tr('edge.remove')}
                   icon={<Trash2 />}
                   onClick={() => ctx.removeEdge(edge)}
                 />
@@ -262,7 +274,7 @@ export function ChainEdgeView({
             ) : (
               <span className="flex max-w-72 items-start gap-1.5 px-1.5 py-1 text-[11px] leading-4 text-fg-2 whitespace-normal">
                 <Lock className="mt-0.5 size-3 shrink-0 text-fg-3" />
-                {ctx.editable ? lock : 'Read only.'}
+                {ctx.editable ? lock : tr('edge.readOnly')}
               </span>
             )}
           </div>
@@ -283,11 +295,11 @@ export function fieldText(path: JsonPath): string {
     .join('');
 }
 
-const VIA: Record<string, string> = {
-  depends_process: 'it waits for it (depends_process)',
-  sequence: 'it runs after it (sequence)',
-  rows: 'its rows start after it (from of the for_each)',
-  'chain end': 'the chain notifies when every process has finished'
+const VIA: Record<string, 'data.viaDepends' | 'data.viaSequence' | 'data.viaRows' | 'data.viaChainEnd'> = {
+  depends_process: 'data.viaDepends',
+  sequence: 'data.viaSequence',
+  rows: 'data.viaRows',
+  'chain end': 'data.viaChainEnd'
 };
 
 /**
@@ -297,6 +309,7 @@ const VIA: Record<string, string> = {
  */
 export function DataEdgeView({ sourceX, sourceY, targetX, targetY, data, markerEnd }: EdgeProps<DataFlowEdgeType>) {
   const ctx = useCanvas();
+  const tr = useT('canvas');
   if (!data) return null;
   // Both control points at the same depth: the lowest point (t = ½) is at `floor`.
   const lowest = Math.max(sourceY, targetY) + 26;
@@ -307,7 +320,10 @@ export function DataEdgeView({ sourceX, sourceY, targetX, targetY, data, markerE
   const warn = data.notWaiting;
   const names = new Map<string, { read: DataEdgeData['reads'][number]; count: number }>();
   for (const item of data.reads) {
-    const name = `${item.read.kind === 'output' ? '' : item.read.kind === 'file' ? 'file ' : 'size '}${item.read.name}`;
+    const name =
+      item.read.kind === 'output'
+        ? item.read.name
+        : tr(item.read.kind === 'file' ? 'data.file' : 'data.size', { name: item.read.name });
     const known = names.get(name);
     if (known) known.count++;
     else names.set(name, { read: item, count: 1 });
@@ -316,13 +332,21 @@ export function DataEdgeView({ sourceX, sourceY, targetX, targetY, data, markerE
     <span className="flex max-w-96 flex-col gap-1 py-0.5 text-[11.5px] leading-4">
       {data.reads.map(({ read, field }, i) => (
         <span key={i}>
-          <span className="font-mono text-fg">{read.reader === '@start' ? 'The chain' : read.reader}</span> reads{' '}
-          <span className="font-mono">{read.text}</span> in{' '}
-          <span className="font-mono text-fg-2">{fieldText(field)}</span>
+          {tr.rich('data.reads', {
+            reader: read.reader === '@start' ? tr('data.theChain') : read.reader,
+            text: read.text,
+            field: fieldText(field),
+            id: children => <span className="font-mono text-fg">{children}</span>,
+            code: children => <span className="font-mono">{children}</span>,
+            path: children => <span className="font-mono text-fg-2">{children}</span>
+          })}
           {read.waits ? (
-            <span className="text-fg-3"> · {VIA[read.via ?? ''] ?? 'it waits for it'}</span>
+            <span className="text-fg-3">
+              {' · '}
+              {tr(VIA[read.via ?? ''] ?? 'data.viaDefault')}
+            </span>
           ) : (
-            <span className="text-error"> · it does not wait for {read.producerId}</span>
+            <span className="text-error"> {tr('data.notWaiting', { producer: read.producerId })}</span>
           )}
         </span>
       ))}
@@ -356,7 +380,7 @@ export function DataEdgeView({ sourceX, sourceY, targetX, targetY, data, markerE
             <span
               className={cn('rs-data-label', warn && 'is-warning')}
               role="group"
-              aria-label={`Data read by ${data.reader}`}
+              aria-label={tr('data.readBy', { reader: data.reader })}
             >
               {warn ? <TriangleAlert aria-hidden="true" /> : <FileText aria-hidden="true" />}
               {[...names.entries()].map(([name, { read }]) => (
@@ -383,7 +407,12 @@ export function DataEdgeView({ sourceX, sourceY, targetX, targetY, data, markerE
 
 /** `rows: @OUT(A, rows) read by B in exec.command, go to the field`: the name starts with the visible text. */
 function readLabel(name: string, read: { text: string; reader: string; waits: boolean }, field: string): string {
-  return `${name}: ${read.text} read by ${read.reader} in ${field}${read.waits ? '' : ' (it does not wait for it)'}, go to the field`;
+  return t(read.waits ? 'data.readLabel' : 'data.readLabelNotWaiting', {
+    name,
+    text: read.text,
+    reader: read.reader,
+    field
+  });
 }
 
 export const edgeTypes = { chain: ChainEdgeView, data: DataEdgeView };

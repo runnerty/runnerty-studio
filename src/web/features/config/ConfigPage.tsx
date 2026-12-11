@@ -19,7 +19,8 @@ import { ConfigProvider, fieldDiagnostics, useConfigModel, type ConfigModel } fr
 import { ApiSection, ServersSection } from './Network.tsx';
 import { JsonSection, OtherSection } from './Other.tsx';
 import { ReadOnlyBanner } from './parts.tsx';
-import { SECTIONS, isSectionId, sectionOfPath, type SectionId } from './sections.ts';
+import { SECTIONS, groupLabel, isSectionId, sectionLabel, sectionOfPath, type SectionId } from './sections.ts';
+import { useT } from '../../i18n/index.ts';
 
 interface Location {
   section: SectionId;
@@ -41,6 +42,7 @@ function initialLocation(path: string | undefined): Location {
  * writes through the model operations and the editor bridge: one undo history, saved with the rest.
  */
 export function ConfigPage({ path }: { path?: string }) {
+  const t = useT('config');
   const project = useProject();
   const status = useDocuments(s => s.status);
   const model = useConfigModel();
@@ -79,7 +81,7 @@ export function ConfigPage({ path }: { path?: string }) {
         <EmptyState
           tone="error"
           icon={<TriangleAlert />}
-          title="Could not load the project"
+          title={t('page.loadError')}
           description={project.error.message}
         />
       </Page>
@@ -97,8 +99,8 @@ export function ConfigPage({ path }: { path?: string }) {
         <Card>
           <EmptyState
             icon={<FileJson />}
-            title="There is no config file"
-            description="The Studio opens a project from its config.json: start it in the folder of one."
+            title={t('page.noConfig.title')}
+            description={t('page.noConfig.description')}
           />
         </Card>
       ) : (
@@ -111,6 +113,9 @@ export function ConfigPage({ path }: { path?: string }) {
 }
 
 function ConfigHeader({ fileId }: { fileId: string | undefined }) {
+  const t = useT('config');
+  const app = useT('app');
+  const common = useT('common');
   const dirty = useIsDirty(fileId);
   const canUndo = useDocuments(s => s.past.length > 0);
   const canRedo = useDocuments(s => s.future.length > 0);
@@ -119,22 +124,22 @@ function ConfigHeader({ fileId }: { fileId: string | undefined }) {
   const { undo, redo, revert, save } = useDocuments.getState();
   return (
     <PageHeader
-      title="Config"
-      description={`${fileId ?? 'config.json'}: modules, values and engine settings. Values are shown as written; @ENV is never resolved here.`}
+      title={app('page.config')}
+      description={t('page.description', { file: fileId ?? 'config.json' })}
       toolbar={
         <>
-          <Tooltip content="Undo" keys="mod+z">
+          <Tooltip content={common('action.undo')} keys="mod+z">
             <Button icon={<Undo2 />} disabled={!canUndo} onClick={() => undo()}>
-              Undo
+              {common('action.undo')}
             </Button>
           </Tooltip>
-          <Tooltip content="Redo" keys="mod+shift+z">
+          <Tooltip content={common('action.redo')} keys="mod+shift+z">
             <Button icon={<Redo2 />} disabled={!canRedo} onClick={() => redo()}>
-              Redo
+              {common('action.redo')}
             </Button>
           </Tooltip>
           <Button icon={<RotateCcw />} disabled={!dirty} onClick={() => fileId && revert(fileId)}>
-            Revert file
+            {t('page.revertFile')}
           </Button>
         </>
       }
@@ -147,7 +152,7 @@ function ConfigHeader({ fileId }: { fileId: string | undefined }) {
           onClick={() => void save()}
           trailing={<Kbd keys="mod+s" className="border-accent-fg/25 bg-accent-fg/10 text-accent-fg/80" />}
         >
-          Save
+          {common('action.save')}
         </Button>
       }
     />
@@ -167,6 +172,7 @@ function ConfigBody({
   focusPath: string | undefined;
   openPath: (path: string) => void;
 }) {
+  const t = useT('config');
   const { config, diagnostics, fileId, parseError, editor } = model;
   const envNames = useProject().data?.env.names;
   const formEnv = useMemo(
@@ -181,13 +187,13 @@ function ConfigBody({
       items: [
         ...editor.project.config.globalValues.map(value => ({
           text: `@GV(${value.name})`,
-          detail: 'global value',
+          detail: t('scope.globalValue'),
           section: 'Values' as const
         })),
         ...names.map(name => ({ text: `@ENV(${name})`, detail: '.env', section: 'Environment' as const }))
       ]
     };
-  }, [editor.project, envNames]);
+  }, [editor.project, envNames, t]);
   const bySection = useMemo(() => {
     const map = new Map<SectionId, Diagnostic[]>();
     for (const d of diagnostics) {
@@ -236,19 +242,21 @@ function ConfigBody({
             className="flex items-center gap-2.5 rounded-card border border-[color-mix(in_srgb,var(--rs-error)_30%,transparent)] bg-error-soft px-4 py-2.5 text-xs text-fg"
           >
             <TriangleAlert className="size-4 shrink-0 text-error" aria-hidden="true" />
-            <span className="flex-1">
-              The text is not valid JSON ({parseError}). The forms are read only until it is.
-            </span>
+            <span className="flex-1">{t('parse.banner', { error: parseError })}</span>
             {section !== 'json' && (
               <Button size="sm" icon={<FileJson />} onClick={() => go('json')}>
-                Open JSON
+                {t('parse.openJson')}
               </Button>
             )}
           </div>
         ) : (
           !editor.writable && (
             <ReadOnlyBanner
-              reason={`Read only${editor.file.readOnlyReason ? `: ${editor.file.readOnlyReason}` : ''}.`}
+              reason={
+                editor.file.readOnlyReason
+                  ? t('page.readOnlyReason', { reason: editor.file.readOnlyReason })
+                  : t('page.readOnly')
+              }
             />
           )
         )}
@@ -268,11 +276,11 @@ function ConfigBody({
                 <EmptyState
                   compact
                   icon={<FileJson />}
-                  title="Nothing to show until the text is valid JSON"
-                  description="The forms read config.json as JSON: fix the text first (Undo also brings back the last valid one)."
+                  title={t('parse.empty.title')}
+                  description={t('parse.empty.description')}
                   actions={
                     <Button size="sm" icon={<FileJson />} onClick={() => go('json')}>
-                      Open JSON
+                      {t('parse.openJson')}
                     </Button>
                   }
                 />
@@ -342,12 +350,14 @@ function SectionNav({
   problems: Map<SectionId, Diagnostic[]>;
   onGo: (section: SectionId) => void;
 }) {
+  const t = useT('config');
+  const common = useT('common');
   const groups = [...new Set(SECTIONS.map(section => section.group))];
   return (
-    <nav aria-label="Sections of the config" className="flex flex-col gap-4 md:sticky md:top-4">
+    <nav aria-label={t('page.nav')} className="flex flex-col gap-4 md:sticky md:top-4">
       {groups.map(group => (
         <div key={group}>
-          <h2 className="mb-1 px-2.5 text-2xs font-medium text-fg-3">{group}</h2>
+          <h2 className="mb-1 px-2.5 text-2xs font-medium text-fg-3">{groupLabel(group)}</h2>
           <ul className="flex flex-col gap-px">
             {SECTIONS.filter(section => section.group === group).map(section => {
               const active = section.id === current;
@@ -374,12 +384,12 @@ function SectionNav({
                       active ? 'bg-tile-hover font-medium text-fg' : 'text-fg-2 hover:bg-tile hover:text-fg'
                     )}
                   >
-                    <span className="min-w-0 flex-1 truncate">{section.label}</span>
+                    <span className="min-w-0 flex-1 truncate">{sectionLabel(section.id)}</span>
                     {level && (
                       <span
                         role="img"
-                        aria-label={`${list.length} problem${list.length === 1 ? '' : 's'}`}
-                        title={`${list.length} problem${list.length === 1 ? '' : 's'}`}
+                        aria-label={common('count.problems', { count: list.length })}
+                        title={common('count.problems', { count: list.length })}
                         className={cn(
                           'size-1.5 rounded-full',
                           level === 'error' ? 'bg-error' : level === 'warning' ? 'bg-warning' : 'bg-info'
@@ -414,6 +424,7 @@ function SectionProblems({
   revision: unknown;
   onSelect: (d: Diagnostic) => void;
 }) {
+  const t = useT('config');
   const [unplaced, setUnplaced] = useState<Diagnostic[]>([]);
   // After the section renders (the fields on screen are known only then), and again when the config changes.
   useEffect(() => {
@@ -425,8 +436,8 @@ function SectionProblems({
   return (
     <Card className="mb-4 overflow-hidden">
       <header className="flex items-center gap-2 px-4 pt-3 pb-2">
-        <h3 className="text-xs font-semibold text-fg">Problems here</h3>
-        <span className="text-2xs text-fg-3">from runnerty validate</span>
+        <h3 className="text-xs font-semibold text-fg">{t('problems.title')}</h3>
+        <span className="text-2xs text-fg-3">{t('problems.source')}</span>
       </header>
       <ul className="divide-y divide-line border-t border-line">
         {unplaced.map((d, index) => (

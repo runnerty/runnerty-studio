@@ -1,6 +1,7 @@
 import type { ConfigUsage } from '../../../shared/model/index.ts';
 import { paths } from '../../app/router.ts';
 import { cn } from '../../ui/index.ts';
+import { useT } from '../../i18n/index.ts';
 
 /**
  * Where a declaration is used, grouped by chain (and by file for the config's defaults and the tests). A use in a
@@ -18,6 +19,7 @@ export function UsageList({
   onConfigPath?: (path: string) => void;
   className?: string;
 }) {
+  const t = useT('config');
   const groups = new Map<string, ConfigUsage[]>();
   for (const use of uses) {
     const key = use.chain ? `chain:${use.chain}` : `file:${use.fileId}`;
@@ -38,13 +40,11 @@ export function UsageList({
               ) : (
                 <span className="font-mono text-[11.5px] font-medium text-fg">{first.fileId}</span>
               )}
-              <span className="ml-auto text-2xs text-fg-3">
-                {list.length} use{list.length === 1 ? '' : 's'}
-              </span>
+              <span className="ml-auto text-2xs text-fg-3">{t('usage.uses', { count: list.length })}</span>
             </div>
             <ul className="flex flex-col py-1">
               {list.map((use, index) => {
-                const label = use.process ?? (chain ? 'chain' : use.what.split('.')[0]);
+                const label = use.process ?? (chain ? t('usage.chain') : use.what.split('.')[0]);
                 const body = (
                   <>
                     <span className="min-w-0 truncate font-mono text-[11px] text-fg-2">{label}</span>

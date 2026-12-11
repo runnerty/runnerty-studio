@@ -40,11 +40,19 @@ import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { refreshModuleCatalog, useActiveModuleAdd, useModuleCatalog, useProject } from '../../client/queries.ts';
 import { useConfigEditor } from '../chain-editor/useChainEditor.ts';
 import { officialPackageOf } from '../config/model.tsx';
+import { formatDate, useT } from '../../i18n/index.ts';
+import { list as formatList } from '../../lib/format.ts';
 import { AddModuleDialog } from './AddModuleDialog.tsx';
 import { DeclareDialog } from './DeclareDialog.tsx';
 
 const KIND_ICON: Record<ModuleKind, typeof Cog> = { executor: Cog, notifier: Bell, trigger: Zap, unknown: Package };
 const SECTION: Record<string, string> = { executor: 'executors', notifier: 'notifiers', trigger: 'triggers' };
+const KIND_LABEL = {
+  executor: 'kind.executor',
+  notifier: 'kind.notifier',
+  trigger: 'kind.trigger',
+  unknown: 'kind.unknown'
+} as const satisfies Record<ModuleKind, string>;
 
 interface Declared {
   id: string;
@@ -77,6 +85,9 @@ function useDeclared(): Declared[] {
  * `runnerty add` on the server (one at a time) and ends in the declare form.
  */
 export function ModulesPage() {
+  const t = useT('modules');
+  const app = useT('app');
+  const common = useT('common');
   const project = useProject();
   const catalog = useModuleCatalog();
   const declared = useDeclared();
@@ -92,26 +103,31 @@ export function ModulesPage() {
     window.history.replaceState(null, '', '/modules');
     if (found) setAdding({ module: found });
     else
-      toast({ tone: 'warning', title: `${wanted} is not in the official list`, description: 'Install it with npm.' });
-  }, [catalog.data]);
+      toast({
+        tone: 'warning',
+        title: t('page.notInList', { name: wanted }),
+        description: t('page.installWithNpm')
+      });
+  }, [catalog.data, t]);
 
   const modules = project.data?.modules ?? [];
   const missing = declared.filter(d => modules.length > 0 && !modules.some(m => m.type === d.type));
 
   return (
     <Page>
-      <PageHeader
-        title="Modules"
-        description="Executors, notifiers and triggers: installed in the project, declared in config.json, and the official list to add more."
-      />
+      <PageHeader title={app('page.modules')} description={t('page.description')} />
       {active && (
         <div className="flex items-center gap-3 rounded-card border border-accent-line bg-accent-soft px-4 py-2.5 text-xs text-fg">
           <Spinner />
           <span className="min-w-0 flex-1 truncate">
-            Adding <span className="font-mono">{active.name}</span>: {active.command}
+            {t.rich('page.adding', {
+              name: active.name,
+              command: active.command,
+              mono: text => <span className="font-mono">{text}</span>
+            })}
           </span>
           <Button size="sm" onClick={() => setAdding({ module: null, jobId: active.id })}>
-            Show
+            {common('action.show')}
           </Button>
         </div>
       )}
@@ -119,12 +135,8 @@ export function ModulesPage() {
         <Card className="border-[color-mix(in_srgb,var(--rs-error)_30%,transparent)]">
           <CardHeader
             icon={<CircleAlert className="text-error" />}
-            title={
-              missing.length === 1
-                ? 'A declared module is not installed'
-                : `${missing.length} declared modules are not installed`
-            }
-            description="config.json declares them, but node_modules has no module for them: the engine refuses the config."
+            title={t('missing.title', { count: missing.length })}
+            description={t('missing.description')}
           />
           <ul className="flex flex-wrap gap-2 px-4 pb-4">
             {missing.map(d => {
@@ -136,10 +148,10 @@ export function ModulesPage() {
                   <span className="font-mono text-2xs text-fg-3">{d.type}</span>
                   {entry ? (
                     <Button size="sm" icon={<PackagePlus />} onClick={() => setAdding({ module: entry })}>
-                      Add module
+                      {t('missing.add')}
                     </Button>
                   ) : (
-                    <span className="text-2xs text-fg-3">install it with npm</span>
+                    <span className="text-2xs text-fg-3">{t('missing.installWithNpm')}</span>
                   )}
                 </li>
               );
@@ -193,11 +205,12 @@ function InstalledCard({
   error: Error | null;
   onDeclare: (type: string) => void;
 }) {
+  const t = useT('modules');
   return (
     <Card>
       <CardHeader
-        title="Installed"
-        description="Runnerty modules in node_modules, each with its schema.json, and the ids config.json declares them as."
+        title={t('installed.title')}
+        description={t('installed.description')}
         actions={<Badge>{modules.length}</Badge>}
       />
       {loading ? (
@@ -209,26 +222,26 @@ function InstalledCard({
           compact
           tone="error"
           icon={<TriangleAlert />}
-          title="Could not load the modules"
+          title={t('installed.loadError')}
           description={error.message}
         />
       ) : modules.length === 0 ? (
         <EmptyState
           compact
           icon={<Package />}
-          title="No modules installed"
-          description="Add one from the official list below."
+          title={t('installed.empty.title')}
+          description={t('installed.empty.description')}
         />
       ) : (
         <Table>
           <THead>
             <tr>
-              <Th>Module</Th>
-              <Th>Kind</Th>
-              <Th>Type in config.json</Th>
-              <Th>Declared as</Th>
-              <Th>Schema</Th>
-              <Th align="right">Version</Th>
+              <Th>{t('installed.column.module')}</Th>
+              <Th>{t('installed.column.kind')}</Th>
+              <Th>{t('installed.column.type')}</Th>
+              <Th>{t('installed.column.declaredAs')}</Th>
+              <Th>{t('installed.column.schema')}</Th>
+              <Th align="right">{t('installed.column.version')}</Th>
             </tr>
           </THead>
           <TBody>
@@ -242,7 +255,7 @@ function InstalledCard({
                       <StatusDot
                         status={ids.length ? 'end' : 'neutral'}
                         size="xs"
-                        label={ids.length ? 'Declared in config.json' : 'Not declared'}
+                        label={ids.length ? t('installed.declared') : t('installed.notDeclared')}
                       />
                       <span className="font-medium text-fg">{m.name}</span>
                     </span>
@@ -250,7 +263,7 @@ function InstalledCard({
                   <Td>
                     <span className="flex items-center gap-1.5 capitalize [&_svg]:size-3.5 [&_svg]:text-fg-3">
                       <Icon />
-                      {m.kind}
+                      {t(KIND_LABEL[m.kind])}
                     </span>
                   </Td>
                   <Td mono>{m.type}</Td>
@@ -268,10 +281,10 @@ function InstalledCard({
                         ))}
                       </span>
                     ) : m.kind === 'unknown' ? (
-                      <span className="text-fg-3">unknown kind</span>
+                      <span className="text-fg-3">{t('installed.unknownKind')}</span>
                     ) : (
                       <Button size="sm" icon={<PackagePlus />} onClick={() => onDeclare(m.type)}>
-                        Declare
+                        {t('installed.declare')}
                       </Button>
                     )}
                   </Td>
@@ -312,6 +325,8 @@ function CatalogCard({
   onAdd: (module: CatalogModule) => void;
   onDeclare: (type: string) => void;
 }) {
+  const t = useT('modules');
+  const common = useT('common');
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<KindFilter>('all');
   const [tags, setTags] = useState<string[]>([]);
@@ -338,9 +353,9 @@ function CatalogCard({
     setRefreshing(true);
     try {
       const next = await refreshModuleCatalog();
-      if (next.error) toast({ tone: 'warning', title: 'The official list could not be read', description: next.error });
+      if (next.error) toast({ tone: 'warning', title: t('catalog.readError'), description: next.error });
     } catch (failure) {
-      toast({ tone: 'error', title: 'Could not refresh the list', description: (failure as Error).message });
+      toast({ tone: 'error', title: t('catalog.refreshError'), description: (failure as Error).message });
     } finally {
       setRefreshing(false);
     }
@@ -348,14 +363,14 @@ function CatalogCard({
   return (
     <Card>
       <CardHeader
-        title="Add a module"
-        description="The official @runnerty modules. Those with a version for this project's Runnerty can be added."
+        title={t('catalog.title')}
+        description={t('catalog.description')}
         actions={
           <>
             {catalog && <SourceNote catalog={catalog} />}
-            <Tooltip content="Read the official list again">
+            <Tooltip content={t('catalog.refreshHint')}>
               <Button size="sm" icon={<RefreshCw />} loading={refreshing} onClick={() => void refresh()}>
-                Refresh
+                {common('action.refresh')}
               </Button>
             </Tooltip>
           </>
@@ -367,35 +382,37 @@ function CatalogCard({
             icon={<Search />}
             size="sm"
             className="w-72"
-            placeholder="Search modules"
-            aria-label="Search modules"
+            placeholder={t('catalog.search')}
+            aria-label={t('catalog.search')}
             value={query}
             onChange={event => setQuery(event.target.value)}
           />
           <SegmentedControl
-            label="Kind"
+            label={t('catalog.kind')}
             size="sm"
             value={kind}
             onValueChange={setKind}
             options={[
-              { value: 'all', label: 'All' },
-              { value: 'executor', label: 'Executors' },
-              { value: 'notifier', label: 'Notifiers' },
-              { value: 'trigger', label: 'Triggers' }
+              { value: 'all', label: t('kinds.all') },
+              { value: 'executor', label: t('kinds.executor') },
+              { value: 'notifier', label: t('kinds.notifier') },
+              { value: 'trigger', label: t('kinds.trigger') }
             ]}
           />
           <span className="ml-auto text-2xs text-fg-3">
-            {shown.length} of {list.length}
+            {t('catalog.shown', { shown: shown.length, total: list.length })}
           </span>
         </div>
         {topTags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5" aria-label="Tags">
+          <div className="flex flex-wrap gap-1.5" aria-label={t('catalog.tags')}>
             {topTags.map(([tag, count]) => (
               <Chip
                 key={tag}
                 selected={tags.includes(tag)}
                 count={count}
-                onSelectedChange={on => setTags(current => (on ? [...current, tag] : current.filter(t => t !== tag)))}
+                onSelectedChange={on =>
+                  setTags(current => (on ? [...current, tag] : current.filter(item => item !== tag)))
+                }
               >
                 {tag}
               </Chip>
@@ -414,15 +431,15 @@ function CatalogCard({
           compact
           tone="error"
           icon={<TriangleAlert />}
-          title="Could not load the list"
+          title={t('catalog.loadError')}
           description={error.message}
         />
       ) : shown.length === 0 ? (
         <EmptyState
           compact
           icon={<Search />}
-          title="No module matches"
-          description="Change the search or the filters."
+          title={t('catalog.noMatch.title')}
+          description={t('catalog.noMatch.description')}
         />
       ) : (
         <ul className="grid grid-cols-1 gap-3 px-4 pb-4 md:grid-cols-2 xl:grid-cols-3">
@@ -444,13 +461,20 @@ function CatalogCard({
 }
 
 function SourceNote({ catalog }: { catalog: ModuleCatalog }) {
+  const t = useT('modules');
   const when = catalog.fetchedAt ? new Date(catalog.fetchedAt) : null;
-  const date =
-    when && !Number.isNaN(when.getTime()) ? when.toLocaleDateString(undefined, { dateStyle: 'medium' }) : null;
+  const date = when && !Number.isNaN(when.getTime()) ? formatDate(when, { dateStyle: 'medium' }) : null;
+  const cached = catalog.source === 'cache';
   const text =
     catalog.source === 'bundled'
-      ? 'Bundled list (offline)'
-      : `Official list${date ? ` · updated ${date}` : ''}${catalog.source === 'cache' ? ' (cached)' : ''}`;
+      ? t('catalog.bundled')
+      : date
+        ? cached
+          ? t('catalog.officialUpdatedCached', { date })
+          : t('catalog.officialUpdated', { date })
+        : cached
+          ? t('catalog.officialCached')
+          : t('catalog.official');
   const note = <span className="text-2xs text-fg-3">{text}</span>;
   if (!catalog.error) return note;
   return (
@@ -478,6 +502,8 @@ function CatalogItem({
   onAdd: (module: CatalogModule) => void;
   onDeclare: (type: string) => void;
 }) {
+  const t = useT('modules');
+  const common = useT('common');
   const Icon = KIND_ICON[module.kind];
   const ids = installed ? declared.filter(d => d.type === installed.type) : [];
   const supported = Boolean(module.support);
@@ -499,7 +525,7 @@ function CatalogItem({
             {module.support?.status && module.support.status !== 'stable' && (
               <Badge tone="accent">{module.support.status}</Badge>
             )}
-            {module.deprecated && <Badge tone="warning">deprecated</Badge>}
+            {module.deprecated && <Badge tone="warning">{t('item.deprecated')}</Badge>}
           </div>
           <p className="truncate font-mono text-[11px] text-fg-3">{module.name}</p>
         </div>
@@ -515,7 +541,7 @@ function CatalogItem({
           className="inline-flex items-center gap-1 text-2xs text-fg-3 hover:text-fg"
         >
           <ExternalLink className="size-3" aria-hidden="true" />
-          Repository
+          {t('item.repository')}
         </a>
         {module.docs && (
           <a
@@ -526,27 +552,27 @@ function CatalogItem({
             className="inline-flex items-center gap-1 text-2xs text-fg-3 hover:text-fg"
           >
             <BookOpen className="size-3" aria-hidden="true" />
-            Docs
+            {t('item.docs')}
           </a>
         )}
         <div className="ml-auto flex items-center gap-1.5">
           {installed ? (
             <>
-              <Badge tone="success">installed {installed.version}</Badge>
+              <Badge tone="success">{t('item.installed', { version: installed.version })}</Badge>
               {ids.length === 0 && installed.kind !== 'unknown' && (
                 <Button size="sm" onClick={() => onDeclare(installed.type)}>
-                  Declare
+                  {t('installed.declare')}
                 </Button>
               )}
             </>
           ) : supported ? (
             <Button size="sm" icon={<PackagePlus />} onClick={() => onAdd(module)}>
-              Add
+              {common('action.add')}
             </Button>
           ) : (
-            <Tooltip content={`It has versions for Runnerty ${module.majors.join(', ')}.`}>
+            <Tooltip content={t('item.otherMajors', { majors: formatList(module.majors.map(String)) })}>
               <span className="text-2xs text-fg-3" tabIndex={0}>
-                No version for Runnerty {major} yet
+                {t('item.noVersion', { major: String(major) })}
               </span>
             </Tooltip>
           )}
@@ -554,11 +580,14 @@ function CatalogItem({
       </div>
       {installed && ids.length > 0 && (
         <p className="truncate text-2xs text-fg-3">
-          Declared as <span className="font-mono text-fg-2">{ids.map(d => d.id).join(', ')}</span>
+          {t.rich('item.declaredAs', {
+            ids: ids.map(d => d.id).join(', '),
+            mono: text => <span className="font-mono text-fg-2">{text}</span>
+          })}
         </p>
       )}
       {!installed && module.installed && module.installedVersion && (
-        <p className="text-2xs text-fg-3">In node_modules {module.installedVersion}</p>
+        <p className="text-2xs text-fg-3">{t('item.inNodeModules', { version: module.installedVersion })}</p>
       )}
     </li>
   );

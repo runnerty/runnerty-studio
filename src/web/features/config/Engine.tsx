@@ -5,6 +5,7 @@ import { paths } from '../../app/router.ts';
 import { Badge, Button, EmptyState, IconButton, Input } from '../../ui/index.ts';
 import { DiagnosticNote, FieldFrame, Note, NumberWidget, PlainInput, useFieldDiagnostics } from '../forms/index.ts';
 import { useConfig } from './model.tsx';
+import { useT } from '../../i18n/index.ts';
 import {
   ChoiceField,
   Explain,
@@ -25,6 +26,7 @@ const QUEUE_NAME = /^[^\s"'\\@()]+$/;
 
 /** `general.queues`: slots per named queue, and what of the project uses each one. */
 export function QueuesSection() {
+  const t = useT('config');
   const { config, editor, set, writable } = useConfig();
   const concurrencyPath: JsonPath = ['general', 'queues', 'concurrency'];
   const concurrency = valueAt(config, concurrencyPath);
@@ -36,43 +38,40 @@ export function QueuesSection() {
   const problem = !trimmed
     ? null
     : !QUEUE_NAME.test(trimmed)
-      ? 'No spaces, quotes, "(", ")" or "@".'
+      ? t('name.invalidId')
       : trimmed in limits
-        ? 'Already listed.'
+        ? t('name.listed')
         : null;
   const add = () => {
     if (!trimmed || problem) return;
-    set([...concurrencyPath, trimmed], 1, { label: `Add queue ${trimmed}` });
+    set([...concurrencyPath, trimmed], 1, { label: t('queues.history.add', { queue: trimmed }) });
     setName('');
   };
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionHeader
-        title="Queues"
-        description="general.queues: how many of a queue's chains and processes run at once. A chain or a process joins one with queue; a queue not listed runs one at a time."
-      />
+      <SectionHeader title={t('section.queues')} description={t('queues.description')} />
       <SettingsCard
-        title="Slots per queue"
+        title={t('queues.slots.title')}
         icon={<Layers />}
-        description="general.queues.concurrency: a whole number from 1 (or @ENV)."
+        description={t('queues.slots.description')}
         path="general.queues.concurrency"
       >
         {concurrency !== undefined && !isObject(concurrency) ? (
-          <JsonField path={concurrencyPath} label="Concurrency" />
+          <JsonField path={concurrencyPath} label={t('queues.concurrency')} />
         ) : names.length === 0 ? (
           <EmptyState
             compact
             icon={<Layers />}
-            title="No queues"
-            description="Give chains or processes that share a resource (a database, an API) the same queue."
+            title={t('queues.empty.title')}
+            description={t('queues.empty.description')}
           />
         ) : (
           <div className="overflow-hidden rounded-control border border-line">
             <div className="grid grid-cols-[minmax(120px,200px)_120px_minmax(0,1fr)_32px] gap-3 border-b border-line bg-tile/60 px-3 py-1.5 text-2xs font-medium text-fg-3">
-              <span>Queue</span>
-              <span>Slots</span>
-              <span>Used by</span>
+              <span>{t('queues.col.queue')}</span>
+              <span>{t('queues.col.slots')}</span>
+              <span>{t('queues.col.usedBy')}</span>
               <span />
             </div>
             <ul className="divide-y divide-line">
@@ -94,7 +93,7 @@ export function QueuesSection() {
             mono
             className="w-52"
             placeholder="erp"
-            aria-label="Name of a queue"
+            aria-label={t('queues.name')}
             value={name}
             disabled={!writable}
             aria-invalid={Boolean(problem)}
@@ -104,17 +103,17 @@ export function QueuesSection() {
             }}
           />
           <Button size="sm" icon={<Plus />} disabled={!writable || !trimmed || Boolean(problem)} onClick={add}>
-            Add queue
+            {t('queues.add')}
           </Button>
           {problem && <span className="text-2xs text-error">{problem}</span>}
         </div>
-        <Explain>Renaming a queue here does not rename it in the chains: they name it in their queue.</Explain>
+        <Explain>{t('queues.renameNote')}</Explain>
       </SettingsCard>
-      <SettingsCard title="Refresh" description="How often waiting processes look for a free slot.">
+      <SettingsCard title={t('queues.refresh.title')} description={t('queues.refresh.description')}>
         <FieldGrid>
           <NumberField
             path={['general', 'queues', 'refreshInterval']}
-            label="Refresh interval (ms)"
+            label={t('queues.refresh.interval')}
             integer
             placeholder="1000"
           />
@@ -137,11 +136,12 @@ function QueueRow({
   listed: boolean;
   usedBy: string[];
 }) {
+  const t = useT('config');
   const { config, set, writable } = useConfig();
   const id = useId();
   const diagnostics = useFieldDiagnostics(path);
   const value = valueAt(config, path);
-  const label = `Slots of ${queue}`;
+  const label = t('queues.slotsOf', { queue });
   return (
     <li data-field-path={pathToString(path)} className="flex flex-col gap-1.5 px-3 py-2">
       <div className="grid grid-cols-[minmax(120px,200px)_120px_minmax(0,1fr)_32px] items-start gap-3">
@@ -167,20 +167,20 @@ function QueueRow({
           </div>
         ) : (
           <div className="flex flex-col items-start gap-1 pt-1">
-            <span className="text-xs text-fg-2">1 · not listed</span>
+            <span className="text-xs text-fg-2">{t('queues.notListed')}</span>
             <button
               type="button"
               disabled={!writable}
               className="text-2xs font-medium text-accent-text hover:underline disabled:opacity-40"
-              onClick={() => set(path, 1, { label: `Limit queue ${queue}` })}
+              onClick={() => set(path, 1, { label: t('queues.history.limit', { queue }) })}
             >
-              Set a limit
+              {t('queues.setLimit')}
             </button>
           </div>
         )}
         <div className="flex min-w-0 flex-wrap gap-1 pt-1">
           {usedBy.length === 0 ? (
-            <span className="text-2xs text-warning">Nothing uses it: validate warns about it.</span>
+            <span className="text-2xs text-warning">{t('queues.unused')}</span>
           ) : (
             usedBy.map(user => {
               const [chain, process] = user.split(' › ');
@@ -199,11 +199,11 @@ function QueueRow({
         {listed ? (
           <IconButton
             size="sm"
-            label={`Remove the limit of ${queue}`}
+            label={t('queues.removeLimit', { queue })}
             icon={<X />}
             disabled={!writable}
             className="text-fg-3"
-            onClick={() => set(path, undefined, { label: `Remove queue ${queue}` })}
+            onClick={() => set(path, undefined, { label: t('queues.history.remove', { queue }) })}
           />
         ) : (
           <span />
@@ -234,6 +234,7 @@ const SCHEDULER_KEYS = [
 
 /** `general.scheduler`: the durable scheduler and its registry. */
 export function SchedulerSection() {
+  const t = useT('config');
   const { config } = useConfig();
   const base: JsonPath = ['general', 'scheduler'];
   const durable = valueAt(config, [...base, 'durable']);
@@ -241,119 +242,104 @@ export function SchedulerSection() {
   const on = durable === true || typeof durable === 'string';
   return (
     <div className="flex flex-col gap-4">
-      <SectionHeader
-        title="Scheduler"
-        description="general.scheduler: whether Runnerty keeps a registry of every scheduled occurrence, and what happens to the ones it missed."
-      />
-      <SettingsCard title="Durable scheduler" path="general.scheduler.durable">
-        <SwitchField
-          path={[...base, 'durable']}
-          label="Durable"
-          help="Runnerty schedules every schedule trigger itself and writes each occurrence to a SQLite registry before it runs."
-        />
+      <SectionHeader title={t('section.scheduler')} description={t('scheduler.description')} />
+      <SettingsCard title={t('scheduler.durable.title')} path="general.scheduler.durable">
+        <SwitchField path={[...base, 'durable']} label={t('scheduler.durable')} help={t('scheduler.durable.help')} />
         <ul className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
           {[
-            ['Missed occurrences', 'recovered after a stop (missed, below)'],
-            ['Executions', 'registered: runnerty scheduler status reads them'],
-            ['Deadlines', 'chain deadlines and trigger deadline work (ignored without it)'],
-            ['CHAIN_SCHEDULED_AT', 'set to the time the occurrence was due']
+            [t('scheduler.feature.missed'), t('scheduler.feature.missedHow')],
+            [t('scheduler.feature.executions'), t('scheduler.feature.executionsHow')],
+            [t('scheduler.feature.deadlines'), t('scheduler.feature.deadlinesHow')],
+            ['CHAIN_SCHEDULED_AT', t('scheduler.feature.scheduledAtHow')]
           ].map(([what, how]) => (
             <li key={what} className="flex items-baseline gap-2 rounded-small bg-tile px-2.5 py-1.5 text-2xs">
-              <Badge tone={on ? 'success' : 'neutral'}>{on ? 'on' : 'off'}</Badge>
+              <Badge tone={on ? 'success' : 'neutral'}>{on ? t('scheduler.on') : t('scheduler.off')}</Badge>
               <span className="text-fg-2">
                 <span className="font-medium text-fg">{what}</span>: {how}
               </span>
             </li>
           ))}
         </ul>
-        {typeof durable === 'string' && (
-          <Explain>Read from an expression when the config loads: on when it is true.</Explain>
-        )}
+        {typeof durable === 'string' && <Explain>{t('scheduler.expression')}</Explain>}
         <PlainField
           path={[...base, 'path']}
-          label="Registry file"
+          label={t('scheduler.registry')}
           placeholder=".runnerty/scheduler.sqlite"
-          help="Relative to the config folder. One running instance per registry."
+          help={t('scheduler.registry.help')}
         />
       </SettingsCard>
       <SettingsCard
-        title="Missed and interrupted"
-        description={on ? undefined : 'These apply when the scheduler is durable.'}
+        title={t('scheduler.missed.title')}
+        description={on ? undefined : t('scheduler.missed.notDurable')}
         path="general.scheduler.missed"
       >
         <FieldGrid>
           <ChoiceField
             path={[...base, 'missed']}
-            label="Missed occurrences"
+            label={t('scheduler.missed')}
             options={[{ value: 'last' }, { value: 'all' }, { value: 'skip' }]}
-            help="While Runnerty was stopped: last runs only the newest (default), all runs each one, oldest first, skip runs none."
+            help={t('scheduler.missed.help')}
           />
           <ChoiceField
             path={[...base, 'interrupted']}
-            label="Interrupted chains"
+            label={t('scheduler.interrupted')}
             options={[{ value: 'hold' }, { value: 'rerun' }]}
-            help="A chain running when Runnerty stopped: hold leaves it interrupted for a person (default), rerun runs it again at the next start."
+            help={t('scheduler.interrupted.help')}
           />
           <TimeField
             path={[...base, 'missed_threshold']}
-            label="Missed threshold"
+            label={t('scheduler.threshold')}
             placeholder="1m"
-            help="An occurrence found later than this counts as missed."
+            help={t('scheduler.threshold.help')}
           />
           <TimeField
             path={[...base, 'missed_max_age']}
-            label="Missed max age"
+            label={t('scheduler.maxAge')}
             placeholder="1d"
-            help="Older missed occurrences never run."
+            help={t('scheduler.maxAge.help')}
           />
         </FieldGrid>
-        <Explain>A schedule trigger can give its own missed, interrupted and missed_max_age.</Explain>
+        <Explain>{t('scheduler.triggerOwn')}</Explain>
       </SettingsCard>
-      <SettingsCard title="History and results" path="general.scheduler.retention">
+      <SettingsCard title={t('scheduler.history.title')} path="general.scheduler.retention">
         <FieldGrid>
           <TimeField
             path={[...base, 'retention']}
-            label="Retention"
+            label={t('scheduler.retention')}
             placeholder="30d"
-            help="How long finished firings and their history are kept."
+            help={t('scheduler.retention.help')}
           />
           <PlainField
             path={[...base, 'results_max_size']}
-            label="Results max size"
+            label={t('scheduler.resultsMax')}
             placeholder="1mb"
-            help="The biggest process result that is kept."
+            help={t('scheduler.resultsMax.help')}
           />
           <SwitchField
             path={[...base, 'history']}
-            label="History"
+            label={t('scheduler.history')}
             defaultOn
-            help="Keep the history of each process of each execution (on by default)."
+            help={t('scheduler.history.help')}
           />
           <SwitchField
             path={[...base, 'results']}
-            label="Results"
+            label={t('scheduler.results')}
             defaultOn
-            help="Keep process results, so an execution can be recovered (on by default)."
+            help={t('scheduler.results.help')}
           />
         </FieldGrid>
       </SettingsCard>
       <SettingsCard
-        title="Coordination store"
-        description="general.scheduler.store: several instances on PostgreSQL. Experimental; edited as JSON."
+        title={t('scheduler.store.title')}
+        description={t('scheduler.store.description')}
         path="general.scheduler.store"
       >
         {store === undefined ? (
-          <Explain>
-            Not set: one instance with its SQLite registry, the usual setup. To coordinate instances on PostgreSQL,
-            write store in the JSON view.
-          </Explain>
+          <Explain>{t('scheduler.store.notSet')}</Explain>
         ) : (
           <>
-            <Note tone="warning">
-              PostgreSQL coordination is an experimental mode: chain deadlines are ignored there. Read the scheduler
-              reference before using it.
-            </Note>
-            <JsonField path={[...base, 'store']} label="Store" />
+            <Note tone="warning">{t('scheduler.store.warning')}</Note>
+            <JsonField path={[...base, 'store']} label={t('scheduler.store')} />
           </>
         )}
         <OtherKeys path={base} known={SCHEDULER_KEYS} />
@@ -366,6 +352,7 @@ export function SchedulerSection() {
 
 /** `general.calendars` (name → .ics) and `general.calendarsFolder`. */
 export function CalendarsSection() {
+  const t = useT('config');
   const { config, set, writable } = useConfig();
   const base: JsonPath = ['general', 'calendars'];
   const calendars = valueAt(config, base);
@@ -375,38 +362,35 @@ export function CalendarsSection() {
   const problem = !trimmed
     ? null
     : !/^[A-Za-z0-9_.-]+$/.test(trimmed)
-      ? 'Letters, digits, ".", "_" and "-".'
+      ? t('name.invalidCalendar')
       : entries.some(([key]) => key === trimmed)
-        ? 'Already listed.'
+        ? t('name.listed')
         : null;
   const add = () => {
     if (!trimmed || problem) return;
-    set([...base, trimmed], `./calendars/${trimmed}.ics`, { label: `Add calendar ${trimmed}` });
+    set([...base, trimmed], `./calendars/${trimmed}.ics`, { label: t('calendars.history.add', { name: trimmed }) });
     setName('');
   };
   return (
     <div className="flex flex-col gap-4">
-      <SectionHeader
-        title="Calendars"
-        description="Days a schedule may or may not run: a trigger names a calendar in calendars.allow or calendars.disallow."
-      />
+      <SectionHeader title={t('section.calendars')} description={t('calendars.description')} />
       <SettingsCard
-        title="Calendars"
+        title={t('section.calendars')}
         icon={<CalendarDays />}
-        description="general.calendars: a name and the path (or URL) of an .ics file with all-day events."
+        description={t('calendars.card.description')}
         path="general.calendars"
       >
         {calendars !== undefined && !isObject(calendars) ? (
-          <JsonField path={base} label="Calendars" />
+          <JsonField path={base} label={t('section.calendars')} />
         ) : entries.length === 0 ? (
-          <Explain>No calendars.</Explain>
+          <Explain>{t('calendars.empty')}</Explain>
         ) : (
           <ul className="flex flex-col gap-2">
             {entries.map(([key, value]) => (
               <li key={key} className="grid grid-cols-[minmax(100px,180px)_minmax(0,1fr)_32px] items-start gap-3">
                 <span className="truncate pt-1.5 font-mono text-[12px] font-medium text-fg">{key}</span>
                 {typeof value === 'string' ? (
-                  <FieldFrame label={`Path of ${key}`} labelHidden path={[...base, key]}>
+                  <FieldFrame label={t('calendars.pathOf', { name: key })} labelHidden path={[...base, key]}>
                     {ids => (
                       <PlainInput
                         id={ids.id}
@@ -422,11 +406,13 @@ export function CalendarsSection() {
                 )}
                 <IconButton
                   size="sm"
-                  label={`Remove the calendar ${key}`}
+                  label={t('calendars.remove', { name: key })}
                   icon={<X />}
                   disabled={!writable}
                   className="text-fg-3"
-                  onClick={() => set([...base, key], undefined, { label: `Remove calendar ${key}` })}
+                  onClick={() =>
+                    set([...base, key], undefined, { label: t('calendars.history.remove', { name: key }) })
+                  }
                 />
               </li>
             ))}
@@ -438,7 +424,7 @@ export function CalendarsSection() {
             mono
             className="w-52"
             placeholder="holidays"
-            aria-label="Name of a calendar"
+            aria-label={t('calendars.name')}
             value={name}
             disabled={!writable}
             aria-invalid={Boolean(problem)}
@@ -448,21 +434,18 @@ export function CalendarsSection() {
             }}
           />
           <Button size="sm" icon={<Plus />} disabled={!writable || !trimmed || Boolean(problem)} onClick={add}>
-            Add calendar
+            {t('calendars.add')}
           </Button>
           {problem && <span className="text-2xs text-error">{problem}</span>}
         </div>
-        <Explain>
-          A relative path is looked for from the working directory, then from the folder of the config. An all-day event
-          is that day in the schedule's time zone.
-        </Explain>
+        <Explain>{t('calendars.relative')}</Explain>
       </SettingsCard>
-      <SettingsCard title="Calendars folder" path="general.calendarsFolder">
+      <SettingsCard title={t('calendars.folder.title')} path="general.calendarsFolder">
         <PlainField
           path={['general', 'calendarsFolder']}
-          label="Folder"
+          label={t('calendars.folder')}
           placeholder="./calendars"
-          help="Every .ics in it is a calendar named after its file (month-end.ics → month-end)."
+          help={t('calendars.folder.help')}
         />
       </SettingsCard>
     </div>
@@ -483,117 +466,127 @@ const SUPERVISOR_KEYS = ['unresponsive_timeout', 'max_restarts', 'restart_window
 
 /** Files of processes, isolation of executors and plugins, the supervisor and the limits of the engine. */
 export function FilesSection() {
+  const t = useT('config');
   return (
     <div className="flex flex-col gap-4">
-      <SectionHeader
-        title="Files & isolation"
-        description="Where the files of processes go, which executors run in child processes, and how the engine stops."
-      />
+      <SectionHeader title={t('section.files')} description={t('files.description')} />
       <SettingsCard
-        title="Files of processes"
-        description="general.files: where the files a process declares in files are kept, and for how long."
+        title={t('files.processes.title')}
+        description={t('files.processes.description')}
         path="general.files"
       >
         <FieldGrid>
           <PlainField
             path={['general', 'files', 'path']}
-            label="Folder"
+            label={t('files.folder')}
             placeholder=".runnerty/files"
-            help="Relative to the config folder."
+            help={t('files.relative')}
           />
-          <TimeField path={['general', 'files', 'retention']} label="Retention" placeholder="7d" />
+          <TimeField path={['general', 'files', 'retention']} label={t('files.retention')} placeholder="7d" />
         </FieldGrid>
         <OtherKeys path={['general', 'files']} known={['path', 'retention']} />
       </SettingsCard>
       <SettingsCard
-        title="Executor isolation"
-        description="general.executorIsolation: executors that can block, leak or crash run in child processes, so they cannot take the engine down. Automatic by type when not set."
+        title={t('files.isolation.title')}
+        description={t('files.isolation.description')}
         path="general.executorIsolation"
       >
         <FieldGrid columns={3}>
           <NumberField
             path={['general', 'executorIsolation', 'maxChildren']}
-            label="Max children"
+            label={t('files.maxChildren')}
             integer
-            placeholder="automatic"
+            placeholder={t('files.automatic')}
           />
           <TimeField
             path={['general', 'executorIsolation', 'startupTimeout']}
-            label="Startup timeout"
+            label={t('files.startupTimeout')}
             placeholder="10s"
           />
           <TimeField
             path={['general', 'executorIsolation', 'unresponsiveTimeout']}
-            label="Unresponsive timeout"
+            label={t('files.unresponsiveTimeout')}
             placeholder="30s"
-            help="A child that misses its heartbeat this long is killed. 0: off."
+            help={t('files.unresponsive.help')}
           />
-          <TimeField path={['general', 'executorIsolation', 'cancelGrace']} label="Cancel grace" placeholder="2s" />
+          <TimeField
+            path={['general', 'executorIsolation', 'cancelGrace']}
+            label={t('files.cancelGrace')}
+            placeholder="2s"
+          />
           <NumberField
             path={['general', 'executorIsolation', 'maxResultBytes']}
-            label="Max result bytes"
+            label={t('files.maxResultBytes')}
             integer
             placeholder="1073741824"
           />
         </FieldGrid>
         <JsonField
           path={['general', 'executorIsolation', 'types']}
-          label="Types"
-          help='Which executor types are isolated, each with its own limits: { "@runnerty-executor-shell": { "maxChildren": 2 } }.'
+          label={t('files.types')}
+          help={t('files.types.help')}
         />
         <OtherKeys path={['general', 'executorIsolation']} known={ISOLATION_KEYS} />
       </SettingsCard>
-      <SettingsCard title="Plugins" description="Triggers and notifiers." path="general.pluginIsolation">
+      <SettingsCard
+        title={t('files.plugins.title')}
+        description={t('files.plugins.description')}
+        path="general.pluginIsolation"
+      >
         <SwitchField
           path={['general', 'pluginIsolation']}
-          label="Plugin isolation"
+          label={t('files.pluginIsolation')}
           defaultOn
-          help="Triggers and notifiers run isolated (on by default). Off only for legacy plugins that need the whole runtime."
+          help={t('files.pluginIsolation.help')}
         />
         <PlainField
           path={['general', 'pluginQuarantineWebhook']}
-          label="Quarantine webhook"
+          label={t('files.quarantine')}
           placeholder="https://…"
-          help="An HTTP(S) address that receives the quarantine events of plugins."
+          help={t('files.quarantine.help')}
         />
       </SettingsCard>
       <SettingsCard
-        title="Supervisor"
-        description="general.supervisor: restarts an engine that stops answering (on in normal runs)."
+        title={t('files.supervisor.title')}
+        description={t('files.supervisor.description')}
         path="general.supervisor"
       >
         <FieldGrid columns={3}>
           <TimeField
             path={['general', 'supervisor', 'unresponsive_timeout']}
-            label="Unresponsive timeout"
+            label={t('files.unresponsiveTimeout')}
             placeholder="2m"
-            help="0: off."
+            help={t('files.zeroOff')}
           />
           <NumberField
             path={['general', 'supervisor', 'max_restarts']}
-            label="Max restarts"
+            label={t('files.maxRestarts')}
             integer
             text
             placeholder="5"
           />
-          <TimeField path={['general', 'supervisor', 'restart_window']} label="Restart window" placeholder="10m" />
+          <TimeField
+            path={['general', 'supervisor', 'restart_window']}
+            label={t('files.restartWindow')}
+            placeholder="10m"
+          />
         </FieldGrid>
         <OtherKeys path={['general', 'supervisor']} known={SUPERVISOR_KEYS} />
       </SettingsCard>
-      <SettingsCard title="Limits" path="general.shutdown_timeout">
+      <SettingsCard title={t('files.limits.title')} path="general.shutdown_timeout">
         <FieldGrid>
           <TimeField
             path={['general', 'shutdown_timeout']}
-            label="Shutdown timeout"
-            placeholder="no limit"
-            help="How long a stop waits for running chains before it kills them. A few seconds below the platform's stop grace (Docker 10s, Kubernetes 30s)."
+            label={t('files.shutdownTimeout')}
+            placeholder={t('files.noLimit')}
+            help={t('files.shutdown.help')}
           />
           <NumberField
             path={['general', 'interpreter_max_size']}
-            label="Interpreter max size (bytes)"
+            label={t('files.interpreterMax')}
             integer
-            placeholder="no limit"
-            help="Bigger objects are used as written, not interpreted: a guard against huge outputs."
+            placeholder={t('files.noLimit')}
+            help={t('files.interpreterMax.help')}
           />
         </FieldGrid>
       </SettingsCard>

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { FileMinus2, FilePen, FilePlus2, GitCompare, TriangleAlert } from 'lucide-react';
 import type { ChangePreview, ProjectOperationResult } from '../../../shared/model/index.ts';
 import type { ProcessReference } from '../../../shared/model/refs.ts';
+import { useT } from '../../i18n/index.ts';
 import { Badge, Button, Dialog, TooltipProvider, cn } from '../../ui/index.ts';
 import { applyProjectResult, previewProjectResult, type ApplyOptions } from '../chain-editor/useChainEditor.ts';
 
@@ -66,6 +67,8 @@ function ChangesDialog({
   options: ConfirmOptions;
   onDone: (value: Extract<ProjectOperationResult, { ok: true }> | null) => void;
 }) {
+  const t = useT('changes');
+  const common = useT('common');
   const [open, setOpen] = useState(true);
   const finish = (value: Extract<ProjectOperationResult, { ok: true }> | null) => {
     setOpen(false);
@@ -79,11 +82,11 @@ function ChangesDialog({
         open={open}
         onOpenChange={next => !next && finish(null)}
         title={options.title}
-        description="This change is not possible."
+        description={t('notPossible')}
         icon={<TriangleAlert />}
         tone="warning"
         size="lg"
-        footer={<Button onClick={() => finish(null)}>Close</Button>}
+        footer={<Button onClick={() => finish(null)}>{common('action.close')}</Button>}
       >
         <p className="text-xs leading-relaxed text-fg-2">{result.message}</p>
         {result.references && result.references.length > 0 && <References references={result.references} />}
@@ -120,17 +123,19 @@ function ChangesDialog({
       size="lg"
       footer={
         <>
-          <Button onClick={() => finish(null)}>Cancel</Button>
+          <Button onClick={() => finish(null)}>{common('action.cancel')}</Button>
           <Button variant={options.danger ? 'danger' : 'primary'} onClick={apply} disabled={!files.ok}>
-            {options.confirmLabel ?? 'Apply'}
+            {options.confirmLabel ?? common('action.apply')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
         <p className="text-xs text-fg-3">
-          {result.preview.length} change{result.preview.length === 1 ? '' : 's'} in {fileCount} file
-          {fileCount === 1 ? '' : 's'}. Nothing is written until you save; one undo step reverts all of it.
+          {t('summary', {
+            changes: t('changes', { count: result.preview.length }),
+            files: common('count.files', { count: fileCount })
+          })}
         </p>
         {!files.ok && <p className="text-xs text-error">{files.message}</p>}
         {created.map(file => (
@@ -152,14 +157,14 @@ function ChangesDialog({
                       <span aria-hidden="true" className="mr-1 select-none">
                         −
                       </span>
-                      <span className="sr-only">Before: </span>
+                      <span className="sr-only">{t('before')} </span>
                       <span className="line-through decoration-error/50">{change.before}</span>
                     </div>
                     <div className="truncate font-mono text-end">
                       <span aria-hidden="true" className="mr-1 select-none">
                         +
                       </span>
-                      <span className="sr-only">After: </span>
+                      <span className="sr-only">{t('after')} </span>
                       {change.after}
                     </div>
                   </div>
@@ -171,13 +176,10 @@ function ChangesDialog({
         {result.remaining && result.remaining.length > 0 && (
           <div className="rounded-control border border-warning/30 bg-warning/5 p-3">
             <p className="flex items-center gap-1.5 text-xs font-medium text-warning">
-              <TriangleAlert className="size-3.5" />{' '}
-              {options.remainingLabel?.title ?? 'Not changed: check these by hand'}
+              <TriangleAlert className="size-3.5" /> {options.remainingLabel?.title ?? t('remaining.title')}
             </p>
             <p className="mt-1 text-2xs text-fg-3">
-              {options.remainingLabel
-                ? options.remainingLabel.description
-                : 'They name it in free text (a command, a message, an expected value) or in a way the Studio cannot rewrite safely.'}
+              {options.remainingLabel ? options.remainingLabel.description : t('remaining.description')}
             </p>
             <References references={result.remaining} />
           </div>
@@ -198,6 +200,7 @@ function FileHeader({
   count?: number;
   bare?: boolean;
 }) {
+  const common = useT('common');
   const Icon = state === 'new' ? FilePlus2 : state === 'removed' ? FileMinus2 : FilePen;
   return (
     <div
@@ -212,7 +215,7 @@ function FileHeader({
       </span>
       {count !== undefined && <span className="tabular text-2xs text-fg-3">{count}</span>}
       <Badge tone={state === 'new' ? 'success' : state === 'removed' ? 'error' : 'outline'}>
-        {state === 'modified' ? 'modified' : state}
+        {common(state === 'new' ? 'file.new' : state === 'removed' ? 'file.removed' : 'file.modified')}
       </Badge>
     </div>
   );

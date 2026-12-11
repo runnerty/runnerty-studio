@@ -7,27 +7,30 @@ import {
   type ProcessReference,
   type ReferenceKind
 } from '../../../shared/model/index.ts';
+import { useT } from '../../i18n/index.ts';
+import type { MessageKey } from '../../i18n/index.ts';
 import { Button, Dialog, Input, toast } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection } from '../chain-editor/selection.ts';
 import { confirmProjectChange } from '../changes/index.ts';
 
-const KIND: Record<ReferenceKind, string> = {
-  depends_process: 'dependency',
-  'for_each.from': 'for_each from',
-  expression: 'expression',
-  depends_chains: 'chain dependency',
-  'test-simulate': 'test: simulate',
-  'test-expect-process': 'test: expected process',
-  'test-expect-rows': 'test: expected rows',
-  'test-row-process': 'test: row process',
-  'test-chain': 'test: chain',
-  'test-notification': 'test: notification'
-};
+const KIND = {
+  depends_process: 'reference.dependency',
+  'for_each.from': 'reference.forEachFrom',
+  expression: 'reference.expression',
+  depends_chains: 'reference.chainDependency',
+  'test-simulate': 'reference.testSimulate',
+  'test-expect-process': 'reference.testExpectProcess',
+  'test-expect-rows': 'reference.testExpectRows',
+  'test-row-process': 'reference.testRowProcess',
+  'test-chain': 'reference.testChain',
+  'test-notification': 'reference.testNotification'
+} as const satisfies Record<ReferenceKind, MessageKey<'inspector'>>;
 
 /** References as a list: file:line, what kind, what is written. */
 export function ReferenceList({ references }: { references: ProcessReference[] }) {
-  if (references.length === 0) return <p className="text-xs text-fg-3">No references.</p>;
+  const t = useT('inspector');
+  if (references.length === 0) return <p className="text-xs text-fg-3">{t('references.none')}</p>;
   return (
     <ul className="flex flex-col overflow-hidden rounded-control border border-line">
       {references.map(reference => (
@@ -39,7 +42,7 @@ export function ReferenceList({ references }: { references: ProcessReference[] }
             <code className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-fg">
               {reference.fileId}:{reference.line}
             </code>
-            <span className="shrink-0 text-2xs text-fg-3">{KIND[reference.kind]}</span>
+            <span className="shrink-0 text-2xs text-fg-3">{t(KIND[reference.kind])}</span>
           </div>
           <code className="truncate font-mono text-2xs text-fg-2">
             {reference.from ? `${reference.from} · ` : ''}
@@ -69,6 +72,8 @@ export function RenameDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useT('inspector');
+  const common = useT('common');
   const [text, setText] = useState(currentId);
   const [error, setError] = useState<string | null>(null);
   const references = useMemo(
@@ -92,8 +97,8 @@ export function RenameDialog({
     }
     close();
     const applied = await confirmProjectChange(result, {
-      title: `Rename ${currentId} to ${next}`,
-      confirmLabel: 'Rename'
+      title: t('rename.to', { from: currentId, to: next }),
+      confirmLabel: common('action.rename')
     });
     if (applied?.key) useEditorSelection.getState().select(chainId, { kind: 'node', key: applied.key });
   };
@@ -102,15 +107,15 @@ export function RenameDialog({
     <Dialog
       open={open}
       onOpenChange={value => (value ? onOpenChange(true) : close())}
-      title={`Rename ${currentId}`}
-      description="Everything that names it is renamed with it: this chain, other chains and the tests."
+      title={t('header.rename', { id: currentId })}
+      description={t('rename.description')}
       icon={<PenLine />}
       size="md"
       footer={
         <>
-          <Button onClick={close}>Cancel</Button>
+          <Button onClick={close}>{common('action.cancel')}</Button>
           <Button variant="primary" onClick={() => void check()} disabled={next === '' || next === currentId}>
-            Continue
+            {common('action.continue')}
           </Button>
         </>
       }
@@ -124,7 +129,7 @@ export function RenameDialog({
           }}
         >
           <label htmlFor="rename-process" className="text-xs font-medium text-fg-2">
-            New id
+            {t('rename.newId')}
           </label>
           <Input
             id="rename-process"
@@ -142,8 +147,11 @@ export function RenameDialog({
         <div className="flex flex-col gap-1.5">
           <p className="text-xs text-fg-3">
             {references.length === 0
-              ? `Nothing else names ${currentId}.`
-              : `${references.length} ${references.length === 1 ? 'place names' : 'places name'} it, in ${files} ${files === 1 ? 'file' : 'files'}. Continue shows each change before it is made.`}
+              ? t('rename.nothing', { id: currentId })
+              : t('rename.summary', {
+                  places: t('rename.places', { count: references.length }),
+                  files: common('count.files', { count: files })
+                })}
           </p>
           {references.length > 0 && <ReferenceList references={references} />}
         </div>
@@ -166,6 +174,8 @@ export function DeleteDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useT('inspector');
+  const common = useT('common');
   const preview = useMemo(
     () => (open ? deleteProcess(editor.doc, nodeKey, editor.project) : null),
     [open, editor.doc, nodeKey, editor.project]
@@ -178,13 +188,13 @@ export function DeleteDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={`Delete ${currentId || nodeKey}?`}
-      description="Dependencies on it in this chain are removed with it. Expressions and other files are not rewritten."
+      title={t('delete.title', { id: currentId || nodeKey })}
+      description={t('delete.description')}
       icon={<Trash2 />}
       tone="error"
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={() => onOpenChange(false)}>{common('action.cancel')}</Button>
           <Button
             variant="danger"
             disabled={!preview?.ok || !editor.writable}
@@ -198,7 +208,7 @@ export function DeleteDialog({
               if (remaining.length > 0) {
                 toast({
                   tone: 'warning',
-                  title: `${preview.summary} ${remaining.length} ${remaining.length === 1 ? 'reference remains' : 'references remain'}`,
+                  title: t('delete.remaining', { summary: preview.summary, count: remaining.length }),
                   description: (
                     <ul className="mt-1 flex flex-col gap-0.5 font-mono text-2xs">
                       {remaining.slice(0, 8).map(reference => (
@@ -206,7 +216,7 @@ export function DeleteDialog({
                           {reference.fileId}:{reference.line} {reference.text}
                         </li>
                       ))}
-                      {remaining.length > 8 && <li>and {remaining.length - 8} more</li>}
+                      {remaining.length > 8 && <li>{t('delete.more', { number: remaining.length - 8 })}</li>}
                     </ul>
                   ),
                   duration: 12_000
@@ -214,14 +224,14 @@ export function DeleteDialog({
               } else toast({ tone: 'success', title: preview.summary });
             }}
           >
-            Delete
+            {common('action.delete')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-2">
         {preview && !preview.ok && <p className="text-xs text-error">{preview.message}</p>}
-        <p className="text-xs text-fg-3">References to {currentId || nodeKey}:</p>
+        <p className="text-xs text-fg-3">{t('delete.references', { id: currentId || nodeKey })}</p>
         <ReferenceList references={references} />
       </div>
     </Dialog>

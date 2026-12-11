@@ -13,6 +13,7 @@ import type { EngineWatch, ProcessRunState, WatchedChain } from '../../../shared
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
 import { errorMessage } from '../../client/client.ts';
+import { useT } from '../../i18n/index.ts';
 import {
   Badge,
   Button,
@@ -42,6 +43,10 @@ import { reasonText } from '../run/ProcessesView.tsx';
 import { ago, chainStatusView, mapWatchedProcess, socketProblem, urlProblem, watchOverlay } from './model.ts';
 import { useWatchStore } from './store.ts';
 
+const code = (text: ReactNode) => <span className="font-mono text-fg-2">{text}</span>;
+const strong = (text: ReactNode) => <strong className="font-medium text-fg">{text}</strong>;
+const value = (text: ReactNode) => <span className="tabular text-fg-2">{text}</span>;
+
 /** How often the page asks the server for the watch while it is connected (the time of the last read moves). */
 const REFRESH_MS = 2000;
 /** A read older than this is said to be late. */
@@ -55,6 +60,7 @@ type AddressKind = 'url' | 'socket';
 let lastUser = '';
 
 function ConnectForm({ previous }: { previous?: string }) {
+  const t = useT('watch');
   const startsAsSocket = previous?.startsWith('/') === true;
   const [kind, setKind] = useState<AddressKind>(startsAsSocket ? 'socket' : 'url');
   const [url, setUrl] = useState(!startsAsSocket && previous ? previous : 'http://127.0.0.1:3456');
@@ -67,7 +73,7 @@ function ConnectForm({ previous }: { previous?: string }) {
   const passwordRef = useRef<HTMLInputElement>(null);
 
   const addressError = kind === 'url' ? urlProblem(url) : socketProblem(socket);
-  const missing = !user.trim() ? 'Write the user.' : !password ? 'Write the password.' : null;
+  const missing = !user.trim() ? t('form.user.missing') : !password ? t('form.password.missing') : null;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -89,7 +95,7 @@ function ConnectForm({ previous }: { previous?: string }) {
             : { socketPath: socket.trim(), user: user.trim(), password: secret }
         );
       // A refused login comes back as a watch that is not connected, with its error: the page says it above.
-      if (!watch.connected && !watch.error) setFailure('The instance did not accept the connection.');
+      if (!watch.connected && !watch.error) setFailure(t('form.refused'));
     } catch (error) {
       setFailure(errorMessage(error));
     } finally {
@@ -100,23 +106,23 @@ function ConnectForm({ previous }: { previous?: string }) {
   return (
     <form onSubmit={event => void submit(event)} autoComplete="off" noValidate className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-fg-2">Address of its API</span>
+        <span className="text-xs font-medium text-fg-2">{t('form.address')}</span>
         <SegmentedControl
-          label="Kind of address"
+          label={t('form.kind')}
           value={kind}
           onValueChange={setKind}
           options={[
-            { value: 'url', label: 'Local URL' },
-            { value: 'socket', label: 'Unix socket' }
+            { value: 'url', label: t('form.kind.url') },
+            { value: 'socket', label: t('form.kind.socket') }
           ]}
           className="self-start"
         />
       </div>
       {kind === 'url' ? (
         <Field
-          label="URL"
+          label={t('form.url')}
           error={touched ? (addressError ?? undefined) : undefined}
-          hint="http(s) on 127.0.0.1, localhost or [::1], with the port of general.api and its base path if it has one. Only this machine: the Studio never reaches other hosts, so nothing it reads or sends leaves this computer."
+          hint={t('form.url.hint')}
         >
           {({ id, describedBy, invalid }) => (
             <Input
@@ -135,9 +141,9 @@ function ConnectForm({ previous }: { previous?: string }) {
         </Field>
       ) : (
         <Field
-          label="Socket path"
+          label={t('form.socket')}
           error={touched ? (socketProblem(socket) ?? undefined) : undefined}
-          hint="The unix_socket of general.api, as an absolute path. A socket is on this machine by nature: the Studio never reaches other hosts."
+          hint={t('form.socket.hint')}
         >
           {({ id, describedBy, invalid }) => (
             <Input
@@ -145,7 +151,7 @@ function ConnectForm({ previous }: { previous?: string }) {
               mono
               value={socket}
               onChange={event => setSocket(event.target.value)}
-              placeholder="/path/to/runnerty-api.sock"
+              placeholder={t('form.socket.placeholder')}
               aria-describedby={describedBy}
               aria-invalid={invalid || undefined}
               aria-required="true"
@@ -156,7 +162,7 @@ function ConnectForm({ previous }: { previous?: string }) {
         </Field>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <Field label="User" error={touched && !user.trim() ? 'Write the user.' : undefined}>
+        <Field label={t('form.user')} error={touched && !user.trim() ? t('form.user.missing') : undefined}>
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -170,7 +176,10 @@ function ConnectForm({ previous }: { previous?: string }) {
             />
           )}
         </Field>
-        <Field label="Password" error={touched && !password && !busy ? 'Write the password.' : undefined}>
+        <Field
+          label={t('form.password')}
+          error={touched && !password && !busy ? t('form.password.missing') : undefined}
+        >
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}
@@ -188,11 +197,7 @@ function ConnectForm({ previous }: { previous?: string }) {
       </div>
       <p className="flex items-start gap-2 text-2xs leading-4 text-fg-3">
         <Info className="mt-px size-3 shrink-0 text-fg-4" />
-        <span>
-          The instance needs <span className="font-mono text-fg-2">general.api</span> with users in its config. The
-          password is used once, by the Studio server, to get a token from the instance: it is not stored anywhere, and
-          this field is emptied as soon as it is sent.
-        </span>
+        <span>{t.rich('form.note', { code })}</span>
       </p>
       {failure && (
         <p role="alert" className="rounded-control border border-line bg-error-soft px-3 py-2 text-xs text-error">
@@ -201,7 +206,7 @@ function ConnectForm({ previous }: { previous?: string }) {
       )}
       <div className="flex justify-end">
         <Button type="submit" variant="primary" icon={<PlugZap />} loading={busy}>
-          Connect
+          {t('form.connect')}
         </Button>
       </div>
     </form>
@@ -209,42 +214,34 @@ function ConnectForm({ previous }: { previous?: string }) {
 }
 
 function ReadOnlyNote({ className }: { className?: string }) {
+  const t = useT('watch');
   return (
     <ul className={cn('flex flex-col gap-2 text-xs text-fg-2', className)}>
       <li className="flex items-start gap-2">
         <Eye className="mt-0.5 size-3.5 shrink-0 text-fg-3" />
-        <span>
-          <strong className="font-medium text-fg">Read only.</strong> It does not start, stop, retry or change anything
-          on the instance: it reads the states its API reports, every 2 seconds.
-        </span>
+        <span>{t.rich('note.readOnly', { strong })}</span>
       </li>
       <li className="flex items-start gap-2">
         <Info className="mt-0.5 size-3.5 shrink-0 text-fg-3" />
-        <span>
-          Only states the engine reported are shown. A process its API does not list has no state; a status it does not
-          explain is unknown; once the connection is lost, nothing is shown as current.
-        </span>
+        <span>{t('note.states')}</span>
       </li>
       <li className="flex items-start gap-2">
         <Network className="mt-0.5 size-3.5 shrink-0 text-fg-3" />
-        <span>Chains of this project are drawn with their graph. A chain of another plan is listed without one.</span>
+        <span>{t('note.graph')}</span>
       </li>
     </ul>
   );
 }
 
 function ConnectCard({ watch }: { watch: EngineWatch | null }) {
+  const t = useT('watch');
   return (
     <Card>
-      <CardHeader
-        icon={<Cable />}
-        title="Connect to a running instance"
-        description="An instance of this project already running with its HTTP API, on this machine."
-      />
+      <CardHeader icon={<Cable />} title={t('connect.title')} description={t('connect.description')} />
       <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-8 border-t border-line px-4 py-4">
         <ConnectForm key={watch?.target ?? ''} previous={watch?.target} />
         <div className="flex flex-col gap-3 border-l border-line pl-8">
-          <span className="text-xs font-medium text-fg-2">What this is, and what it is not</span>
+          <span className="text-xs font-medium text-fg-2">{t('connect.about')}</span>
           <ReadOnlyNote />
         </div>
       </div>
@@ -253,6 +250,8 @@ function ConnectCard({ watch }: { watch: EngineWatch | null }) {
 }
 
 function LostBanner({ watch }: { watch: EngineWatch }) {
+  const t = useT('watch');
+  const count = watch.chains.length;
   return (
     <div
       role="alert"
@@ -261,15 +260,19 @@ function LostBanner({ watch }: { watch: EngineWatch }) {
       <Unplug className="mt-px size-3.5 shrink-0 text-warning" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span>
-          <strong className="font-medium text-fg">Not connected{watch.target ? ` to ${watch.target}` : ''}.</strong>{' '}
+          <strong className="font-medium text-fg">
+            {watch.target ? t('lost.titleTo', { target: watch.target }) : t('lost.title')}
+          </strong>{' '}
           {watch.error}
         </span>
         <span className="text-fg-3">
-          {watch.readAt ? `Last read at ${clock(watch.readAt)}. ` : ''}
-          {watch.chains.length
-            ? `The ${watch.chains.length} chain${watch.chains.length === 1 ? '' : 's'} it had are not shown: their states are no longer current.`
-            : ''}{' '}
-          Connect again below: the password is asked again, as it is never kept.
+          {[
+            watch.readAt ? t('lost.lastRead', { time: clock(watch.readAt) }) : '',
+            count ? t('lost.chains', { count }) : '',
+            t('lost.again')
+          ]
+            .filter(Boolean)
+            .join(' ')}
         </span>
       </div>
     </div>
@@ -279,6 +282,8 @@ function LostBanner({ watch }: { watch: EngineWatch }) {
 // ───────────────────────────── Connected ─────────────────────────────
 
 function ConnectedBar({ watch }: { watch: EngineWatch }) {
+  const t = useT('watch');
+  const common = useT('common');
   const now = useNow(true);
   const since = ago(watch.readAt, now);
   const late = watch.readAt ? (now - Date.parse(watch.readAt)) / 1000 > LATE_S : true;
@@ -287,19 +292,17 @@ function ConnectedBar({ watch }: { watch: EngineWatch }) {
     <Card className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
       <span className="flex items-center gap-2 text-xs text-fg-2">
         <StatusDot status="running" label={null} size="sm" />
-        <span>Connected to</span>
+        <span>{t('bar.connectedTo')}</span>
         <span className="font-mono text-[11.5px] text-fg">{watch.target}</span>
       </span>
       <span className={cn('tabular flex items-center gap-1.5 text-xs', late ? 'text-warning' : 'text-fg-3')}>
         <RefreshCw className="size-3" />
-        {since ? `read ${since} ago` : 'not read yet'}
-        {late && since ? ' · the states may not be current' : ''}
+        {since ? t('bar.read', { time: since }) : t('bar.notRead')}
+        {late && since ? ` · ${t('bar.late')}` : ''}
       </span>
-      <span className="text-xs text-fg-3">
-        {watch.chains.length} chain{watch.chains.length === 1 ? '' : 's'}
-      </span>
+      <span className="text-xs text-fg-3">{common('count.chains', { count: watch.chains.length })}</span>
       <Badge tone="outline" icon={<Eye />}>
-        read only
+        {t('bar.readOnly')}
       </Badge>
       <div className="flex-1" />
       <Button
@@ -314,7 +317,7 @@ function ConnectedBar({ watch }: { watch: EngineWatch }) {
             .finally(() => setBusy(false));
         }}
       >
-        Disconnect
+        {t('bar.disconnect')}
       </Button>
     </Card>
   );
@@ -340,15 +343,17 @@ function rowsOf(id: string, known: Set<string>): { chain: string; process: strin
 }
 
 function ChainList({ chains, selected }: { chains: WatchedChain[]; selected: string | undefined }) {
+  const t = useT('watch');
+  const common = useT('common');
   const project = useChains();
   const known = useMemo(() => new Set(project.map(chain => chain.id)), [project]);
   return (
     <Card className="flex min-h-0 flex-col overflow-hidden">
-      <CardHeader title="Chains" description="As its API reports them, in its order." />
+      <CardHeader title={t('chains.title')} description={t('chains.description')} />
       {chains.length === 0 ? (
-        <p className="border-t border-line px-4 py-3 text-xs text-fg-3">The instance reports no chains.</p>
+        <p className="border-t border-line px-4 py-3 text-xs text-fg-3">{t('chains.none')}</p>
       ) : (
-        <ul className="min-h-0 overflow-auto border-t border-line" aria-label="Chains of the instance">
+        <ul className="min-h-0 overflow-auto border-t border-line" aria-label={t('chains.label')}>
           {chains.map(chain => {
             const rows = rowsOf(chain.id, known);
             const inProject = known.has(chain.id);
@@ -370,13 +375,15 @@ function ChainList({ chains, selected }: { chains: WatchedChain[]; selected: str
                   <span className="flex min-w-0 items-center gap-2 text-2xs text-fg-3">
                     <span className="min-w-0 flex-1 truncate">
                       {rows
-                        ? `Rows of ${rows.chain} › ${rows.process}`
+                        ? t('chains.rowsOf', { chain: rows.chain, process: rows.process })
                         : !inProject
-                          ? 'Not in this project'
-                          : (chain.name ?? `${chain.processes.length} processes`)}
+                          ? t('chains.notInProject')
+                          : (chain.name ?? common('count.processes', { count: chain.processes.length }))}
                     </span>
                     <span className="tabular shrink-0">
-                      {chain.started_at ? `started ${clock(chain.started_at)}` : 'not started'}
+                      {chain.started_at
+                        ? t('chains.started', { time: clock(chain.started_at) })
+                        : t('chains.notStarted')}
                     </span>
                   </span>
                 </a>
@@ -434,19 +441,20 @@ function processRows(chain: WatchedChain, graphIds: string[] | null): ProcessRow
 }
 
 function ProcessTable({ chain, graphIds }: { chain: WatchedChain; graphIds: string[] | null }) {
+  const t = useT('watch');
   const rows = useMemo(() => processRows(chain, graphIds), [chain, graphIds]);
   const now = Date.now();
-  if (!rows.length) return <p className="px-4 py-3 text-xs text-fg-3">The API lists no processes for this chain.</p>;
+  if (!rows.length) return <p className="px-4 py-3 text-xs text-fg-3">{t('processes.none')}</p>;
   return (
-    <Table aria-label={`Processes of ${chain.id}`}>
+    <Table aria-label={t('processes.label', { chain: chain.id })}>
       <THead>
         <tr>
-          <Th>Process</Th>
-          <Th>Engine says</Th>
-          <Th>Shown as</Th>
-          <Th>Started</Th>
-          <Th>Duration</Th>
-          <Th>Why</Th>
+          <Th>{t('col.process')}</Th>
+          <Th>{t('col.engine')}</Th>
+          <Th>{t('col.shown')}</Th>
+          <Th>{t('col.started')}</Th>
+          <Th>{t('col.duration')}</Th>
+          <Th>{t('col.why')}</Th>
         </tr>
       </THead>
       <TBody>
@@ -454,19 +462,17 @@ function ProcessTable({ chain, graphIds }: { chain: WatchedChain; graphIds: stri
           <Tr key={row.id}>
             <Td mono className="text-fg">
               {row.id}
-              {!row.inGraph && (
-                <span className="ml-2 font-sans text-2xs text-fg-3">not in the chain as it is here</span>
-              )}
+              {!row.inGraph && <span className="ml-2 font-sans text-2xs text-fg-3">{t('processes.notInChain')}</span>}
             </Td>
             <Td mono>{row.engine ?? <span className="text-fg-3">—</span>}</Td>
             <Td>
               {row.state ? (
                 <span className="flex items-center gap-1.5">
                   <StatusDot status={row.state.status} label={null} size="xs" />
-                  {processStatusLabel[row.state.status]}
+                  {processStatusLabel(row.state.status)}
                 </span>
               ) : (
-                <span className="text-fg-3">No state</span>
+                <span className="text-fg-3">{t('processes.noState')}</span>
               )}
             </Td>
             <Td className="tabular whitespace-nowrap">{clock(row.state?.startedAt)}</Td>
@@ -476,7 +482,7 @@ function ProcessTable({ chain, graphIds }: { chain: WatchedChain; graphIds: stri
                 : '—'}
             </Td>
             <Td className="max-w-[320px] truncate text-fg-3">
-              {row.state ? (reasonText(row.state.reason) ?? '—') : 'Its API did not list this process.'}
+              {row.state ? (reasonText(row.state.reason) ?? '—') : t('processes.notListed')}
             </Td>
           </Tr>
         ))}
@@ -486,6 +492,7 @@ function ProcessTable({ chain, graphIds }: { chain: WatchedChain; graphIds: stri
 }
 
 function ChainDetail({ chain }: { chain: WatchedChain }) {
+  const t = useT('watch');
   const editor = useChainEditor(chain.id);
   const graph = editor?.graph ?? null;
   const overlay = useMemo(() => (graph ? watchOverlay(chain, graph) : null), [chain, graph]);
@@ -501,23 +508,19 @@ function ChainDetail({ chain }: { chain: WatchedChain }) {
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className="truncate font-mono text-[13px] font-semibold text-fg">{chain.id}</span>
           <ChainStatusPill chain={chain} />
-          <span className="text-xs text-fg-3">
-            engine status <span className="font-mono text-fg-2">{chain.status}</span>
-          </span>
+          <span className="text-xs text-fg-3">{t.rich('detail.engineStatus', { status: chain.status, code })}</span>
           {chain.started_at && (
             <span className="text-xs text-fg-3">
-              Started <span className="tabular text-fg-2">{clock(chain.started_at)}</span>
+              {t.rich('detail.started', { time: clock(chain.started_at), value })}
             </span>
           )}
           {chain.ended_at && (
-            <span className="text-xs text-fg-3">
-              Ended <span className="tabular text-fg-2">{clock(chain.ended_at)}</span>
-            </span>
+            <span className="text-xs text-fg-3">{t.rich('detail.ended', { time: clock(chain.ended_at), value })}</span>
           )}
           <div className="flex-1" />
           {editor && (
             <Button size="sm" icon={<Network />} onClick={() => navigate(paths.chain(chain.id))}>
-              Open chain
+              {t('detail.openChain')}
             </Button>
           )}
         </div>
@@ -528,29 +531,26 @@ function ChainDetail({ chain }: { chain: WatchedChain }) {
       <Card className="relative h-[440px] overflow-hidden">
         {editor && overlay ? (
           <div className="h-full">
-            <CanvasBoundary fallback={<EmptyState compact icon={<Network />} title="The graph could not be drawn" />}>
+            <CanvasBoundary fallback={<EmptyState compact icon={<Network />} title={t('detail.graphFailed')} />}>
               <ChainCanvas chainId={chain.id} readOnly overlay={overlay} overlayNote={null} />
             </CanvasBoundary>
             <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-control border border-line bg-card/90 px-2.5 py-1 text-2xs text-fg-3">
               <Eye className="size-3" />
-              States read from the instance · the chain as it is in this project
-              {unlisted > 0 && ` · ${unlisted} process${unlisted === 1 ? '' : 'es'} not listed by its API: no state`}
+              {t('detail.canvasNote')}
+              {unlisted > 0 && ` · ${t('detail.unlisted', { count: unlisted })}`}
             </div>
           </div>
         ) : (
           <EmptyState
             icon={<Network />}
-            title="Not in this project"
-            description={`The instance runs a chain ${chain.id} that this project's plan does not have (another plan, or the rows of a for_each): its processes are listed below, without a graph.`}
+            title={t('chains.notInProject')}
+            description={t('detail.notInProject', { chain: chain.id })}
             className="h-full"
           />
         )}
       </Card>
       <Card className="overflow-hidden">
-        <CardHeader
-          title="Processes"
-          description="The engine's word for each process, and how the Studio shows it. Processes its API does not list have no state."
-        />
+        <CardHeader title={t('detail.processes')} description={t('detail.processes.description')} />
         <div className="border-t border-line">
           <ProcessTable chain={chain} graphIds={graphIds} />
         </div>
@@ -560,6 +560,7 @@ function ChainDetail({ chain }: { chain: WatchedChain }) {
 }
 
 function Connected({ watch, chain }: { watch: EngineWatch; chain: string | undefined }) {
+  const t = useT('watch');
   const selected = watch.chains.find(item => item.id === chain) ?? watch.chains[0];
   return (
     <>
@@ -570,7 +571,7 @@ function Connected({ watch, chain }: { watch: EngineWatch; chain: string | undef
           <ChainDetail chain={selected} />
         ) : (
           <Card>
-            <EmptyState icon={<Binoculars />} title="No chains" description="The instance reports no chains." />
+            <EmptyState icon={<Binoculars />} title={t('chains.noneTitle')} description={t('chains.none')} />
           </Card>
         )}
       </div>
@@ -581,6 +582,7 @@ function Connected({ watch, chain }: { watch: EngineWatch; chain: string | undef
 // ───────────────────────────── Page ─────────────────────────────
 
 export function WatchPage({ chain }: { chain?: string }) {
+  const t = useT('watch');
   const status = useWatchStore(s => s.status);
   const error = useWatchStore(s => s.error);
   const watch = useWatchStore(s => s.watch);
@@ -598,10 +600,7 @@ export function WatchPage({ chain }: { chain?: string }) {
 
   return (
     <Page>
-      <PageHeader
-        title="Watch"
-        description="A read-only view of an instance of this project that is already running, through its HTTP API."
-      />
+      <PageHeader title={t('page.title')} description={t('page.description')} />
       {status === 'idle' || (status === 'loading' && !watch) ? (
         <Card className="flex flex-col gap-2 p-4">
           <Skeleton className="h-8" />
@@ -612,9 +611,9 @@ export function WatchPage({ chain }: { chain?: string }) {
           <EmptyState
             tone="error"
             icon={<TriangleAlert />}
-            title="The watch could not be read"
+            title={t('page.loadFailed')}
             description={error}
-            actions={<Button onClick={() => void useWatchStore.getState().load()}>Try again</Button>}
+            actions={<Button onClick={() => void useWatchStore.getState().load()}>{t('page.tryAgain')}</Button>}
           />
         </Card>
       ) : connected && watch ? (

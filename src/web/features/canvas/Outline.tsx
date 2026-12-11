@@ -8,17 +8,17 @@ import { useId, useState } from 'react';
 import type { CSSProperties, DragEvent } from 'react';
 import { ListOrdered, Play, Plus, Repeat } from 'lucide-react';
 import { START_KEY, reorderProcess, type GraphNode } from '../../../shared/model/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { Button, StatusDot, cn } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts';
 import type { AddProcess } from './AddProcessMenu.tsx';
 import { AddProcessMenu } from './AddProcessMenu.tsx';
 import { useNodeIssues } from './decorations.ts';
-import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind } from './executors.ts';
+import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, executorLabel } from './executors.ts';
 import { runOperation, shiftResult } from './actions.ts';
 import { canvasCommands } from './state.ts';
 import { describeNode } from './a11y.ts';
-import { EXECUTOR_LABEL } from './executors.ts';
 import type { RunOverlay } from '../chain-editor/contracts.ts';
 
 /** The list a node can be reordered in (`processes` or the rows of a container) and its index there. */
@@ -29,9 +29,6 @@ function listOf(node: GraphNode): { list: string; index: number } | null {
   if (node.placement.kind === 'row') return { list: node.placement.container, index: node.placement.index };
   return null;
 }
-
-const REORDER_HINT =
-  'Drag (or Alt+↑ / Alt+↓) to change its place in the file. Only the order of the file changes: what runs when does not.';
 
 export function ChainOutline({
   editor,
@@ -45,6 +42,9 @@ export function ChainOutline({
   /** A run shown on the graph: each process says its state. */
   overlay?: RunOverlay | null;
 }) {
+  const t = useT('canvas');
+  const common = useT('common');
+  const reorderHint = t('outline.reorderHint');
   const descBase = useId();
   const chainId = editor.chain.id ?? '';
   const graph = editor.graph;
@@ -68,7 +68,7 @@ export function ChainOutline({
   const reorder = (key: string, toIndex: number) => {
     const result = reorderProcess(editor.doc, key, toIndex);
     if (result.ok && result.edits.length === 0) return;
-    runOperation(editor, result, { label: `Reorder ${key.split('/').pop()} in the file` });
+    runOperation(editor, result, { label: t('undo.reorder', { id: key.split('/').pop() ?? key }) });
   };
   const onDragOver = (event: DragEvent, node: GraphNode) => {
     const at = listOf(node);
@@ -93,13 +93,13 @@ export function ChainOutline({
 
   let sequenceShown = false;
   return (
-    <nav aria-label="Outline" className="flex h-full flex-col">
+    <nav aria-label={t('outline.title')} data-outline="" className="flex h-full flex-col">
       <div className="flex items-center justify-between px-3.5 pt-3 pb-2">
-        <h2 className="text-xs font-semibold text-fg">Outline</h2>
+        <h2 className="text-xs font-semibold text-fg">{t('outline.title')}</h2>
         <span className="tabular text-2xs text-fg-3">{count}</span>
       </div>
       <ul
-        aria-label={`Processes of ${chainId}`}
+        aria-label={t('outline.processesOf', { chain: chainId })}
         className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-1.5 pb-2"
       >
         {graph.nodes.map((node, index) => {
@@ -109,7 +109,7 @@ export function ChainOutline({
             graph,
             issues: issues.get(node.key),
             run: overlay?.nodes[node.key],
-            executorLabel: execKind ? `${EXECUTOR_LABEL[execKind]} executor` : undefined
+            executorLabel: execKind ? executorLabel(execKind) : undefined
           });
           const issue = issues.get(node.key);
           const active = selectedKey === node.key;
@@ -119,7 +119,7 @@ export function ChainOutline({
             items.push(
               <li key="@sequence" className="flex h-7 items-center gap-2 px-2 text-2xs font-medium text-fg-3">
                 <ListOrdered className="size-3.5" aria-hidden="true" />
-                Sequence · {steps.length} steps
+                {t('outline.sequence', { count: steps.length })}
               </li>
             );
           }
@@ -133,17 +133,17 @@ export function ChainOutline({
                 <Play />
               </span>
             );
-            label = 'Start';
+            label = t('node.start');
             trailing =
               node.rows.length !== 1
-                ? `${node.rows.length} starts`
+                ? t('outline.starts', { count: node.rows.length })
                 : node.rows[0].kind === 'trigger'
                   ? node.rows[0].text.startsWith('schedule')
-                    ? 'schedule'
-                    : 'trigger'
+                    ? t('outline.schedule')
+                    : t('outline.trigger')
                   : node.rows[0].kind === 'after-chain'
-                    ? 'after chain'
-                    : 'on demand';
+                    ? t('outline.afterChain')
+                    : t('outline.onDemand');
           } else if (node.kind === 'container') {
             icon = (
               <span className="rs-outline-icon text-cyan">
@@ -151,7 +151,7 @@ export function ChainOutline({
               </span>
             );
             label = node.id;
-            trailing = `${node.children.length} per row`;
+            trailing = t('outline.perRowCount', { count: node.children.length });
           } else {
             const kind = executorKind(node.executor?.type, node.executor?.id);
             const Icon = EXECUTOR_ICON[kind];
@@ -160,8 +160,8 @@ export function ChainOutline({
                 <Icon />
               </span>
             );
-            label = node.id || '(no id)';
-            trailing = node.perRow ? 'per row' : node.executor?.id;
+            label = node.id || t('node.noId');
+            trailing = node.perRow ? t('outline.perRow') : node.executor?.id;
             if (node.parent || node.placement.kind === 'sequence') depth = 1;
           }
           const place = editable ? listOf(node) : null;
@@ -185,7 +185,7 @@ export function ChainOutline({
               <button
                 type="button"
                 draggable={Boolean(place)}
-                title={place ? REORDER_HINT : undefined}
+                title={place ? reorderHint : undefined}
                 onDragStart={event => {
                   if (!place) return;
                   event.dataTransfer.effectAllowed = 'move';
@@ -206,12 +206,12 @@ export function ChainOutline({
                     event.preventDefault();
                     const result = shiftResult(editor, node.key, event.key === 'ArrowUp' ? -1 : 1);
                     if (result)
-                      runOperation(editor, result, { label: `Reorder ${node.key.split('/').pop()} in the file` });
+                      runOperation(editor, result, {
+                        label: t('undo.reorder', { id: node.key.split('/').pop() ?? node.key })
+                      });
                     const key = node.key;
                     requestAnimationFrame(() =>
-                      document
-                        .querySelector<HTMLElement>(`nav[aria-label="Outline"] [data-key="${CSS.escape(key)}"]`)
-                        ?.focus()
+                      document.querySelector<HTMLElement>(`nav[data-outline] [data-key="${CSS.escape(key)}"]`)?.focus()
                     );
                   }
                 }}
@@ -227,20 +227,20 @@ export function ChainOutline({
               >
                 {node.kind === 'process' && node.step !== undefined && (
                   <span className="tabular w-3 shrink-0 text-right text-[10.5px] text-fg-3">
-                    <span className="sr-only">Step </span>
+                    <span className="sr-only">{t('block.stepPrefix')} </span>
                     {node.step}
                   </span>
                 )}
                 {icon}
                 <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">{label}</span>
                 {issue ? (
-                  <StatusDot status={issue.level} label={`${issue.messages.length} problem(s)`} />
+                  <StatusDot status={issue.level} label={common('count.problems', { count: issue.messages.length })} />
                 ) : (
                   trailing && <span className="max-w-20 truncate text-[10.5px] text-fg-3">{trailing}</span>
                 )}
                 <span id={descId} hidden>
                   {description}
-                  {place ? ` ${REORDER_HINT}` : ''}
+                  {place ? ` ${reorderHint}` : ''}
                 </span>
               </button>
             </li>
@@ -252,13 +252,13 @@ export function ChainOutline({
         <div className="flex flex-col gap-1.5 border-t border-line p-2">
           <AddProcessMenu adder={adder} anchor={{ kind: 'chain' }} side="right" align="end">
             <Button size="sm" icon={<Plus />} className="w-full justify-start">
-              Add process
+              {t('outline.addProcess')}
             </Button>
           </AddProcessMenu>
           {steps.length > 0 && (
-            <AddProcessMenu adder={adder} anchor={{ kind: 'step' }} side="right" align="end" title="Add a step with">
+            <AddProcessMenu adder={adder} anchor={{ kind: 'step' }} side="right" align="end" title={t('add.stepTitle')}>
               <Button size="sm" variant="subtle" icon={<ListOrdered />} className="w-full justify-start">
-                Add step
+                {t('outline.addStep')}
               </Button>
             </AddProcessMenu>
           )}

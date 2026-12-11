@@ -1,7 +1,8 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { isObject, parsePathString, type JsonPath } from '../../../../shared/jsonedit.ts';
-import type { StartNode } from '../../../../shared/model/index.ts';
+import type { StartNode, StartRow } from '../../../../shared/model/index.ts';
 import { PenLine } from 'lucide-react';
+import { getT, useT } from '../../../i18n/index.ts';
 import { Badge, Button, SegmentedControl, Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/index.ts';
 import { openRenameChain } from '../../chain-actions/actions.tsx';
 import type { ChainEditor } from '../../chain-editor/useChainEditor.ts';
@@ -64,6 +65,17 @@ const DEFAULT_KEYS = [
   'notificate_only_last_fail'
 ] as const;
 
+/** How a chain starts, in words: a trigger as the model writes it, "after ORDERS", "on demand". */
+function startRowText(row: StartRow): string {
+  const t = getT('inspector');
+  if (row.kind === 'on-demand') return t('chain.onDemand');
+  if (row.kind === 'after-chain')
+    return row.process
+      ? t('chain.afterProcess', { chain: row.chain, process: row.process })
+      : t('chain.after', { chain: row.chain });
+  return row.text;
+}
+
 /** The chain itself (selection `chain` or the Start node). */
 export function ChainInspector({
   editor,
@@ -76,6 +88,7 @@ export function ChainInspector({
   focusPath: JsonPath | null;
   focusTick: number;
 }) {
+  const t = useT('inspector');
   const value = editor.chain.value ?? {};
   const diagnostics = useElementDiagnostics(editor, node);
   const envNames = useEnvNames();
@@ -97,7 +110,7 @@ export function ChainInspector({
   const root = useRef<HTMLDivElement>(null);
   useFocusField(root, focusPath, focusTick, tab);
   const errors = diagnostics.filter(d => d.level === 'error').length;
-  const disabledReason = editor.writable ? undefined : (editor.file.readOnlyReason ?? 'This file is read only.');
+  const disabledReason = editor.writable ? undefined : (editor.file.readOnlyReason ?? t('readOnly'));
 
   return (
     <ElementProvider value={element}>
@@ -107,11 +120,11 @@ export function ChainInspector({
             <div className="flex shrink-0 flex-col gap-1 px-3.5 pt-3.5 pb-2.5">
               <div className="flex items-center gap-2">
                 <h2 className="min-w-0 truncate font-mono text-[13px] font-semibold text-fg">{editor.chain.id}</h2>
-                <Badge tone="outline">chain</Badge>
+                <Badge tone="outline">{t('chain.badge')}</Badge>
                 {errors > 0 && <Badge tone="error">{errors}</Badge>}
               </div>
               <p className="truncate text-2xs text-fg-3">
-                {node.rows.map(row => row.text).join(' · ')} · <span className="font-mono">{editor.file.id}</span>
+                {node.rows.map(startRowText).join(' · ')} · <span className="font-mono">{editor.file.id}</span>
               </p>
             </div>
             {disabledReason && <ReadOnlyNote reason={disabledReason} />}
@@ -119,19 +132,19 @@ export function ChainInspector({
               <TabsList
                 variant="line"
                 className="sticky top-0 z-10 shrink-0 gap-3 bg-card px-3.5"
-                aria-label="Sections"
+                aria-label={t('tabs.label')}
               >
-                <TabsTrigger value="general">General</TabsTrigger>
-                <TabsTrigger value="starts">Starts</TabsTrigger>
-                <TabsTrigger value="defaults">Defaults</TabsTrigger>
-                <TabsTrigger value="notify">Notify</TabsTrigger>
-                <TabsTrigger value="more">More</TabsTrigger>
-                <TabsTrigger value="json">JSON</TabsTrigger>
+                <TabsTrigger value="general">{t('tab.general')}</TabsTrigger>
+                <TabsTrigger value="starts">{t('tab.starts')}</TabsTrigger>
+                <TabsTrigger value="defaults">{t('tab.defaults')}</TabsTrigger>
+                <TabsTrigger value="notify">{t('tab.notify')}</TabsTrigger>
+                <TabsTrigger value="more">{t('tab.more')}</TabsTrigger>
+                <TabsTrigger value="json">{t('tab.json')}</TabsTrigger>
               </TabsList>
               <div className="min-h-0 flex-1 overflow-y-auto" data-inspector-scroll>
                 <TabsContent value="general">
                   {diagnostics.length > 0 && (
-                    <Section title="Problems">
+                    <Section title={t('problems.title')}>
                       {diagnostics.map(d => (
                         <DiagnosticNote
                           key={`${d.path}:${d.code}:${d.message}`}
@@ -145,7 +158,7 @@ export function ChainInspector({
                                     .select(editor.chain.id as string, { kind: 'chain' }, parsePathString(d.path))
                                 }
                               >
-                                Show {d.path}
+                                {t('problems.show', { path: d.path })}
                               </LinkButton>
                             ) : undefined
                           }
@@ -185,17 +198,15 @@ export function ChainInspector({
 }
 
 function GeneralSection() {
+  const t = useT('inspector');
+  const common = useT('common');
   const { editor, value, set } = useElement();
   const { disabled } = useFormEnv();
   const queues = useId();
   const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : undefined);
   return (
-    <Section title="Chain">
-      <FieldFrame
-        label="Id"
-        path={['id']}
-        help="Other chains and tests name it: Rename changes it everywhere, with a preview first."
-      >
+    <Section title={t('chain.title')}>
+      <FieldFrame label={t('chain.id')} path={['id']} help={t('chain.idHelp')}>
         {() => (
           <div className="flex min-w-0 items-center gap-1.5">
             <code className="min-w-0 flex-1 truncate rounded-control border border-dashed border-line px-2.5 py-1.5 font-mono text-xs text-fg-2">
@@ -213,15 +224,15 @@ function GeneralSection() {
                 });
               }}
             >
-              Rename…
+              {t('chain.rename')}
             </Button>
           </div>
         )}
       </FieldFrame>
-      <FieldFrame label="Name" path={['name']}>
+      <FieldFrame label={t('field.name')} path={['name']}>
         {ids => (
           <TextWidget
-            label="Name"
+            label={t('field.name')}
             labelledBy={ids.labelId}
             value={text('name')}
             placeholder={editor.chain.id ?? ''}
@@ -231,21 +242,21 @@ function GeneralSection() {
         )}
       </FieldFrame>
       <div className="grid grid-cols-2 gap-3">
-        <FieldFrame label="Namespace" path={['namespace']} help="For runnerty -n.">
+        <FieldFrame label={t('chain.namespace')} path={['namespace']} help={t('chain.namespaceHelp')}>
           {ids => (
             <PlainInput
               id={ids.id}
               describedBy={ids.describedBy}
               value={text('namespace')}
-              placeholder="none"
+              placeholder={t('placeholder.noNamespace')}
               onChange={next => set(['namespace'], next)}
             />
           )}
         </FieldFrame>
-        <FieldFrame label="Exec id" path={['execId']} help="Own id per execution.">
+        <FieldFrame label={t('chain.execId')} path={['execId']} help={t('chain.execIdHelp')}>
           {ids => (
             <TextWidget
-              label="Exec id"
+              label={t('chain.execId')}
               labelledBy={ids.labelId}
               value={text('execId')}
               placeholder="@GETDATE(…)"
@@ -256,13 +267,13 @@ function GeneralSection() {
         </FieldFrame>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_92px] gap-3">
-        <FieldFrame label="Queue" path={['queue']}>
+        <FieldFrame label={t('field.queue')} path={['queue']}>
           {ids => (
             <>
               <PlainInput
                 id={ids.id}
                 value={text('queue')}
-                placeholder="none"
+                placeholder={t('placeholder.noQueue')}
                 list={queues}
                 onChange={next => set(['queue'], next)}
               />
@@ -270,11 +281,11 @@ function GeneralSection() {
             </>
           )}
         </FieldFrame>
-        <FieldFrame label="Priority" path={['priority']}>
+        <FieldFrame label={t('field.priority')} path={['priority']}>
           {ids => (
             <NumberWidget
               id={ids.id}
-              label="Priority"
+              label={t('field.priority')}
               value={value.priority}
               placeholder="0"
               fx={false}
@@ -284,11 +295,11 @@ function GeneralSection() {
         </FieldFrame>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <FieldFrame label="Chain retries" path={['retries']} help='Only with chain_action_on_fail "retry".'>
+        <FieldFrame label={t('chain.retries')} path={['retries']} help={t('chain.retriesHelp')}>
           {ids => (
             <NumberWidget
               id={ids.id}
-              label="Chain retries"
+              label={t('chain.retries')}
               value={value.retries}
               integer
               placeholder="0"
@@ -297,12 +308,12 @@ function GeneralSection() {
             />
           )}
         </FieldFrame>
-        <FieldFrame label="Retry delay" path={['retry_delay']}>
+        <FieldFrame label={t('field.retryDelay')} path={['retry_delay']}>
           {ids =>
             typeof value.retry_delay === 'number' ? (
               <NumberWidget
                 id={ids.id}
-                label="Retry delay"
+                label={t('field.retryDelay')}
                 value={value.retry_delay}
                 fx={false}
                 onChange={next => set(['retry_delay'], next)}
@@ -319,17 +330,13 @@ function GeneralSection() {
         </FieldFrame>
       </div>
       <FieldFrame
-        label="If asked while running"
+        label={t('chain.concurrence')}
         path={['ignore_on_concurrence']}
-        help={
-          value.ignore_on_concurrence === false
-            ? 'The new execution waits and runs afterwards, in order.'
-            : 'The new execution is discarded (the default).'
-        }
+        help={t(value.ignore_on_concurrence === false ? 'chain.concurrence.wait' : 'chain.concurrence.discard')}
       >
         {() => (
           <SegmentedControl
-            label="If asked while running"
+            label={t('chain.concurrence')}
             size="sm"
             fill
             value={
@@ -341,29 +348,24 @@ function GeneralSection() {
             }
             onValueChange={next => set(['ignore_on_concurrence'], next === 'default' ? undefined : next === 'discard')}
             options={[
-              { value: 'default', label: 'Default', disabled },
-              { value: 'discard', label: 'Discard', disabled },
-              { value: 'wait', label: 'Wait', disabled }
+              { value: 'default', label: t('chain.concurrence.default'), disabled },
+              { value: 'discard', label: t('chain.concurrence.discardOption'), disabled },
+              { value: 'wait', label: t('chain.concurrence.waitOption'), disabled }
             ]}
           />
         )}
       </FieldFrame>
-      <FieldFrame
-        label="Disabled"
-        path={['disable']}
-        help="A disabled chain is not loaded (a warning at start)."
-        inline
-      >
+      <FieldFrame label={t('chain.disabled')} path={['disable']} help={t('chain.disabledHelp')} inline>
         {() => (
           <SegmentedControl
-            label="Disabled"
+            label={t('chain.disabled')}
             size="sm"
             value={value.disable === true ? 'yes' : value.disable === false ? 'no' : 'default'}
             onValueChange={next => set(['disable'], next === 'default' ? undefined : next === 'yes')}
             options={[
-              { value: 'default', label: 'Default', disabled },
-              { value: 'yes', label: 'Yes', disabled },
-              { value: 'no', label: 'No', disabled }
+              { value: 'default', label: t('tri.default'), disabled },
+              { value: 'yes', label: common('word.yes'), disabled },
+              { value: 'no', label: common('word.no'), disabled }
             ]}
           />
         )}
@@ -373,29 +375,26 @@ function GeneralSection() {
 }
 
 function CustomValues() {
+  const t = useT('inspector');
   const { value, set } = useElement();
   const custom = value.custom_values;
   return (
-    <Section
-      title="Custom values"
-      path="custom_values"
-      description="Read with @GV(NAME); they may be expressions and override global values of the same name."
-    >
-      <FieldFrame label="Custom values" path={['custom_values']} deep labelHidden>
+    <Section title={t('custom.title')} path="custom_values" description={t('custom.description')}>
+      <FieldFrame label={t('custom.title')} path={['custom_values']} deep labelHidden>
         {() =>
           custom === undefined || isObject(custom) ? (
             <KeyValueWidget
               value={custom as Record<string, unknown> | undefined}
               onSet={(key, next) => set(['custom_values', key], next)}
-              onReplace={next => set(['custom_values'], next, 'Edit custom_values')}
-              keyLabel="Name"
-              valueLabel="Value"
-              addLabel="Add value"
+              onReplace={next => set(['custom_values'], next, t('undo.edit', { name: 'custom_values' }))}
+              keyLabel={t('field.name')}
+              valueLabel={t('field.value')}
+              addLabel={t('custom.add')}
               newKey="NAME"
-              empty="No custom values."
+              empty={t('custom.none')}
             />
           ) : (
-            <JsonWidget value={custom} label="Custom values" onChange={next => set(['custom_values'], next)} />
+            <JsonWidget value={custom} label={t('custom.title')} onChange={next => set(['custom_values'], next)} />
           )
         }
       </FieldFrame>
@@ -405,6 +404,7 @@ function CustomValues() {
 
 /** `defaults_processes`: the same Flow fields and notifications, inherited by every process that lacks them. */
 function DefaultsTab() {
+  const t = useT('inspector');
   const { editor, value } = useElement();
   const env = useFormEnv();
   const defaults = value.defaults_processes;
@@ -426,7 +426,7 @@ function DefaultsTab() {
   const others = Object.keys(object).filter(key => !([...DEFAULT_KEYS, 'notifications'] as string[]).includes(key));
   if (defaults !== undefined && !isObject(defaults)) {
     return (
-      <Section title="Defaults for processes">
+      <Section title={t('defaults.title')}>
         <JsonWidget
           value={defaults}
           label="defaults_processes"
@@ -439,10 +439,7 @@ function DefaultsTab() {
     <ElementProvider value={element}>
       <FormEnvProvider value={defaultsEnv}>
         <div className="px-3.5 pt-3">
-          <Muted>
-            Every process of the chain that does not declare one of these inherits it. Above them: defaults.process of
-            the config.
-          </Muted>
+          <Muted>{t('defaults.intro')}</Muted>
         </div>
         <FlowFields
           keys={DEFAULT_KEYS}
@@ -454,16 +451,16 @@ function DefaultsTab() {
           path={['notifications']}
           events={PROCESS_EVENTS}
           inherited={inheritedNotifications(editor.project, editor.chain.value, 'defaults')}
-          title="Notifications of every process"
+          title={t('defaults.notifications')}
         />
         {others.length > 0 && (
-          <Section title="Other defaults">
+          <Section title={t('defaults.others')}>
             <OtherProperties
               value={object}
               keys={others}
               path={[]}
               onSet={element.set}
-              label="Other defaults (JSON): output…"
+              label={t('defaults.othersLabel')}
             />
           </Section>
         )}
@@ -473,6 +470,7 @@ function DefaultsTab() {
 }
 
 function MoreTab({ otherKeys }: { otherKeys: string[] }) {
+  const t = useT('inspector');
   const { value, set } = useElement();
   const meta = value.meta;
   const legacy = ['iterable', 'input', 'max_parallel', 'abort_iteration_serie_on_error'].filter(
@@ -480,25 +478,23 @@ function MoreTab({ otherKeys }: { otherKeys: string[] }) {
   );
   return (
     <>
-      <Section
-        title="Meta"
-        path="meta"
-        description="Information for people and tools: author, team, criticality, contacts…"
-      >
+      <Section title="Meta" path="meta" description={t('meta.description')}>
         {meta === undefined || isObject(meta) ? (
           <SchemaForm
             schema={META_SCHEMA}
             hints={{
               order: ['author', 'team', 'criticality', 'contacts', 'fail_comments', 'max_expected_time', 'keywords'],
               fields: {
-                criticality: { label: 'Criticality' },
-                contacts: { label: 'Contacts', widget: 'json', help: '[{ "name", "email", "phone" }]' },
-                fail_comments: { label: 'What to do when it fails', widget: 'multiline', rows: 2 },
-                extra_id: { group: 'advanced' },
-                relaunchable: { group: 'advanced' },
-                input_keys: { group: 'advanced' },
-                keywords: { group: 'advanced' },
-                max_expected_time: { label: 'Max expected time', placeholder: '30m' }
+                author: { label: t('meta.author') },
+                team: { label: t('meta.team') },
+                criticality: { label: t('meta.criticality') },
+                contacts: { label: t('meta.contacts'), widget: 'json', help: '[{ "name", "email", "phone" }]' },
+                fail_comments: { label: t('meta.failComments'), widget: 'multiline', rows: 2 },
+                extra_id: { label: t('meta.extraId'), group: 'advanced' },
+                relaunchable: { label: t('meta.relaunchable'), group: 'advanced' },
+                input_keys: { label: t('meta.inputKeys'), group: 'advanced' },
+                keywords: { label: t('meta.keywords'), group: 'advanced' },
+                max_expected_time: { label: t('meta.maxExpectedTime'), placeholder: '30m' }
               }
             }}
             value={isObject(meta) ? meta : {}}
@@ -510,10 +506,7 @@ function MoreTab({ otherKeys }: { otherKeys: string[] }) {
         )}
       </Section>
       {legacy.length > 0 && (
-        <Section
-          title="Iterable chain (legacy)"
-          description="A chain that runs once per row of a process of another chain. Prefer for_each."
-        >
+        <Section title={t('legacy.title')} description={t('legacy.description')}>
           <OtherProperties
             value={value}
             keys={legacy}
@@ -523,12 +516,9 @@ function MoreTab({ otherKeys }: { otherKeys: string[] }) {
           />
         </Section>
       )}
-      <Section
-        title="Other properties"
-        description="runnerty.io and keys without a form of their own, kept as written."
-      >
+      <Section title={t('otherProperties.title')} description={t('more.othersDescription')}>
         {otherKeys.length === 0 ? (
-          <Muted>None.</Muted>
+          <Muted>{t('none.properties')}</Muted>
         ) : (
           <OtherProperties value={value} keys={otherKeys} path={[]} onSet={set} />
         )}

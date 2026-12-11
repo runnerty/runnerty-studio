@@ -21,7 +21,7 @@ import { countByLevel, diagnosticChain, useChains, useDiagnostics } from '../../
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
 import { DiagnosticList } from './DiagnosticList.tsx';
 import { FIX_ALL_CODES, fixAll, safeFixes } from './quickfix.tsx';
-import { plural } from '../../lib/format.ts';
+import { useT } from '../../i18n/index.ts';
 
 type LevelFilter = 'all' | DiagnosticLevel;
 type Grouping = 'file' | 'chain' | 'code';
@@ -36,7 +36,10 @@ interface Group {
   count: ReturnType<typeof countByLevel>;
 }
 
-const KIND_LABEL: Record<Group['kind'], string> = { file: 'File', chain: 'Chain', code: 'Kind' };
+const KIND_LABEL = { file: 'group.file', chain: 'group.chain', code: 'group.kind' } as const satisfies Record<
+  Group['kind'],
+  string
+>;
 
 /** Where clicking a diagnostic goes: the chain page with the process and path, or the config editor. */
 export function openDiagnostic(d: Diagnostic, chain: string | undefined, configFile: string | undefined): void {
@@ -51,6 +54,8 @@ function groupOf<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
 }
 
 export function ProblemsPage({ level }: { level?: string }) {
+  const t = useT('problems');
+  const common = useT('common');
   const status = useDocuments(s => s.status);
   const validation = useDocuments(s => s.validation);
   const docs = useDocuments(s => s.docs);
@@ -78,6 +83,7 @@ export function ProblemsPage({ level }: { level?: string }) {
       .filter(d => !onlyFixable || (fixes.get(d)?.length ?? 0) > 0)
       .sort(byLevel);
     const chainOf = (d: Diagnostic) => diagnosticChain(d, chains) ?? null;
+    const projectName = t('group.project');
     if (grouping === 'code') {
       return [...groupOf(visible, d => d.code).entries()]
         .sort(([, a], [, b]) => b.length - a.length)
@@ -91,7 +97,7 @@ export function ProblemsPage({ level }: { level?: string }) {
         }));
     }
     if (grouping === 'chain') {
-      return [...groupOf(visible, d => chainOf(d) ?? `\u0000${d.fileId ?? d.file ?? 'Project'}`).entries()].map(
+      return [...groupOf(visible, d => chainOf(d) ?? `\u0000${d.fileId ?? d.file ?? projectName}`).entries()].map(
         ([key, items]) => {
           const isChain = !key.startsWith('\u0000');
           return {
@@ -105,7 +111,7 @@ export function ProblemsPage({ level }: { level?: string }) {
         }
       );
     }
-    return [...groupOf(visible, d => d.fileId ?? d.file ?? 'Project').entries()].map(([file, items]) => ({
+    return [...groupOf(visible, d => d.fileId ?? d.file ?? projectName).entries()].map(([file, items]) => ({
       key: file,
       title: file,
       kind: 'file' as const,
@@ -117,21 +123,24 @@ export function ProblemsPage({ level }: { level?: string }) {
       items,
       count: countByLevel(items)
     }));
-  }, [diagnostics, filter, onlyFixable, fixes, chains, grouping]);
+  }, [diagnostics, filter, onlyFixable, fixes, chains, grouping, t]);
 
   const fixKind = (code: string, fixable: Diagnostic[]) => {
     const outcome = fixAll(fixable);
     if (!outcome.stopped)
       toast({
         tone: 'success',
-        title: `Fixed ${plural(outcome.applied, 'problem')} of ${code}`,
-        description: 'One undo step each. Nothing is written until you save.'
+        title: t('fix.allDone', { count: outcome.applied, code }),
+        description: t('fix.allDoneHint')
       });
     else
       toast({
         tone: 'warning',
-        title: `Fixed ${outcome.applied} of ${fixable.length}, then stopped`,
-        description: `${diagnosticWhere(outcome.stopped.diagnostic) || outcome.stopped.diagnostic.code}: ${outcome.stopped.message}`,
+        title: t('fix.stopped', { applied: outcome.applied, total: fixable.length }),
+        description: t('fix.stoppedAt', {
+          where: diagnosticWhere(outcome.stopped.diagnostic) || outcome.stopped.diagnostic.code,
+          message: outcome.stopped.message
+        }),
         duration: 12_000
       });
   };
@@ -139,43 +148,39 @@ export function ProblemsPage({ level }: { level?: string }) {
   return (
     <Page>
       <PageHeader
-        title="Problems"
-        description={
-          validation.ofDrafts
-            ? 'What runnerty validate finds in the project with your unsaved changes.'
-            : 'What runnerty validate finds in the project, by file, chain or kind.'
-        }
+        title={t('page.title')}
+        description={validation.ofDrafts ? t('page.descriptionDrafts') : t('page.description')}
         toolbar={
           <>
             <SegmentedControl
-              label="Level"
+              label={t('filter.level')}
               value={filter}
               onValueChange={v => navigate(paths.problems(v === 'all' ? undefined : v), { replace: true })}
               options={[
-                { value: 'all', label: `All ${diagnostics.length}` },
-                { value: 'error', label: `Errors ${counts.error}` },
-                { value: 'warning', label: `Warnings ${counts.warning}` },
-                { value: 'info', label: `Info ${counts.info}` }
+                { value: 'all', label: t('filter.all', { count: diagnostics.length }) },
+                { value: 'error', label: t('filter.errors', { count: counts.error }) },
+                { value: 'warning', label: t('filter.warnings', { count: counts.warning }) },
+                { value: 'info', label: t('filter.info', { count: counts.info }) }
               ]}
             />
             <SegmentedControl
-              label="Quick fix"
+              label={t('filter.quickFix')}
               value={onlyFixable ? 'fixable' : 'any'}
               onValueChange={v => setOnlyFixable(v === 'fixable')}
               options={[
-                { value: 'any', label: 'Any' },
-                { value: 'fixable', label: `Fixable ${fixableCount}` }
+                { value: 'any', label: t('filter.any') },
+                { value: 'fixable', label: t('filter.fixable', { count: fixableCount }) }
               ]}
             />
-            <span className="ml-auto text-2xs text-fg-3">Group by</span>
+            <span className="ml-auto text-2xs text-fg-3">{t('filter.groupBy')}</span>
             <SegmentedControl
-              label="Group by"
+              label={t('filter.groupBy')}
               value={grouping}
               onValueChange={setGrouping}
               options={[
-                { value: 'file', label: 'File' },
-                { value: 'chain', label: 'Chain' },
-                { value: 'code', label: 'Kind' }
+                { value: 'file', label: t('group.file') },
+                { value: 'chain', label: t('group.chain') },
+                { value: 'code', label: t('group.kind') }
               ]}
             />
           </>
@@ -184,11 +189,11 @@ export function ProblemsPage({ level }: { level?: string }) {
           <>
             {validation.status === 'pending' && (
               <span className="flex items-center gap-1.5 text-2xs text-fg-3" role="status">
-                <Spinner className="size-3" /> Checking
+                <Spinner className="size-3" /> {t('checking')}
               </span>
             )}
             <Button icon={<RefreshCw />} onClick={() => useDocuments.getState().validateNow()}>
-              Validate again
+              {t('validateAgain')}
             </Button>
           </>
         }
@@ -199,7 +204,7 @@ export function ProblemsPage({ level }: { level?: string }) {
           className="flex items-center gap-2.5 rounded-card border border-[color-mix(in_srgb,var(--rs-error)_30%,transparent)] bg-error-soft px-4 py-2.5 text-xs text-fg"
         >
           <TriangleAlert className="size-4 text-error" aria-hidden="true" />
-          runnerty validate could not run: {validation.error}. The list shows the last result.
+          {t('validateFailed', { error: validation.error })}
         </div>
       )}
       {status !== 'ready' || validation.status === 'idle' ? (
@@ -211,13 +216,9 @@ export function ProblemsPage({ level }: { level?: string }) {
         <Card>
           <EmptyState
             icon={<CheckCircle2 />}
-            title={diagnostics.length ? 'Nothing here' : 'No problems'}
+            title={diagnostics.length ? t('empty.filtered') : t('empty.none')}
             description={
-              diagnostics.length
-                ? onlyFixable
-                  ? 'None of these has a quick fix at this level: open each one to change it.'
-                  : 'Choose another level to see the rest.'
-                : 'runnerty validate accepts the project as it is.'
+              diagnostics.length ? (onlyFixable ? t('empty.noFixable') : t('empty.otherLevel')) : t('empty.valid')
             }
           />
         </Card>
@@ -226,7 +227,10 @@ export function ProblemsPage({ level }: { level?: string }) {
           const fixable = group.items.filter(d => fixesOf(d).length > 0);
           const canFixAll = group.kind === 'code' && FIX_ALL_CODES.has(group.key) && fixable.length > 1;
           return (
-            <section key={group.key} aria-label={`${KIND_LABEL[group.kind]} ${group.title}`}>
+            <section
+              key={group.key}
+              aria-label={t('group.label', { kind: t(KIND_LABEL[group.kind]), name: group.title })}
+            >
               <Card>
                 <CardHeader
                   icon={group.kind === 'code' ? <Tag /> : group.kind === 'chain' ? <Link2 /> : <FileJson />}
@@ -241,15 +245,21 @@ export function ProblemsPage({ level }: { level?: string }) {
                   }
                   actions={
                     <>
-                      {group.count.error > 0 && <Badge tone="error">{plural(group.count.error, 'error')}</Badge>}
-                      {group.count.warning > 0 && (
-                        <Badge tone="warning">{plural(group.count.warning, 'warning')}</Badge>
+                      {group.count.error > 0 && (
+                        <Badge tone="error">{common('count.errors', { count: group.count.error })}</Badge>
                       )}
-                      {group.count.info > 0 && <Badge tone="info">{group.count.info} info</Badge>}
-                      {fixable.length > 0 && <Badge tone="accent">{fixable.length} fixable</Badge>}
+                      {group.count.warning > 0 && (
+                        <Badge tone="warning">{common('count.warnings', { count: group.count.warning })}</Badge>
+                      )}
+                      {group.count.info > 0 && (
+                        <Badge tone="info">{t('badge.info', { count: group.count.info })}</Badge>
+                      )}
+                      {fixable.length > 0 && (
+                        <Badge tone="accent">{t('badge.fixable', { count: fixable.length })}</Badge>
+                      )}
                       {canFixAll && (
                         <Button size="sm" icon={<Wand2 />} onClick={() => fixKind(group.key, fixable)}>
-                          Fix all of this kind ({fixable.length})
+                          {t('fixAllKind', { count: fixable.length })}
                         </Button>
                       )}
                     </>
@@ -264,7 +274,7 @@ export function ProblemsPage({ level }: { level?: string }) {
                             {title}
                           </a>
                         ) : (
-                          (title ?? 'File')
+                          (title ?? t('group.file'))
                         )}
                         <span className="tabular">{items.length}</span>
                       </h3>

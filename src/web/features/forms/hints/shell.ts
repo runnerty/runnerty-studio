@@ -1,46 +1,47 @@
 import type { ModuleHints } from '../types.ts';
+import { localized, text } from './text.ts';
 
 /** @runnerty/executor-shell (README: "Values in a command: env", output_max_size, outputJSON, debug). */
-export const shellHints: ModuleHints = {
+export const shellHints: ModuleHints = localized({
   type: '@runnerty-executor-shell',
-  title: 'Shell',
+  title: text('title.shell'),
   order: ['command', 'env', 'args', 'outputJSON', 'output_max_size', 'debug'],
   fields: {
     command: {
-      label: 'Command',
+      label: text('shell.command'),
       widget: 'shell',
       rows: 3,
-      help: 'Runs with /bin/sh -c in the working directory of Runnerty. Write variables of env between double quotes: "$ORDER_ID".',
+      help: text('shell.command.help'),
       placeholder: 'echo "$NAME"'
     },
     env: {
-      label: 'Environment variables',
+      label: text('shell.env'),
       widget: 'env',
-      help: 'The command reads each one as a variable, with its value as it is: the shell never reads it as part of the command.',
-      note: 'Data from outside the plan goes here, never in the command text.'
+      help: text('shell.env.help'),
+      note: text('shell.env.note')
     },
     args: {
-      label: 'Arguments',
+      label: text('label.arguments'),
       widget: 'args',
       group: 'advanced',
-      note: 'Appended to the command after a space, without quotes: not safe for data from outside the plan (use env).',
+      note: text('shell.args.note'),
       noteTone: 'warning'
     },
     outputJSON: {
-      label: 'Output is JSON',
-      help: 'The printed JSON becomes the data output (rows for a for_each) and each field a value PROCESS_EXEC_JSON_<FIELD>.'
+      label: text('shell.outputJSON'),
+      help: text('shell.outputJSON.help', { value: 'PROCESS_EXEC_JSON_<FIELD>' })
     },
     output_max_size: {
-      label: 'Output max size',
+      label: text('label.outputMaxSize'),
       group: 'advanced',
       widget: 'text',
       placeholder: '1MB',
-      help: 'How much of the output and of the error output is kept: bytes, or a text with a unit (512KB, 1MB).'
+      help: text('shell.outputMaxSize.help')
     },
     debug: {
-      label: 'Debug',
+      label: text('label.debug'),
       group: 'advanced',
-      help: 'Logs the params of the process, its command and its env values.'
+      help: text('shell.debug.help')
     }
   }
-};
+});

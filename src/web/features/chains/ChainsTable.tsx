@@ -1,6 +1,7 @@
 import { Clock, Hand, Link2, Webhook, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, Skeleton, StatusDot, TBody, THead, Table, Td, Th, Tr, cn } from '../../ui/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { dateTime, relative, zoneName } from '../../lib/format.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { ChainActionsButton, ChainContextMenu } from '../chain-actions/index.ts';
@@ -24,11 +25,12 @@ export function StartIcon({ kind, className }: { kind: StartKind; className?: st
 
 /** How a chain starts, as `inspect` says it (one line per way). Chains without any: "on demand". */
 export function StartsCell({ starts, compact }: { starts: StartLine[]; compact?: boolean }) {
+  const t = useT('chains');
   if (!starts.length) {
     return (
       <span className="flex items-center gap-2 text-fg-3">
         <StartIcon kind="manual" />
-        on demand
+        {t('table.onDemand')}
       </span>
     );
   }
@@ -43,15 +45,18 @@ export function StartsCell({ starts, compact }: { starts: StartLine[]; compact?:
           </span>
         </span>
       ))}
-      {compact && starts.length > 1 && <span className="pl-5.5 text-2xs text-fg-3">+{starts.length - 1} more</span>}
+      {compact && starts.length > 1 && (
+        <span className="pl-5.5 text-2xs text-fg-3">{t('table.more', { count: starts.length - 1 })}</span>
+      )}
     </div>
   );
 }
 
 export function NextCell({ row }: { row: ChainRow }) {
+  const t = useT('chains');
   if (row.nextLoading) return <Skeleton className="h-3 w-24" />;
   if (row.next === null || row.next === undefined) {
-    return <span className="text-fg-3">{row.primaryStart === 'schedule' ? 'none in range' : '—'}</span>;
+    return <span className="text-fg-3">{row.primaryStart === 'schedule' ? t('table.noneInRange') : '—'}</span>;
   }
   return (
     <span className="flex flex-col">
@@ -59,7 +64,7 @@ export function NextCell({ row }: { row: ChainRow }) {
       <span className="tabular whitespace-nowrap text-2xs text-fg-3">
         {relative(row.next.at)}
         {row.tz && row.tz !== Intl.DateTimeFormat().resolvedOptions().timeZone
-          ? ` · ${zoneName(row.next.at, row.tz)} chain zone`
+          ? ` · ${t('table.chainZone', { zone: zoneName(row.next.at, row.tz) })}`
           : ''}
       </span>
     </span>
@@ -67,26 +72,28 @@ export function NextCell({ row }: { row: ChainRow }) {
 }
 
 export function ChainState({ row }: { row: ChainRow }) {
+  const t = useT('chains');
+  const common = useT('common');
   const p = row.problems;
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
-      {row.chain.parseError && <Badge tone="error">invalid JSON</Badge>}
-      {p?.error ? <Badge tone="error">{p.error === 1 ? '1 error' : `${p.error} errors`}</Badge> : null}
-      {p?.warning ? <Badge tone="warning">{p.warning === 1 ? '1 warning' : `${p.warning} warnings`}</Badge> : null}
+      {row.chain.parseError && <Badge tone="error">{t('state.invalidJson')}</Badge>}
+      {p?.error ? <Badge tone="error">{common('count.errors', { count: p.error })}</Badge> : null}
+      {p?.warning ? <Badge tone="warning">{common('count.warnings', { count: p.warning })}</Badge> : null}
       {row.fileState === 'new' ? (
-        <Badge tone="accent" title="Created in the draft: saving writes its file">
-          new · unsaved
+        <Badge tone="accent" title={t('state.newHint')}>
+          {t('state.newUnsaved')}
         </Badge>
       ) : (
         row.dirty && (
           <Badge tone="neutral" icon={<StatusDot status="dirty" size="xs" label={null} />}>
-            unsaved
+            {common('file.unsaved')}
           </Badge>
         )
       )}
-      {row.chain.disabled && <Badge tone="outline">disabled</Badge>}
+      {row.chain.disabled && <Badge tone="outline">{t('state.disabled')}</Badge>}
       {!p?.error && !p?.warning && !row.dirty && !row.chain.parseError && !row.chain.disabled && (
-        <span className="text-2xs text-fg-3">OK</span>
+        <span className="text-2xs text-fg-3">{t('state.ok')}</span>
       )}
     </div>
   );
@@ -107,19 +114,20 @@ export function ChainsTable({
   dense?: boolean;
   actions?: boolean;
 }) {
+  const t = useT('chains');
   return (
     <Table>
       <THead>
         <tr>
-          <Th>Chain</Th>
-          <Th>Starts</Th>
-          <Th>Next occurrence</Th>
-          <Th>Queue</Th>
-          <Th align="right">Processes</Th>
-          <Th align="right">State</Th>
+          <Th>{t('table.chain')}</Th>
+          <Th>{t('table.starts')}</Th>
+          <Th>{t('table.next')}</Th>
+          <Th>{t('table.queue')}</Th>
+          <Th align="right">{t('table.processes')}</Th>
+          <Th align="right">{t('table.state')}</Th>
           {actions && (
             <Th className="w-10">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t('table.actions')}</span>
             </Th>
           )}
         </tr>
@@ -156,8 +164,8 @@ export function ChainsTable({
               <Td align="right" className="tabular text-fg">
                 {row.processCount}
                 {row.rowProcessCount > 0 && (
-                  <span className="ml-1 text-2xs text-fg-3" title="Processes inside for_each, run once per row">
-                    + {row.rowProcessCount} per row
+                  <span className="ml-1 text-2xs text-fg-3" title={t('table.perRowHint')}>
+                    {t('table.perRow', { count: row.rowProcessCount })}
                   </span>
                 )}
               </Td>

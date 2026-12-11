@@ -14,6 +14,7 @@ import {
   type ChainGraph,
   type OperationResult
 } from '../../../shared/model/index.ts';
+import { getT } from '../../i18n/index.ts';
 import { toast } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection } from '../chain-editor/selection.ts';
@@ -36,8 +37,11 @@ export function runOperation(editor: ChainEditor, result: OperationResult, optio
     useEditorSelection.getState().select(chainId, { kind: 'node', key });
     revealLater(chainId, key);
   }
-  if (applied.remaining?.length) remainingToast('to check by hand', applied.remaining, applied.summary);
-  else if (options.announce) toast({ tone: 'neutral', title: 'Done', description: applied.summary, duration: 6000 });
+  const t = getT('canvas');
+  if (applied.remaining?.length)
+    remainingToast(t('remaining.check', { count: applied.remaining.length }), applied.remaining, applied.summary);
+  else if (options.announce)
+    toast({ tone: 'neutral', title: t('canvas.done'), description: applied.summary, duration: 6000 });
   return applied;
 }
 

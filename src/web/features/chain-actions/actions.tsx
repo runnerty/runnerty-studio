@@ -16,6 +16,7 @@ import {
 } from '../../../shared/model/index.ts';
 import type { ProcessReference } from '../../../shared/model/refs.ts';
 import { navigate, parseLocation, paths } from '../../app/router.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { Button, Dialog, toast } from '../../ui/index.ts';
 import { confirmProjectChange } from '../changes/index.ts';
@@ -23,6 +24,8 @@ import { ChainFormDialog, emptyForm, type ChainFormMode, type ChainFormValues } 
 import { currentProject, mountDialog } from './mount.tsx';
 
 type Applied = Extract<ProjectOperationResult, { ok: true }>;
+
+const t = getT('chain-actions');
 
 export interface ChainActionOptions {
   /**
@@ -46,11 +49,11 @@ function goTo(chainId: string, options: ChainActionOptions, stayOnMap = false): 
 /** Undo of the change just applied, from its toast: only while it is still the last change. */
 function undoAction(label: string): { label: string; onClick: () => void } {
   return {
-    label: 'Undo',
+    label: getT('common')('action.undo'),
     onClick: () => {
       const state = useDocuments.getState();
       if (state.past.at(-1)?.label === label) state.undo();
-      else toast({ title: 'Other changes came after it', description: 'Use Undo in the editor (⌘Z) step by step.' });
+      else toast({ title: t('undo.laterChanges'), description: t('undo.laterChangesHint') });
     }
   };
 }
@@ -91,15 +94,15 @@ export async function openCreateChain(options: ChainActionOptions = {}): Promise
       template: form.template,
       ...(form.filePath !== null ? { filePath: form.filePath } : {})
     });
-    const label = `Create chain ${form.id}`;
+    const label = t('create.label', { id: form.id });
     const applied = await confirmProjectChange(forPreview(result), {
-      title: `New chain ${form.id}`,
-      confirmLabel: 'Create chain',
+      title: t('create.title', { id: form.id }),
+      confirmLabel: t('create.confirm'),
       label
     });
     if (!applied) continue;
     goTo(applied.chain ?? form.id, options);
-    appliedToast('Created in the draft · Save to write it', applied, label);
+    appliedToast(t('create.done'), applied, label);
     return applied.chain ?? form.id;
   }
 }
@@ -110,7 +113,7 @@ export async function openCreateChain(options: ChainActionOptions = {}): Promise
  */
 export async function openDuplicateChain(chainId: string, options: ChainActionOptions = {}): Promise<string | null> {
   if (!findChain(currentProject(), chainId)) {
-    toast({ tone: 'warning', title: 'Not possible', description: `There is no chain "${chainId}".` });
+    toast({ tone: 'warning', title: t('notPossible'), description: t('noSuchChain', { chain: chainId }) });
     return null;
   }
   let values: ChainFormValues = { ...emptyForm, id: freeId(`${chainId}_COPY`) };
@@ -122,15 +125,15 @@ export async function openDuplicateChain(chainId: string, options: ChainActionOp
       id: form.id,
       ...(form.filePath !== null ? { filePath: form.filePath } : {})
     });
-    const label = `Duplicate ${chainId} as ${form.id}`;
+    const label = t('duplicate.label', { chain: chainId, id: form.id });
     const applied = await confirmProjectChange(forPreview(result), {
-      title: `Duplicate ${chainId} as ${form.id}`,
-      confirmLabel: 'Duplicate',
+      title: label,
+      confirmLabel: getT('common')('action.duplicate'),
       label
     });
     if (!applied) continue;
     goTo(applied.chain ?? form.id, options);
-    appliedToast('Duplicated in the draft · Save to write it', applied, label);
+    appliedToast(t('duplicate.done'), applied, label);
     return applied.chain ?? form.id;
   }
 }
@@ -141,7 +144,7 @@ export async function openDuplicateChain(chainId: string, options: ChainActionOp
  */
 export async function openRenameChain(chainId: string, options: ChainActionOptions = {}): Promise<string | null> {
   if (!findChain(currentProject(), chainId)) {
-    toast({ tone: 'warning', title: 'Not possible', description: `There is no chain "${chainId}".` });
+    toast({ tone: 'warning', title: t('notPossible'), description: t('noSuchChain', { chain: chainId }) });
     return null;
   }
   let values: ChainFormValues = { ...emptyForm, id: chainId };
@@ -150,10 +153,10 @@ export async function openRenameChain(chainId: string, options: ChainActionOptio
     if (!form) return null;
     values = form;
     const result = renameChainEverywhere(currentProject(), chainId, form.id);
-    const label = `Rename chain ${chainId} to ${form.id}`;
+    const label = t('rename.label', { chain: chainId, id: form.id });
     const applied = await confirmProjectChange(forPreview(result), {
-      title: `Rename ${chainId} to ${form.id}`,
-      confirmLabel: 'Rename',
+      title: t('rename.title', { chain: chainId, id: form.id }),
+      confirmLabel: getT('common')('action.rename'),
       label
     });
     if (!applied) continue;
@@ -162,7 +165,7 @@ export async function openRenameChain(chainId: string, options: ChainActionOptio
       if (options.navigation !== 'none')
         navigate(paths.chain(form.id, { process: now.process, path: now.path }), { replace: true });
     } else goTo(form.id, options, true);
-    appliedToast('Renamed in the draft · Save to write it', applied, label);
+    appliedToast(t('rename.done'), applied, label);
     return form.id;
   }
 }
@@ -185,20 +188,20 @@ export async function openDeleteChain(chainId: string, options: ChainActionOptio
   const tests = result.ok ? [...new Set((result.remaining ?? []).map(reference => reference.fileId))] : [];
   const removesFile = result.ok && (result.remove ?? []).length > 0;
   const description = result.ok
-    ? [`Removes its entry from the plan${removesFile && chain ? ` and the file ${chain.fileId}` : ''}.`]
-        .filter(Boolean)
-        .join(' ')
+    ? removesFile && chain
+      ? t('delete.descriptionFile', { file: chain.fileId })
+      : t('delete.description')
     : undefined;
-  const label = `Delete chain ${chainId}`;
+  const label = t('delete.label', { id: chainId });
   const applied = await confirmProjectChange(forPreview(result), {
-    title: `Delete ${chainId}`,
+    title: t('delete.title', { id: chainId }),
     description,
-    confirmLabel: 'Delete chain',
+    confirmLabel: t('delete.confirm'),
     danger: true,
     label,
     remainingLabel: {
-      title: tests.length === 1 ? 'A test runs this chain' : 'Tests run this chain',
-      description: `They would fail once it is deleted: remove or update ${tests.length === 1 ? 'it' : 'them'} by hand.`
+      title: t('delete.tests', { count: tests.length }),
+      description: t('delete.testsHint', { count: tests.length })
     }
   });
   if (!applied) return false;
@@ -207,7 +210,7 @@ export async function openDeleteChain(chainId: string, options: ChainActionOptio
     if (now.name === 'chain' && now.id === chainId) navigate(paths.chains(), { replace: true });
     else if (now.name === 'map' && now.chain === chainId) navigate(paths.map(), { replace: true });
   }
-  appliedToast('Deleted in the draft · Save to remove it', applied, label);
+  appliedToast(t('delete.done'), applied, label);
   return true;
 }
 
@@ -215,8 +218,8 @@ export async function openDeleteChain(chainId: string, options: ChainActionOptio
 export function copyChainId(chainId: string): void {
   void navigator.clipboard
     ?.writeText(chainId)
-    .then(() => toast({ title: 'Id copied', description: chainId, duration: 1500 }))
-    .catch(() => toast({ tone: 'warning', title: 'The clipboard is not available' }));
+    .then(() => toast({ title: t('copy.done'), description: chainId, duration: 1500 }))
+    .catch(() => toast({ tone: 'warning', title: t('copy.unavailable') }));
 }
 
 /** `BASE`, or `BASE_2`, `BASE_3`… : the first id no chain has. */
@@ -238,6 +241,8 @@ function InUseDialog({
   references: ProcessReference[];
   onDone: () => void;
 }) {
+  const tr = useT('chain-actions');
+  const common = useT('common');
   const [open, setOpen] = useState(true);
   const close = () => {
     setOpen(false);
@@ -247,11 +252,11 @@ function InUseDialog({
     <Dialog
       open={open}
       onOpenChange={next => !next && close()}
-      title={`${chainId} cannot be deleted yet`}
-      description="Other chains start after it. Change their depends_chains first."
+      title={tr('inUse.title', { chain: chainId })}
+      description={tr('inUse.description')}
       icon={<TriangleAlert />}
       tone="warning"
-      footer={<Button onClick={close}>Close</Button>}
+      footer={<Button onClick={close}>{common('action.close')}</Button>}
     >
       <p className="text-xs leading-relaxed text-fg-2">{message}</p>
       <ul className="mt-3 flex flex-col gap-1">

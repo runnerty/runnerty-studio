@@ -5,7 +5,7 @@
  */
 import type { ChainOccurrences, OccurrencesResult, ScheduleOccurrence } from '../../../shared/api.ts';
 import type { SeriesTone } from '../../ui/index.ts';
-import { dayKey } from '../../lib/format.ts';
+import { dayKey, number } from '../../lib/format.ts';
 import { dayBounds, durationMs, wallClock } from './period.ts';
 
 export interface Occ {
@@ -190,7 +190,7 @@ function lowerBound(list: Occ[], t: number): number {
   return lo;
 }
 
-/** `5,000`. */
+/** `5,000` / `5.000`. */
 export function count(n: number): string {
-  return n.toLocaleString('en-GB');
+  return number(n);
 }

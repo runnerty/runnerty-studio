@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { useT } from '../../i18n/index.ts';
 import { IconButton, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '../../ui/index.ts';
 
 export interface ChainPageLayoutProps {
@@ -38,6 +39,7 @@ export function ChainPageLayout({
   bottomPanel,
   onInspectorEscape
 }: ChainPageLayoutProps) {
+  const t = useT('chains');
   return (
     <div className="flex h-full min-h-[640px] flex-col">
       <div className="flex shrink-0 flex-col gap-4 px-6 pt-5 pb-4">
@@ -58,14 +60,15 @@ export function ChainPageLayout({
           <div className="min-h-0 overflow-hidden rounded-card border border-line bg-card">{outline}</div>
         )}
         <section
-          aria-label="Chain"
+          aria-label={t('layout.chain')}
           className="flex min-h-0 flex-col overflow-hidden rounded-card border border-line bg-card"
         >
           {canvas}
         </section>
         {inspector && (
           <aside
-            aria-label="Inspector"
+            aria-label={t('layout.inspector')}
+            data-inspector=""
             className="min-h-0 overflow-y-auto rounded-card border border-line bg-card"
             onKeyDown={event => {
               if (event.key !== 'Escape' || event.defaultPrevented || !onInspectorEscape) return;
@@ -83,7 +86,7 @@ export function ChainPageLayout({
         )}
       </div>
       {bottomPanel && (
-        <section aria-label="Panels of the chain" className="shrink-0 px-6 pt-3 pb-4">
+        <section aria-label={t('layout.panels')} className="shrink-0 px-6 pt-3 pb-4">
           {bottomPanel}
         </section>
       )}
@@ -125,6 +128,7 @@ export function ChainBottomPanel({
   height = 176,
   openSignal
 }: ChainBottomPanelProps) {
+  const t = useT('chains');
   const [open, setOpen] = useState(defaultOpen);
   useEffect(() => {
     if (openSignal !== undefined && openSignal > 0) setOpen(true);
@@ -139,22 +143,22 @@ export function ChainBottomPanel({
   return (
     <Tabs value={current} onValueChange={change} className="overflow-hidden rounded-card border border-line bg-card">
       <div className="flex items-center gap-2 border-b border-line px-2 py-1.5">
-        <TabsList aria-label="Chain panels">
+        <TabsList aria-label={t('panel.tabs')}>
           <TabsTrigger value="problems" count={problemCount}>
-            Problems
+            {t('panel.problems')}
           </TabsTrigger>
-          <TabsTrigger value="run">Run</TabsTrigger>
-          <TabsTrigger value="next">Next runs</TabsTrigger>
+          <TabsTrigger value="run">{t('panel.run')}</TabsTrigger>
+          <TabsTrigger value="next">{t('panel.next')}</TabsTrigger>
           {tests !== undefined && (
             <TabsTrigger value="tests" count={testCount}>
-              Tests
+              {t('panel.tests')}
             </TabsTrigger>
           )}
         </TabsList>
         <div className="flex-1" />
         <IconButton
           size="sm"
-          label={open ? 'Collapse panel' : 'Expand panel'}
+          label={open ? t('panel.collapse') : t('panel.expand')}
           icon={open ? <ChevronDown /> : <ChevronUp />}
           onClick={() => setOpen(o => !o)}
           aria-expanded={open}

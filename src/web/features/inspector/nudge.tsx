@@ -9,6 +9,7 @@ import { ShieldAlert } from 'lucide-react';
 import type { Diagnostic } from '../../../shared/api.ts';
 import { pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
 import { literalRanges, type GraphNode } from '../../../shared/model/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { useFieldDiagnostics } from '../forms/index.ts';
 import { QuickFixButtons } from '../problems/quickfix.tsx';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
@@ -21,8 +22,10 @@ export interface OutsideValue {
   plain: string;
   /** Name of the variable the engine proposes: `SKU`. */
   variable: string;
-  /** What it is, in words. */
+  /** What it is, in words, as the engine says it (in English: the diagnostic's text). */
   origin: string;
+  /** What it is: a field of the row, an output, a result (`origin` in the Studio's language). */
+  kind: 'item' | 'out' | 'result';
   index: number;
 }
 
@@ -66,6 +69,7 @@ export function outsideValues(text: string): OutsideValue[] {
       plain: `@ITEM(${match[2]})`,
       variable: variableName(match[2]),
       origin: 'a field of the row of the for_each',
+      kind: 'item',
       index: match.index
     });
   for (const match of text.matchAll(OUT))
@@ -74,6 +78,7 @@ export function outsideValues(text: string): OutsideValue[] {
       plain: `@OUT(${match[2]}, ${match[3]})`,
       variable: variableName(`${match[2]}_${match[3]}`),
       origin: 'an output of a process',
+      kind: 'out',
       index: match.index
     });
   for (const match of text.matchAll(RESULT))
@@ -82,6 +87,7 @@ export function outsideValues(text: string): OutsideValue[] {
       plain: `@GV(${match[1]})`,
       variable: variableName(match[1]),
       origin: 'a result of a process',
+      kind: 'result',
       index: match.index
     });
   return found.sort((a, b) => a.index - b.index);
@@ -140,6 +146,7 @@ export function OutsideValueNudge({
   text: string;
   language: 'shell' | 'sql';
 }) {
+  const t = useT('inspector');
   const reported = useFieldDiagnostics(path).filter(d => d.code.startsWith('outside-value-in-'));
   const place = diagnosticPlace(editor, node);
   if (!place) return null;
@@ -150,15 +157,12 @@ export function OutsideValueNudge({
   if (language === 'sql' && !database) return null;
   const values = outsideValues(text).filter(value => !reported.some(d => d.message.startsWith(value.reference)));
   if (values.length === 0) return null;
-  const how =
-    language === 'shell'
-      ? 'pass it through env and write "$NAME" in the command.'
-      : database === 'mysql'
-        ? 'pass it as a ? parameter (values).'
-        : 'pass it as an @NAME input (inputs).';
+  const how = t(
+    language === 'shell' ? 'nudge.how.shell' : database === 'mysql' ? 'nudge.how.mysql' : 'nudge.how.sqlserver'
+  );
   const lang = language === 'shell' ? 'shell' : (database as QueryDatabase);
   return (
-    <ul className="flex flex-col gap-1" aria-label="Data in the text">
+    <ul className="flex flex-col gap-1" aria-label={t('nudge.label')}>
       {values.map(value => (
         <NudgeItem
           key={value.reference}
@@ -189,17 +193,27 @@ function NudgeItem({
   path: string;
   language: 'shell' | QueryDatabase;
 }) {
-  const { reference, plain, variable, origin, index } = value;
+  const t = useT('inspector');
+  const { reference, plain, variable, origin, kind, index } = value;
   const diagnostic = useMemo(
-    () => outsideValueDiagnostic({ reference, plain, variable, origin, index }, { chain, process, path }, language),
-    [reference, plain, variable, origin, index, chain, process, path, language]
+    () =>
+      outsideValueDiagnostic({ reference, plain, variable, origin, kind, index }, { chain, process, path }, language),
+    [reference, plain, variable, origin, kind, index, chain, process, path, language]
+  );
+  const originText = t(
+    kind === 'item' ? 'nudge.origin.item' : kind === 'out' ? 'nudge.origin.out' : 'nudge.origin.result'
   );
   return (
     <li className="flex items-start gap-1.5 rounded-small bg-warning-soft px-2 py-1.5 text-2xs" role="note">
       <ShieldAlert className="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="text-warning">
-          <code className="font-mono">{reference}</code> is data ({origin}): {how}
+          {t.rich('nudge.item', {
+            reference,
+            origin: originText,
+            how,
+            code: text => <code className="font-mono">{text}</code>
+          })}
         </p>
         <QuickFixButtons className="mt-1" diagnostic={diagnostic} />
       </div>

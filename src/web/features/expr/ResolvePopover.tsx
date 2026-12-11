@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Popover } from 'radix-ui';
 import type { ExprItem, ExprUse } from '../../../shared/api.ts';
 import { api, errorMessage } from '../../client/client.ts';
+import { useT } from '../../i18n/index.ts';
 import { Badge, Spinner, cn } from '../../ui/index.ts';
 
 /** How long typing must pause before the expression is asked for again. */
@@ -32,6 +33,7 @@ export function ResolvePopover({
 }) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>({ status: 'idle' });
+  const t = useT('expr');
 
   useEffect(() => {
     if (!open) return;
@@ -67,8 +69,8 @@ export function ResolvePopover({
       }}
     >
       <Popover.Trigger
-        aria-label="Resolves to"
-        title="Resolves to"
+        aria-label={t('resolve.title')}
+        title={t('resolve.title')}
         className="flex size-[24px] items-center justify-center rounded-[5px] text-fg-3 hover:bg-tile-hover hover:text-fg data-[state=open]:bg-tile-hover data-[state=open]:text-fg [&_svg]:size-3.5"
       >
         {trigger}
@@ -79,7 +81,7 @@ export function ResolvePopover({
           align="start"
           sideOffset={10}
           collisionPadding={12}
-          aria-label="Resolves to"
+          aria-label={t('resolve.title')}
           className="rs-pop z-50 w-[320px] rounded-card border border-line-strong bg-raised p-3 shadow-float"
           onOpenAutoFocus={event => event.preventDefault()}
         >
@@ -93,24 +95,25 @@ export function ResolvePopover({
 function ResolveBody({ id, expression, state }: { id?: string; expression: string; state: State }) {
   const item = state.status === 'done' ? state.item : state.status === 'loading' ? state.previous : undefined;
   const error = state.status === 'done' ? (state.item?.error ?? state.error) : undefined;
+  const t = useT('expr');
   return (
     <div id={id} className="flex flex-col gap-2.5" aria-live="polite">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-fg">Resolves to</h3>
+        <h3 className="text-xs font-semibold text-fg">{t('resolve.title')}</h3>
         {state.status === 'loading' && <Spinner />}
       </div>
       <code className="block max-h-20 overflow-auto rounded-small bg-tile px-2 py-1.5 font-mono text-[11.5px] break-all whitespace-pre-wrap text-fg-2">
-        {expression || '(empty)'}
+        {expression || t('resolve.empty')}
       </code>
       {error && <p className="text-xs text-error">{error}</p>}
       {item && !item.error && (
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2 text-2xs text-fg-3">
-            Value
+            {t('resolve.value')}
             {item.type && <Badge mono>{item.type}</Badge>}
           </div>
           {item.hidden ? (
-            <p className="text-xs text-fg-3">Hidden: it holds a secret.</p>
+            <p className="text-xs text-fg-3">{t('resolve.hidden')}</p>
           ) : (
             <code className="block max-h-32 overflow-auto rounded-small border border-line px-2 py-1.5 font-mono text-[11.5px] break-all whitespace-pre-wrap text-fg">
               {formatValue(item.value)}
@@ -120,7 +123,7 @@ function ResolveBody({ id, expression, state }: { id?: string; expression: strin
       )}
       {item && item.uses.length > 0 && (
         <div className="flex flex-col gap-1">
-          <div className="text-2xs text-fg-3">Uses</div>
+          <div className="text-2xs text-fg-3">{t('resolve.uses')}</div>
           <ul className="flex flex-col">
             {item.uses.map(use => (
               <UseRow key={`${use.kind}:${use.name}`} use={use} />
@@ -128,34 +131,35 @@ function ResolveBody({ id, expression, state }: { id?: string; expression: strin
           </ul>
         </div>
       )}
-      {!item && !error && state.status !== 'loading' && <p className="text-xs text-fg-3">Nothing to resolve.</p>}
+      {!item && !error && state.status !== 'loading' && <p className="text-xs text-fg-3">{t('resolve.nothing')}</p>}
     </div>
   );
 }
 
-const ORIGIN: Record<ExprUse['origin'], string> = {
-  given: 'given',
-  engine: 'engine',
-  chain: 'custom value',
-  config: 'global value',
-  environment: '.env',
-  execution: 'set when it runs',
-  unknown: 'not found'
-};
+const ORIGIN = {
+  given: 'origin.given',
+  engine: 'origin.engine',
+  chain: 'origin.chain',
+  config: 'origin.config',
+  environment: 'origin.environment',
+  execution: 'origin.execution',
+  unknown: 'origin.unknown'
+} as const satisfies Record<ExprUse['origin'], string>;
 
 function UseRow({ use }: { use: ExprUse }) {
   const missing = use.origin === 'unknown' || (!use.present && use.origin !== 'execution');
   const later = use.origin === 'execution';
+  const t = useT('expr');
   return (
     <li className="flex min-h-6 items-center gap-2 border-b border-line py-1 text-xs last:border-b-0">
       <span className={cn('min-w-0 flex-1 truncate font-mono text-[11.5px]', missing ? 'text-error' : 'text-fg')}>
         {use.kind === 'env' ? `@ENV(${use.name})` : use.name}
       </span>
       <span className={cn('shrink-0 text-2xs', missing ? 'text-error' : later ? 'text-fg-3' : 'text-fg-2')}>
-        {missing ? 'not found' : ORIGIN[use.origin]}
+        {missing ? t('origin.unknown') : t(ORIGIN[use.origin])}
       </span>
       {use.hidden ? (
-        <span className="shrink-0 text-2xs text-fg-3">hidden</span>
+        <span className="shrink-0 text-2xs text-fg-3">{t('resolve.hiddenValue')}</span>
       ) : (
         use.present &&
         use.value !== undefined && (

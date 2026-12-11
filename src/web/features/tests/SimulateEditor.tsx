@@ -14,7 +14,8 @@ import { FormEnvProvider } from '../forms/index.ts';
 import { typing, type CaseContext } from './context.ts';
 import { JsonField, KvEditor, LevelToggle, Row, TextValue } from './fields.tsx';
 import { renameKeyAt, renameSimulation } from './fixes.ts';
-import { ANSWER_LABEL, answerKind, answerOf, answerSummary, simulatedProcesses, type AnswerKind } from './model.ts';
+import { answerKind, answerLabel, answerOf, answerSummary, simulatedProcesses, type AnswerKind } from './model.ts';
+import { useT } from '../../i18n/index.ts';
 
 const TOP_KINDS: AnswerKind[] = ['none', 'ok', 'output', 'fail', 'list'];
 const ITEM_KINDS: AnswerKind[] = ['ok', 'output', 'fail'];
@@ -34,6 +35,7 @@ function AnswerFields({
   /** The process runs once per row: `item` can pick the rows this answer is for. */
   rows: boolean;
 }) {
+  const t = useT('tests');
   const kind = answerKind(answer);
   const disabled = !context.writable;
   const set = (key: string, value: unknown, coalesce = false) =>
@@ -46,17 +48,13 @@ function AnswerFields({
     <div className="flex flex-col gap-3">
       {rows && (
         <Row
-          label="For the rows whose item has"
-          help={
-            present('item')
-              ? 'Every execution of those rows (retries too), whatever the order.'
-              : 'Without item, answers are for the rows in order.'
-          }
+          label={t('sim.forRows')}
+          help={present('item') ? t('sim.forRows.item') : t('sim.forRows.noItem')}
           actions={
             present('item') ? (
               <IconButton
                 size="sm"
-                label="Remove item"
+                label={t('word.remove', { key: 'item' })}
                 icon={<X />}
                 disabled={disabled}
                 onClick={() => set('item', undefined)}
@@ -74,11 +72,11 @@ function AnswerFields({
         </Row>
       )}
       {kind === 'fail' && (
-        <Row label="Error" help="PROCESS_EXEC_ERR_OUTPUT of the process. true: “simulated error”.">
+        <Row label={t('sim.error')} help={t('sim.error.help')}>
           <TextValue
             value={answer.error === true ? '' : String(answer.error ?? '')}
             placeholder="simulated error"
-            label="Error"
+            label={t('sim.error')}
             disabled={disabled}
             rows={1}
             onChange={value => set('error', value === '' ? true : value, true)}
@@ -94,7 +92,7 @@ function AnswerFields({
               actions={
                 <IconButton
                   size="sm"
-                  label="Remove msg_output"
+                  label={t('word.remove', { key: 'msg_output' })}
                   icon={<X />}
                   disabled={disabled}
                   onClick={() => set('msg_output', undefined)}
@@ -112,11 +110,11 @@ function AnswerFields({
           {present('data_output') && (
             <Row
               label="data_output"
-              help="PROCESS_EXEC_DATA_OUTPUT: a list of rows (the from of a for_each gives its rows)."
+              help={t('sim.dataOutput.help')}
               actions={
                 <IconButton
                   size="sm"
-                  label="Remove data_output"
+                  label={t('word.remove', { key: 'data_output' })}
                   icon={<X />}
                   disabled={disabled}
                   onClick={() => set('data_output', undefined)}
@@ -133,11 +131,11 @@ function AnswerFields({
           {present('extra_output') && (
             <Row
               label="extra_output"
-              help="Each key as PROCESS_EXEC_<KEY> (db_countrows → PROCESS_EXEC_DB_COUNTROWS)."
+              help={t('sim.extraOutput.help', { pattern: 'PROCESS_EXEC_<KEY>' })}
               actions={
                 <IconButton
                   size="sm"
-                  label="Remove extra_output"
+                  label={t('word.remove', { key: 'extra_output' })}
                   icon={<X />}
                   disabled={disabled}
                   onClick={() => set('extra_output', undefined)}
@@ -148,7 +146,7 @@ function AnswerFields({
                 value={isObject(answer.extra_output) ? answer.extra_output : undefined}
                 disabled={disabled}
                 newKey="key"
-                addLabel="Add a value"
+                addLabel={t('editor.values.add')}
                 onChange={value => set('extra_output', value ?? {})}
                 onSet={(key, value) => context.set([...base, 'extra_output', key], value, { level })}
               />
@@ -172,7 +170,7 @@ function AnswerFields({
           </div>
         </>
       )}
-      {kind === 'ok' && !rows && <p className="text-2xs text-fg-3">The process ends well, with no output.</p>}
+      {kind === 'ok' && !rows && <p className="text-2xs text-fg-3">{t('sim.ok')}</p>}
     </div>
   );
 }
@@ -191,6 +189,7 @@ function ProcessAnswer({
   /** Why it is flagged: it will start without a simulation. */
   flag?: 'started' | 'missing';
 }) {
+  const t = useT('tests');
   const { info, file } = context;
   const simulate = isObject(info.effective.simulate) ? info.effective.simulate : {};
   const has = Object.hasOwn(simulate, id);
@@ -211,7 +210,7 @@ function ProcessAnswer({
   const rows = scope !== null || info.forEach !== undefined;
   const changeKind = (next: AnswerKind) =>
     context.run(doc => setSimulation(doc, info.index, id, answerOf(next, answer), { level }), {
-      label: `Simulate ${id}: ${ANSWER_LABEL[next].toLowerCase()}`
+      label: t('undo.simulate', { id, answer: answerLabel(next).toLowerCase() })
     });
   const problems = info.problems.filter(
     p => p.code === 'unknown-property' && p.path.includes('simulate') && p.path.includes(id)
@@ -239,30 +238,24 @@ function ProcessAnswer({
           <ChevronRight className={cn('size-3.5 shrink-0 text-fg-3 transition-transform', open && 'rotate-90')} />
           <span className="min-w-0 truncate font-mono text-[11.5px] font-medium text-fg">
             {scope && <span className="text-fg-3">{scope} › </span>}
-            {id === '*' ? '* every other process' : id}
+            {id === '*' ? t('sim.star') : id}
           </span>
         </button>
-        {source === 'shared' && file.multi && <Badge tone="outline">shared</Badge>}
+        {source === 'shared' && file.multi && <Badge tone="outline">{t('word.shared')}</Badge>}
         {flag && (
-          <Tooltip
-            content={
-              flag === 'started'
-                ? 'It started without a simulation in the last run: the case failed for it.'
-                : 'No simulation: if it starts, the case fails.'
-            }
-          >
+          <Tooltip content={flag === 'started' ? t('sim.flag.started') : t('sim.flag.missing')}>
             <span tabIndex={0} className="flex text-warning">
-              <TriangleAlert className="size-3.5" role="img" aria-label="Not simulated" />
+              <TriangleAlert className="size-3.5" role="img" aria-label={t('sim.flag.label')} />
             </span>
           </Tooltip>
         )}
         <Select
           size="sm"
-          label={`Answer of ${id}`}
+          label={t('sim.answerOf', { id })}
           value={kind === 'null' ? 'none' : kind}
           disabled={disabled}
           onValueChange={next => changeKind(next as AnswerKind)}
-          options={TOP_KINDS.map(k => ({ value: k, label: ANSWER_LABEL[k] }))}
+          options={TOP_KINDS.map(k => ({ value: k, label: answerLabel(k) }))}
           className="w-[150px]"
         />
       </div>
@@ -276,43 +269,36 @@ function ProcessAnswer({
           )}
           {kind === 'none' && (
             <p className="text-2xs text-fg-3">
-              {Object.hasOwn(simulate, '*') && id !== '*'
-                ? 'Answered by “*”: it ends as that answer says.'
-                : 'No answer: if the process starts, the case fails (“The process started, and the test has no simulation for it”).'}
+              {Object.hasOwn(simulate, '*') && id !== '*' ? t('sim.byStar') : t('sim.noAnswer')}
             </p>
           )}
-          {kind === 'null' && (
-            <p className="text-2xs text-fg-3">
-              null: no simulation in this case, over the shared answer. If it starts, the case fails.
-            </p>
-          )}
+          {kind === 'null' && <p className="text-2xs text-fg-3">{t('sim.null')}</p>}
           {isObject(answer) && <AnswerFields context={context} answer={answer} base={base} level={level} rows={rows} />}
           {Array.isArray(answer) && (
             <div className="flex flex-col gap-2">
-              <p className="text-2xs text-fg-3">
-                One answer per execution, in order: retries, and the rows of a for_each. The last one repeats.
-              </p>
+              <p className="text-2xs text-fg-3">{t('sim.list')}</p>
               {answer.map((item, n) => {
                 const itemKind = answerKind(item);
                 return (
                   <div key={n} className="rounded-control border border-line bg-card px-2.5 py-2">
                     <div className="mb-2 flex items-center gap-2">
                       <span className="text-2xs font-medium text-fg-2">
-                        Execution {n + 1}
-                        {n === answer.length - 1 && answer.length > 1 ? ' and after' : ''}
+                        {t(n === answer.length - 1 && answer.length > 1 ? 'sim.executionLast' : 'sim.execution', {
+                          index: n + 1
+                        })}
                       </span>
                       <Select
                         size="sm"
-                        label={`Answer ${n + 1} of ${id}`}
+                        label={t('sim.answerN', { index: n + 1, id })}
                         value={ITEM_KINDS.includes(itemKind) ? itemKind : 'ok'}
                         disabled={disabled}
                         onValueChange={next => context.set([...base, n], answerOf(next as AnswerKind, item), { level })}
-                        options={ITEM_KINDS.map(k => ({ value: k, label: ANSWER_LABEL[k] }))}
+                        options={ITEM_KINDS.map(k => ({ value: k, label: answerLabel(k) }))}
                         className="ml-auto w-[150px]"
                       />
                       <IconButton
                         size="sm"
-                        label={`Remove execution ${n + 1}`}
+                        label={t('sim.removeExecution', { index: n + 1 })}
                         icon={<X />}
                         disabled={disabled || answer.length <= 1}
                         onClick={() => context.set([...base, n], undefined, { level })}
@@ -332,7 +318,7 @@ function ProcessAnswer({
                 className="self-start"
                 onClick={() => context.set([...base, answer.length], {}, { level })}
               >
-                Add an execution
+                {t('sim.addExecution')}
               </Button>
             </div>
           )}
@@ -350,7 +336,7 @@ function ProcessAnswer({
                   disabled={disabled}
                   onClick={() => renameKeyAt(context, problem.path, problem.suggestion!)}
                 >
-                  Rename to {problem.suggestion}
+                  {t('word.renameTo', { name: problem.suggestion })}
                 </Button>
               )}
             </div>
@@ -374,9 +360,14 @@ export function SimulateEditor({
   notSimulated?: string[];
   unknownSimulations?: { id: string; suggestion?: string }[];
 }) {
+  const t = useT('tests');
   const { info, chainValue } = context;
   if (!chainValue)
-    return <p className="p-4 text-xs text-fg-3">The chain {info.chain ?? '(none)'} is not in the project.</p>;
+    return (
+      <p className="p-4 text-xs text-fg-3">
+        {info.chain ? t('sim.noChain', { chain: info.chain }) : t('graph.noChain')}
+      </p>
+    );
   const groups = simulatedProcesses(chainValue, info.forEach);
   const simulate = isObject(info.effective.simulate) ? info.effective.simulate : {};
   const star = Object.hasOwn(simulate, '*');
@@ -392,15 +383,12 @@ export function SimulateEditor({
   return (
     <FormEnvProvider value={{ disabled: !context.writable, diagnostics: [] }}>
       <div className="flex flex-col gap-4 p-3">
-        <p className="text-2xs text-fg-3">
-          What each executor answers. Simulated data goes here, never into the command: the command gets it as data
-          (env, values, params).
-        </p>
+        <p className="text-2xs text-fg-3">{t('sim.intro')}</p>
         <ProcessAnswer context={context} id="*" scope={null} selected={false} />
         {groups.map(group => (
           <div key={group.forEach ?? '-'} className="flex flex-col gap-1.5">
             <h2 className="px-0.5 text-2xs font-medium text-fg-3">
-              {group.forEach ? `Rows of ${group.forEach}` : 'Processes'}
+              {group.forEach ? t('word.rowsOf', { forEach: group.forEach }) : t('word.processes')}
             </h2>
             {group.entries.map(entry => (
               <ProcessAnswer
@@ -416,7 +404,7 @@ export function SimulateEditor({
         ))}
         {unknown.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <h2 className="px-0.5 text-2xs font-medium text-error">Not processes of {info.chain}</h2>
+            <h2 className="px-0.5 text-2xs font-medium text-error">{t('sim.unknown', { chain: info.chain ?? '' })}</h2>
             {unknown.map(id => {
               const suggestion = unknownSimulations?.find(u => u.id === id)?.suggestion ?? closestName(id, ids);
               return (
@@ -425,7 +413,7 @@ export function SimulateEditor({
                   className="flex items-center gap-2 rounded-control border border-[color-mix(in_srgb,var(--rs-error)_35%,transparent)] px-2.5 py-1.5"
                 >
                   <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-fg">{id}</span>
-                  <span className="text-2xs text-fg-3">simulates nothing</span>
+                  <span className="text-2xs text-fg-3">{t('sim.simulatesNothing')}</span>
                   {suggestion && (
                     <Button
                       size="sm"
@@ -433,12 +421,12 @@ export function SimulateEditor({
                       disabled={!context.writable}
                       onClick={() => renameSimulation(context, id, suggestion)}
                     >
-                      Rename to {suggestion}
+                      {t('word.renameTo', { name: suggestion })}
                     </Button>
                   )}
                   <IconButton
                     size="sm"
-                    label={`Remove the simulation ${id}`}
+                    label={t('sim.removeSimulation', { id })}
                     icon={<X />}
                     disabled={!context.writable}
                     onClick={() =>

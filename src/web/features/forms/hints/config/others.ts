@@ -1,49 +1,50 @@
 import type { ModuleHints } from '../../types.ts';
+import { localized, text } from '../text.ts';
 
 /** @runnerty/executor-js: defaults of every script it runs. */
-export const jsConfigHints: ModuleHints = {
+export const jsConfigHints: ModuleHints = localized({
   type: '@runnerty-executor-js',
-  title: 'JavaScript',
+  title: text('title.js'),
   order: ['timeout', 'script', 'function', 'debug'],
   fields: {
     timeout: {
-      label: 'Timeout',
+      label: text('label.timeout'),
       widget: 'text',
       placeholder: '30s',
-      help: 'How long a script can run: milliseconds, or a text with a unit (30s, 5m).'
+      help: text('config.js.timeout.help')
     },
-    script: { label: 'Script', group: 'advanced', help: 'A default script file for the processes.' },
-    function: { label: 'Function', group: 'advanced' },
-    debug: { label: 'Debug', group: 'advanced' }
+    script: { label: text('label.script'), group: 'advanced', help: text('config.js.script.help') },
+    function: { label: text('label.function'), group: 'advanced' },
+    debug: { label: text('label.debug'), group: 'advanced' }
   }
-};
+});
 
 /** @runnerty/executor-wait. */
-export const waitConfigHints: ModuleHints = {
+export const waitConfigHints: ModuleHints = localized({
   type: '@runnerty-executor-wait',
-  title: 'Wait',
+  title: text('title.wait'),
   order: ['time', 'seconds', 'output', 'error'],
   fields: {
-    time: { label: 'Time', widget: 'text', placeholder: '10s', help: 'A default wait for the processes.' },
-    seconds: { label: 'Seconds', group: 'advanced' },
-    output: { label: 'Output', group: 'advanced' },
-    error: { label: 'Error', group: 'advanced' }
+    time: { label: text('label.time'), widget: 'text', placeholder: '10s', help: text('config.wait.time.help') },
+    seconds: { label: text('label.seconds'), group: 'advanced' },
+    output: { label: text('label.output'), group: 'advanced' },
+    error: { label: text('label.error'), group: 'advanced' }
   }
-};
+});
 
 /** @runnerty/trigger-server: the server and route every chain of it uses, unless the chain gives its own. */
-export const serverTriggerConfigHints: ModuleHints = {
+export const serverTriggerConfigHints: ModuleHints = localized({
   type: '@runnerty-trigger-server',
-  title: 'Server',
+  title: text('title.server'),
   order: ['server'],
   fields: {
     server: {
-      label: 'Default route',
+      label: text('config.server.route'),
       order: ['id', 'method', 'path'],
       fields: {
-        id: { label: 'Server', help: 'A server of general.servers (Config › Servers).' },
+        id: { label: text('label.server'), help: text('config.server.id.help') },
         method: {
-          label: 'Method',
+          label: text('label.method'),
           widget: 'enum',
           options: [
             { value: 'get' },
@@ -54,27 +55,27 @@ export const serverTriggerConfigHints: ModuleHints = {
             { value: 'all' }
           ]
         },
-        path: { label: 'Path', placeholder: '/orders', help: 'After the endpoint of the server.' }
+        path: { label: text('label.path'), placeholder: '/orders', help: text('help.serverPath') }
       }
     }
   }
-};
+});
 
 /** @runnerty/notifier-mail: the SMTP transport and the template every notification of it uses. */
-export const mailConfigHints: ModuleHints = {
+export const mailConfigHints: ModuleHints = localized({
   type: '@runnerty-notifier-mail',
-  title: 'Mail',
+  title: text('title.mail'),
   order: ['transport', 'from', 'to', 'cc', 'bcc', 'templateDir', 'template'],
   fields: {
     transport: {
-      label: 'Transport',
-      help: 'An SMTP URL with its credentials: keep it in .env and write @ENV(SMTP_URL).'
+      label: text('config.mail.transport'),
+      help: text('config.mail.transport.help')
     },
-    from: { label: 'From', placeholder: 'Runnerty <runnerty@example.com>' },
-    to: { label: 'To', help: 'Default recipients: a notification can give its own.' },
-    cc: { label: 'Cc', group: 'advanced' },
-    bcc: { label: 'Bcc', group: 'advanced' },
-    templateDir: { label: 'Templates folder', placeholder: './templates' },
-    template: { label: 'Template', placeholder: 'alerts' }
+    from: { label: text('config.mail.from'), placeholder: 'Runnerty <runnerty@example.com>' },
+    to: { label: text('config.mail.to'), help: text('config.mail.to.help') },
+    cc: { label: text('config.mail.cc'), group: 'advanced' },
+    bcc: { label: text('config.mail.bcc'), group: 'advanced' },
+    templateDir: { label: text('config.mail.templateDir'), placeholder: './templates' },
+    template: { label: text('config.mail.template'), placeholder: 'alerts' }
   }
-};
+});

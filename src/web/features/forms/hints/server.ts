@@ -1,18 +1,19 @@
 import type { ModuleHints } from '../types.ts';
+import { localized, text } from './text.ts';
 
 /** @runnerty/trigger-server (body and query of a request become custom values). */
-export const serverHints: ModuleHints = {
+export const serverHints: ModuleHints = localized({
   type: '@runnerty-trigger-server',
-  title: 'Server',
+  title: text('title.server'),
   order: ['server', 'calendars'],
   fields: {
     server: {
-      label: 'Route',
+      label: text('server.route'),
       order: ['id', 'method', 'path'],
       fields: {
-        id: { label: 'Server', help: 'A server of the config (general.servers).' },
+        id: { label: text('label.server'), help: text('server.id.help') },
         method: {
-          label: 'Method',
+          label: text('label.method'),
           widget: 'enum',
           options: [
             { value: 'get' },
@@ -23,16 +24,16 @@ export const serverHints: ModuleHints = {
             { value: 'all' }
           ]
         },
-        path: { label: 'Path', placeholder: '/orders', help: 'After the endpoint of the server.' }
+        path: { label: text('label.path'), placeholder: '/orders', help: text('help.serverPath') }
       }
     },
     calendars: {
-      label: 'Calendars',
+      label: text('label.calendars'),
       group: 'advanced',
       fields: {
-        allow: { label: 'Only on' },
-        disallow: { label: 'Never on' }
+        allow: { label: text('label.onlyOn') },
+        disallow: { label: text('label.neverOn') }
       }
     }
   }
-};
+});

@@ -7,6 +7,7 @@ import { useId, useMemo } from 'react';
 import { cn, seriesFill } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { time } from '../../lib/format.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { count, knownUntil, statsByDay, within } from './model.ts';
 import type { DayStats, Lane, LaneSchedule } from './model.ts';
 import { DeadlineMark, hatch } from './marks.tsx';
@@ -66,23 +67,24 @@ function Cell({
   stats: DayStats | undefined;
   deadlines: { id: string; at: number }[];
 }) {
+  const t = useT('schedules');
   const tone = seriesFill[lane.tone];
   if (!stats || stats.unknown) {
     return (
       <div
         className="flex h-full items-center justify-center rounded-[6px] border border-dashed border-line-strong px-1 text-center text-[10px] leading-3 text-fg-3"
         style={hatch}
-        title={schedule.error ?? 'After the last occurrence the server computed (its limit): not known.'}
+        title={schedule.error ?? t('week.notKnown')}
       >
-        not computed
+        {t('week.notComputed')}
       </div>
     );
   }
   const excluded = stats.count > 0 && stats.runs === 0;
   const title = [
-    `${lane.chain} · ${shortDay(stats.key, true)}: ${stats.count} occurrence${stats.count === 1 ? '' : 's'}`,
-    stats.skipped ? `${stats.skipped} skipped: ${stats.reasons.join('; ')}` : '',
-    !stats.complete ? 'Part of the day is past the server limit: not computed.' : ''
+    t('week.title', { chain: lane.chain, day: shortDay(stats.key, true), count: stats.count }),
+    stats.skipped ? t('week.titleSkipped', { count: stats.skipped, reasons: stats.reasons.join('; ') }) : '',
+    !stats.complete ? t('week.titlePartial') : ''
   ]
     .filter(Boolean)
     .join('\n');
@@ -98,9 +100,12 @@ function Cell({
       <HourMatrix stats={stats} tone={tone} />
       <div className="flex min-w-0 items-baseline gap-1.5 text-[10.5px] leading-3">
         {stats.count === 0 ? (
-          <span className="text-fg-3">none</span>
+          <span className="text-fg-3">{t('week.none')}</span>
         ) : excluded ? (
-          <span className="truncate text-fg-2">excluded{calendarOf(stats.reasons)}</span>
+          <span className="truncate text-fg-2">
+            {t('week.excluded')}
+            {calendarOf(stats.reasons)}
+          </span>
         ) : (
           <>
             <span className="tabular font-semibold text-fg">{count(stats.count)}</span>
@@ -114,11 +119,13 @@ function Cell({
       </div>
       {(stats.skipped > 0 && !excluded) || deadlines.length ? (
         <div className="flex min-w-0 items-center gap-1.5 text-[10px] leading-3 text-fg-3">
-          {stats.skipped > 0 && !excluded && <span className="truncate">{stats.skipped} skipped</span>}
+          {stats.skipped > 0 && !excluded && (
+            <span className="truncate">{t('week.skipped', { count: stats.skipped })}</span>
+          )}
           {deadlines.length > 2 ? (
-            <span className="flex shrink-0 items-center gap-1 text-warning" title="Deadlines due that day">
+            <span className="flex shrink-0 items-center gap-1 text-warning" title={t('week.dueTitle')}>
               <DeadlineMark size={5} />
-              {count(deadlines.length)} due
+              {t('week.due', { count: deadlines.length })}
             </span>
           ) : (
             deadlines.map(d => (
@@ -136,14 +143,19 @@ function Cell({
 
 /** What the marks of a cell say, in words: why occurrences are skipped and which deadlines are due. */
 function cellSuffix(stats: DayStats | undefined, deadlines: { id: string; at: number }[], tz: string): string {
+  const t = getT('schedules');
   const parts: string[] = [];
   if (stats && !stats.unknown) {
-    if (stats.skipped) parts.push(`skipped because ${stats.reasons.join('; ') || 'no reason given'}`);
-    if (!stats.complete) parts.push('part of the day not computed');
+    if (stats.skipped)
+      parts.push(t('week.skippedBecause', { reasons: stats.reasons.join('; ') || t('verdict.noReason') }));
+    if (!stats.complete) parts.push(t('week.partial'));
   }
   if (deadlines.length)
     parts.push(
-      `deadline${deadlines.length > 1 ? 's' : ''} due: ${deadlines.map(d => `${d.id} at ${time(new Date(d.at), tz)}`).join(', ')}`
+      t('week.deadlinesDue', {
+        count: deadlines.length,
+        list: deadlines.map(d => t('week.deadlineAt', { id: d.id, time: time(new Date(d.at), tz) })).join(', ')
+      })
     );
   return parts.length ? `, ${parts.join(', ')}` : '';
 }
@@ -173,23 +185,23 @@ export function WeekView({
   );
   const today = todayKey(lanes[0]?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const open = (key: string) => navigate(paths.schedules(undefined, { view: 'day', date: key, tz: tzParam }));
+  const t = useT('schedules');
   const summaryId = useId();
   const columns = `${LABEL_WIDTH}px repeat(7, minmax(0, 1fr))`;
   return (
     <>
       <p id={summaryId} className="sr-only">
-        One row per schedule of each chain, one column per day. Each cell says the occurrences that day, the first and
-        last time, the skipped ones and why, and the deadlines due; it opens the day.
+        {t('week.summary')}
       </p>
       <div
         className="flex flex-col border-t border-line"
         role="table"
-        aria-label="Occurrences per day of the week"
+        aria-label={t('week.table')}
         aria-describedby={summaryId}
       >
         <div className="grid border-b border-line" style={{ gridTemplateColumns: columns }} role="row">
           <div className="px-4 py-2 text-2xs text-fg-3" role="columnheader">
-            Chain · schedule
+            {t('week.header')}
           </div>
           {days.map(key => (
             <div key={key} className="px-1.5 py-2" role="columnheader">
@@ -217,14 +229,14 @@ export function WeekView({
             >
               <div className="flex min-w-0 flex-col justify-center gap-0.5 py-2 pr-2 pl-4" role="rowheader">
                 <span className="truncate font-mono text-[11.5px] font-medium text-fg">{lane.chain}</span>
-                <span className="pl-0 text-2xs text-fg-3">deadlines only</span>
+                <span className="pl-0 text-2xs text-fg-3">{t('week.deadlinesOnly')}</span>
               </div>
               {days.map((key, d) => (
                 <div key={key} className="flex flex-wrap items-center gap-1.5 p-2 text-[10px] text-warning" role="cell">
                   {deadlines[d].map(x => (
                     <span key={`${x.id}${x.at}`} className="flex items-center gap-1">
                       <DeadlineMark size={5} />
-                      <span className="sr-only">Deadline {x.id} due at</span>
+                      <span className="sr-only">{t('week.deadlineSr', { id: x.id })}</span>
                       {time(new Date(x.at), lane.tz)}
                     </span>
                   ))}
@@ -254,7 +266,7 @@ export function WeekView({
                   <span className="truncate font-mono text-[11.5px] font-medium text-fg">{lane.chain}</span>
                 </a>
                 <span className="truncate pl-4 font-mono text-2xs text-fg-3">{s.error ? s.id : s.rule}</span>
-                {lane.disabled && <span className="pl-4 text-2xs text-warning">disabled</span>}
+                {lane.disabled && <span className="pl-4 text-2xs text-warning">{t('week.disabled')}</span>}
               </div>
               {days.map((key, d) => (
                 <div key={key} className="p-1" role="cell">
@@ -265,7 +277,7 @@ export function WeekView({
                     className="relative block h-full min-h-[62px] w-full rounded-[6px] text-left outline-offset-1 hover:ring-1 hover:ring-line-strong"
                   >
                     <span className="sr-only">
-                      {lane.chain} on {shortDay(key, true)}, occurrences:{' '}
+                      {t('week.cellPrefix', { chain: lane.chain, day: shortDay(key, true) })}{' '}
                     </span>
                     <Cell lane={lane} schedule={s} stats={stats[i].get(key)} deadlines={i === 0 ? deadlines[d] : []} />
                     <span className="sr-only">

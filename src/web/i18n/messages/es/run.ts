@@ -1,4 +1,315 @@
 import type { Translation } from '../../types.ts';
 import type en from '../en/run.ts';
 
-export default {} satisfies Translation<typeof en>;
+export default {
+  'status.starting': 'Iniciando',
+  'status.failedToStart': 'No arrancó',
+
+  // Agree with "procesos".
+  'states.waiting': { one: '{count} en espera', many: '{count} en espera', other: '{count} en espera' },
+  'states.queued': { one: '{count} en cola', many: '{count} en cola', other: '{count} en cola' },
+  'states.running': { one: '{count} en ejecución', many: '{count} en ejecución', other: '{count} en ejecución' },
+  'states.retrying': { one: '{count} reintentando', many: '{count} reintentando', other: '{count} reintentando' },
+  'states.end': { one: '{count} terminado', many: '{count} terminados', other: '{count} terminados' },
+  'states.error': { one: '{count} con error', many: '{count} con error', other: '{count} con error' },
+  'states.ignored': { one: '{count} ignorado', many: '{count} ignorados', other: '{count} ignorados' },
+  'states.skipped': { one: '{count} omitido', many: '{count} omitidos', other: '{count} omitidos' },
+  'states.stopped': { one: '{count} detenido', many: '{count} detenidos', other: '{count} detenidos' },
+  'states.unknown': { one: '{count} desconocido', many: '{count} desconocidos', other: '{count} desconocidos' },
+  'states.none': 'Sin procesos',
+
+  'rows.done': { one: '{done} / {count} fila', many: '{done} / {count} de filas', other: '{done} / {count} filas' },
+  'rows.failed': { one: '{count} fallida', many: '{count} fallidas', other: '{count} fallidas' },
+  'rows.key': 'fila {key}',
+  'rows.index': 'fila {index}',
+  'rows.some': 'una fila',
+
+  'mode.onlyDependents': '{process} + dependientes',
+  'mode.onlyDependents.title':
+    'Solo {process} y los procesos que dependen de él (--force_process, --force_process_dependents)',
+  'mode.only': 'solo {process}',
+  'mode.only.title': 'Solo el proceso {process} (--force_process)',
+  'mode.until': 'hasta {process}',
+  'mode.until.title': '{process} y lo que necesita (--until)',
+  'mode.chains': '+ cadenas dependientes',
+  'mode.chains.title': 'También las cadenas que dependen de ella (--force_chain_dependents)',
+  'mode.inputs': { one: '{count} entrada', many: '{count} de entradas', other: '{count} entradas' },
+  'mode.inputs.title': {
+    one: '{count} valor de entrada (--input_values): una cadena iterable se ejecuta una vez por elemento',
+    many: '{count} de valores de entrada (--input_values): una cadena iterable se ejecuta una vez por elemento',
+    other: '{count} valores de entrada (--input_values): una cadena iterable se ejecuta una vez por elemento'
+  },
+  'mode.whole': 'cadena entera',
+  'mode.whole.title': 'La cadena entera: sin --until, --force_process, --force_chain_dependents ni --input_values.',
+
+  'date.unknown': 'Fecha desconocida',
+  'runOf.time': 'Ejecución de las {time}',
+  'runOf.date': 'Ejecución del {date}',
+
+  'notify.started': 'Ejecución de {chain} iniciada',
+  'notify.ended': 'Ejecución de {chain}, estado {status}: {summary}',
+  'notify.title': '{chain}: {status}',
+  'notify.over': 'La ejecución ha terminado.',
+  'notify.view': 'Ver',
+
+  'stop.force': 'Forzar detención',
+  'stop.failed': 'No se pudo detener',
+  'stop.forceFailed': 'No se pudo forzar la detención',
+  'stop.title': '¿Detener {chain}?',
+  'stop.forceTitle': '¿Forzar la detención de {chain}?',
+  'stop.description':
+    'Se pide al motor que detenga la cadena: los procesos en ejecución se detienen y no empieza nada más. Si no se detiene, vuelve a pulsar para forzarlo.',
+  'stop.forceDescription':
+    'El motor y todos los procesos que inició se terminan ahora. Los estados que el motor aún no había informado pasan a ser desconocidos.',
+  'stop.confirm': 'Detener ejecución',
+  'fact.started': 'Inicio',
+  'fact.runningFor': 'Lleva',
+  'fact.took': 'Duró',
+  'fact.execution': 'Ejecución',
+  'fact.copyExecution': 'Copiar el id de ejecución',
+  'fact.executionCopied': 'Id de ejecución copiado',
+  copyFailed: 'No se pudo copiar',
+  logOnly: 'Solo log',
+  'logOnly.short': 'solo log',
+  'logOnly.tooltip': 'No se pudo acceder a la API del motor: los estados de los procesos son desconocidos.',
+  'logOnly.banner':
+    'De esta ejecución solo se conoce el log: no se pudo acceder a la API del motor, así que los estados de los procesos son desconocidos.',
+
+  'panel.loading': 'Cargando ejecuciones…',
+  'panel.notRun': 'Sin ejecutar en esta sesión',
+  'panel.notRun.description':
+    'Ejecuta la cadena para seguirla aquí: estados de los procesos, filas, salidas y el log del motor.',
+  'panel.showOnGraph': 'Mostrar en el grafo',
+  'panel.hideOnGraph': 'Ocultar en el grafo',
+  'panel.runToShow': 'Ejecución que se muestra',
+  'panel.latest': 'última',
+  'panel.views': 'Vistas de la ejecución',
+  'panel.processes': 'Procesos',
+  'panel.log': 'Log',
+
+  'dependents.label': 'Cadenas que dependen de ella',
+  'dependents.short': 'Cadenas dependientes',
+  'dependents.notRecorded': 'No consta en esta ejecución.',
+  'dependents.none': 'El motor no informó de ninguna.',
+  'dependents.note': 'Sus procesos no se siguen: solo el estado de la cadena que informó el motor, y el log.',
+
+  'history.button': 'Historial',
+  'history.buttonCount': 'Historial ({count})',
+  'history.latest': 'Últimas ejecuciones',
+  'history.latestOf': 'Últimas ejecuciones de {chain}',
+  'history.latestSome': 'Últimas ejecuciones ({shown} de {total})',
+  'history.seeAll': 'Ver todas',
+  'history.seeAllOf': 'Ver todas las ejecuciones de {chain}',
+  'history.seeAllOfCount': 'Ver todas las ejecuciones de {chain} ({total})',
+  'history.empty': 'Aún no hay ejecuciones registradas.',
+  'history.loadFailed': 'No se pudo cargar el historial.',
+  'history.earlierSession': 'sesión anterior',
+  'history.linkLabel': '{run}, {status}',
+
+  'log.loading': 'Cargando el log…',
+  'log.loadFailed': 'No se pudo cargar el log.',
+  'log.nothing': 'El motor no escribió nada.',
+  'log.waiting': 'Esperando a que el motor escriba algo…',
+  'log.empty': 'Aún no hay log.',
+  'log.filter': 'Filtrar el log',
+  'log.lines': { one: '{count} línea', many: '{count} de líneas', other: '{count} líneas' },
+  'log.linesShown': {
+    one: '{shown} de {count} línea',
+    many: '{shown} de {count} de líneas',
+    other: '{shown} de {count} líneas'
+  },
+  'log.limit': 'se conservan las {limit} últimas',
+  'log.copied': { one: '{count} línea copiada', many: '{count} de líneas copiadas', other: '{count} líneas copiadas' },
+  'log.wrap': 'Ajustar',
+  'log.wrapOn': 'Ajustar las líneas largas',
+  'log.wrapOff': 'No ajustar las líneas largas',
+  'log.copyAll': 'Copiar todo',
+  'log.label': 'Log de la ejecución',
+  'log.noMatch': 'Ninguna línea coincide con el filtro.',
+  'log.jump': 'Ir a lo último',
+
+  'reason.until': 'Excluido por until',
+  'reason.forceProcess': 'Excluido: solo se ejecuta el proceso elegido',
+  'reason.expect': 'Falló su expect',
+  'reason.when': 'No se cumplió su condición when',
+  'processes.label': 'Procesos de la ejecución',
+  'processes.none': 'La ejecución no informa de ningún proceso.',
+  'col.details': 'Detalles',
+  'col.process': 'Proceso',
+  'col.status': 'Estado',
+  'col.retries': 'Reintentos',
+  'col.started': 'Inicio',
+  'col.duration': 'Duración',
+  'col.reason': 'Motivo',
+  'details.why': '<label>Motivo:</label> {reason}',
+  'details.output': 'Salida',
+  'details.errOutput': 'Salida de error',
+  'details.outputs': 'Salidas',
+  'details.files': 'Ficheros',
+  'details.truncated': {
+    one: 'recortada a 64 KB · {count} carácter más sin mostrar',
+    many: 'recortada a 64 KB · {count} de caracteres más sin mostrar',
+    other: 'recortada a 64 KB · {count} caracteres más sin mostrar'
+  },
+  'details.copyPath': 'Copiar la ruta de {name}',
+  'details.pathCopied': 'Ruta copiada',
+  'details.none': 'El motor no informó de ninguna salida suya.',
+  'forEach.noRows': 'Aún no se ha informado de ninguna fila.',
+
+  'dialog.title': 'Ejecutar {chain}',
+  'dialog.description':
+    'Una ejecución forzada de la cadena tal como está guardada en el disco, seguida en directo en el Studio.',
+  'dialog.unsupported': 'Este proyecto no se puede ejecutar desde el Studio.',
+  'dialog.unsupportedReason': 'El motor no permite aquí una ejecución forzada.',
+  'dialog.real':
+    'Esto ejecuta de verdad los comandos de la cadena en esta máquina, con la configuración y el entorno del proyecto: consultas, scripts y ficheros incluidos.',
+  'dialog.dirty': {
+    one: 'Se ejecuta lo que está guardado en el disco, y un fichero tiene cambios sin guardar. <strong>Guardar y ejecutar</strong> lo guarda antes; <strong>Ejecutar versión guardada</strong> lo deja como borrador.',
+    many: 'Se ejecuta lo que está guardado en el disco, y {count} de ficheros tienen cambios sin guardar. <strong>Guardar y ejecutar</strong> los guarda antes; <strong>Ejecutar versión guardada</strong> los deja como borradores.',
+    other:
+      'Se ejecuta lo que está guardado en el disco, y {count} ficheros tienen cambios sin guardar. <strong>Guardar y ejecutar</strong> los guarda antes; <strong>Ejecutar versión guardada</strong> los deja como borradores.'
+  },
+  'dialog.whatRuns': 'Qué se ejecuta',
+  'dialog.mode': 'Modo',
+  'dialog.mode.all': 'Cadena entera',
+  'dialog.mode.until': 'Hasta uno',
+  'dialog.mode.only': 'Solo uno',
+  'dialog.all.note': 'Todos los procesos de la cadena, según decidan sus dependencias y condiciones.',
+  'dialog.until': 'Ejecutar hasta',
+  'dialog.until.placeholder': 'Elige el último proceso',
+  'dialog.until.note':
+    'Ejecuta este proceso y lo que necesita, y se detiene. Solo procesos de la cadena principal que no sean for_each: el motor rechaza los demás.',
+  'dialog.only': 'Solo este proceso',
+  'dialog.only.placeholder': 'Elige el proceso',
+  'dialog.only.dependents': 'Y lo que depende de él',
+  'dialog.only.note':
+    'Los procesos de los que depende no se ejecutan: lo que lea de ellos (sus salidas, ficheros y valores) estará vacío.',
+  'dialog.values': 'Valores personalizados',
+  'dialog.values.hint': 'Un objeto JSON. Los valores son datos: no se evalúan como expresiones.',
+  'dialog.chainDependents': 'Ejecutar también las cadenas que dependen de ella',
+  'dialog.chainDependents.none': 'Ninguna cadena del plan depende de {chain} (depends_chains).',
+  'dialog.chainDependents.after': 'después de {chain}',
+  'dialog.chainDependents.afterProcess': 'después de {chain} › {process}',
+  'dialog.chainDependents.perElement': '· una vez por elemento',
+  'dialog.chainDependents.disabled': '· desactivada: no se carga',
+  'dialog.chainDependents.note':
+    'Según los depends_chains del plan. Sin esta opción, una ejecución forzada no inicia ninguna; con ella, cada una empieza cuando termina lo que espera, como en una ejecución normal.',
+  'dialog.inputs': 'Valores de entrada',
+  'dialog.inputs.flag': 'Valores de entrada (--input_values)',
+  'dialog.inputs.parallel':
+    'Obligatorio: una lista JSON de objetos. {chain} es iterable ({mode}): se ejecuta una vez por elemento, varios a la vez.',
+  'dialog.inputs.sequential':
+    'Obligatorio: una lista JSON de objetos. {chain} es iterable ({mode}): se ejecuta una vez por elemento, uno tras otro.',
+  'dialog.inputs.fields': 'Cada elemento da {fields} (la entrada de la cadena).',
+  'dialog.inputs.notIterable':
+    'Una lista JSON de objetos. {chain} no es iterable: el motor solo toma el primer elemento, como entrada de la cadena. Está pensado para cadenas iterables, que se ejecutan una vez por elemento.',
+  'dialog.inputs.iterableNote':
+    'La API del motor no muestra las iteraciones de una cadena iterable forzada: esta ejecución solo se sigue por su log. Los estados de sus procesos quedan desconocidos, y su resultado sale del código de salida del motor.',
+  'dialog.inputs.advanced': 'Avanzado: valores de entrada',
+  'dialog.command': 'La ejecución, como comando',
+  'dialog.command.object': 'objeto',
+  'dialog.command.elements': { one: '{count} elemento', many: '{count} de elementos', other: '{count} elementos' },
+  'dialog.runSaved': 'Ejecutar versión guardada',
+  'dialog.saveAndRun': 'Guardar y ejecutar',
+  'dialog.notRun': 'No se ha ejecutado',
+  'dialog.notRun.description':
+    'Para guardar, antes hace falta tu revisión. Vuelve a ejecutar la cadena cuando esté guardada.',
+  'dialog.conflict':
+    'No se ha guardado: un fichero cambió en el disco. Resuelve el conflicto y vuelve a ejecutar. No se ha ejecutado nada.',
+  'dialog.notSaved': 'No se ha guardado, así que no se ha ejecutado nada.',
+  'dialog.didNotStart': 'La ejecución no se inició: {error}',
+  'parse.json': 'JSON no válido: {error}',
+  'parse.values': 'Los valores personalizados deben ser un objeto JSON: { "nombre": valor }.',
+  'parse.inputs': 'Los valores de entrada deben ser una lista JSON de objetos: [{ "campo": valor }, …].',
+  'parse.inputsEmpty': 'La lista está vacía: da al menos un elemento, o vacía el campo.',
+  'parse.inputsNotObject': 'El elemento {index} no es un objeto: cada elemento es { "campo": valor }.',
+  'preview.title': 'Vista previa',
+  'preview.subtitle': 'lo que ejecutaría runnerty, según los ficheros del disco',
+  'preview.runs': 'Se ejecuta',
+  'preview.skipped': 'No se ejecuta',
+  'preview.ignored': {
+    one: 'La vista previa no tuvo en cuenta {options}: lista lo que ejecuta la cadena sin esa opción. La ejecución en sí se inicia con todas las opciones.',
+    many: 'La vista previa no tuvo en cuenta {options}: lista lo que ejecuta la cadena sin esas opciones. La ejecución en sí se inicia con todas las opciones.',
+    other:
+      'La vista previa no tuvo en cuenta {options}: lista lo que ejecuta la cadena sin esas opciones. La ejecución en sí se inicia con todas las opciones.'
+  },
+  'preview.chainDependents':
+    'La vista previa no tiene en cuenta las cadenas que dependen de {chain}: solo lista los procesos de {chain}. Las demás empiezan después.',
+  'preview.inputs':
+    'La vista previa no tiene en cuenta los valores de entrada: lista los procesos una vez, y una cadena iterable los ejecuta una vez por elemento.',
+  'preview.output': 'Salida de runnerty --preview',
+
+  'runs.title': 'Ejecuciones',
+  'runs.description':
+    'Cadenas ejecutadas desde el Studio, en esta sesión y en anteriores: estados, filas, log, salidas y ficheros.',
+  'runs.runChain': 'Ejecutar una cadena',
+  'runs.chains': 'Cadenas',
+  'runs.history': 'Historial',
+  'runs.history.description':
+    'Solo se muestran los estados que informó el motor: lo que no se pudo saber es desconocido, con el motivo.',
+  'runs.shownOf': '{shown} de {total}',
+  'runs.filters': 'Filtros',
+  'runs.filter.chain': 'Cadena',
+  'runs.filter.allChains': 'Todas las cadenas',
+  'runs.filter.status': 'Estado',
+  'runs.filter.anyStatus': 'Estado: todos',
+  'runs.filter.active': 'Sin terminar',
+  'runs.filter.sessions': 'Sesiones',
+  'runs.filter.allSessions': 'Todas las sesiones',
+  'runs.filter.thisSession': 'De esta sesión',
+  'runs.filter.clear': 'Quitar filtros',
+  'runs.earlierFailed': 'No se pudieron cargar las sesiones anteriores: {error}',
+  'runs.noAnswer': 'sin respuesta',
+  'runs.earlier': {
+    one: '{count} ejecución de sesiones anteriores',
+    many: '{count} de ejecuciones de sesiones anteriores',
+    other: '{count} ejecuciones de sesiones anteriores'
+  },
+  'runs.loadFailed': 'No se pudieron cargar las ejecuciones',
+  'runs.tryAgain': 'Reintentar',
+  'runs.empty': 'Aún no hay ejecuciones',
+  'runs.empty.description':
+    'Aquí aparecen las ejecuciones iniciadas desde el Studio, con las de sesiones anteriores. Se ejecuta lo que está guardado en el disco.',
+  'runs.empty.action': 'Elegir una cadena',
+  'runs.noMatch': 'Ninguna ejecución coincide con estos filtros',
+  'runs.noMatch.description': {
+    one: '{count} ejecución en el historial.',
+    many: '{count} de ejecuciones en el historial.',
+    other: '{count} ejecuciones en el historial.'
+  },
+  'runs.col.chain': 'Cadena',
+  'runs.col.status': 'Estado',
+  'runs.col.started': 'Inicio',
+  'runs.col.duration': 'Duración',
+  'runs.col.mode': 'Modo',
+  'runs.col.processes': 'Procesos',
+  'runs.earlierTitle': 'Iniciada en una sesión anterior del Studio',
+  'runs.older': 'Mostrar días anteriores ({count} más)',
+  'graph.unavailable': 'El grafo no está disponible',
+  'graph.notInPlan': 'La cadena {chain} no está en el plan tal como es ahora.',
+  'graph.failed': 'No se pudo dibujar el grafo.',
+  'detail.title': 'Ejecución',
+  'detail.loadFailed': 'No se pudo cargar esta ejecución',
+  'detail.notInHistory': 'Esta ejecución no está en el historial',
+  'detail.noAnswer': 'El servidor del Studio no respondió. Vuelve a intentarlo en un momento.',
+  'detail.unknown':
+    'El servidor del Studio no conoce esta ejecución: no es de esta sesión ni del historial que guarda, o el enlace es de otro proyecto.',
+  'detail.allRuns': 'Todas las ejecuciones',
+  'detail.earlier':
+    '<strong>De una sesión anterior.</strong> El Studio se ha vuelto a iniciar desde esta ejecución: lo que se muestra es lo que se registró entonces.',
+  'detail.earlierOpen':
+    '<strong>De una sesión anterior.</strong> El Studio se ha vuelto a iniciar desde esta ejecución, y no había registrado su fin: lo que se muestra es lo que se registró entonces.',
+  'detail.changed':
+    'La cadena ha cambiado desde entonces: los procesos que ya no existen se listan bajo el grafo. El grafo es la cadena tal como es ahora.',
+  'detail.customValues': 'valores personalizados <code>{values}</code>',
+  'detail.openChain': 'Abrir cadena',
+  'detail.runAgain': 'Volver a ejecutar',
+  'detail.missing': 'Ya no están en la cadena',
+  'detail.missing.description':
+    'La ejecución informó de estos, pero la cadena tal como es ahora no los tiene: no están en el grafo.',
+  'detail.missing.label': 'Procesos que ya no están en la cadena',
+  'detail.processes': 'Procesos',
+  'detail.processes.description': 'En el orden del fichero de la cadena. Haz clic en un proceso para ver su salida.',
+  'detail.log': 'Log',
+  'detail.log.description': 'Lo que escribió el motor, y las notas del propio Studio.'
+} satisfies Translation<typeof en>;

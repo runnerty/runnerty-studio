@@ -4,6 +4,7 @@
  * previewed again, then a confirmation that says what will happen, then the real call. Nothing is automatic.
  */
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ArrowLeft, CircleAlert, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { Firing, SchedulerActionResult } from '../../../shared/api.ts';
 import {
@@ -22,7 +23,8 @@ import {
   cn
 } from '../../ui/index.ts';
 import { errorMessage } from '../../client/client.ts';
-import { dateTime, zoneName } from '../../lib/format.ts';
+import { dateTime, list, number, zoneName } from '../../lib/format.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { useRecover } from './api.ts';
 import { CommandText, engineWhen } from './parts.tsx';
 import { stateText } from './model.ts';
@@ -69,12 +71,19 @@ interface Line {
   why: string;
 }
 
-const ACTION_TEXT: Record<string, string> = {
-  keep: 'kept',
-  run: 'runs',
-  blocked: 'needs a decision',
-  adopt: 'adopted'
-};
+const ACTION_TEXT = {
+  keep: 'recover.action.keep',
+  run: 'recover.action.run',
+  blocked: 'recover.action.blocked',
+  adopt: 'recover.action.adopt'
+} as const;
+
+/** What the recovery does with a process, as the plan's table says it; an action the Studio does not know, as is. */
+function actionText(action: string): string {
+  return Object.hasOwn(ACTION_TEXT, action)
+    ? getT('scheduler')(ACTION_TEXT[action as keyof typeof ACTION_TEXT])
+    : action;
+}
 
 function asPlan(result: SchedulerActionResult | undefined): RecoverPlan | undefined {
   const value = result?.result;
@@ -83,12 +92,13 @@ function asPlan(result: SchedulerActionResult | undefined): RecoverPlan | undefi
 
 /** The plan as the CLI's table: one line per process, rows of a for_each under the process that produced them. */
 function linesOf(plan: RecoverPlan): Line[] {
+  const t = getT('scheduler');
   const out: Line[] = [];
   const add = (execution: PlanExecution, depth: number) => {
     for (const p of execution.processes ?? []) {
       const why = [p.reason];
       const restored = [...(p.restores?.outputs ?? []), ...(p.restores?.shared ?? [])];
-      if (p.action === 'keep' && restored.length) why.push(`gives back ${restored.join(', ')}`);
+      if (p.action === 'keep' && restored.length) why.push(t('recover.givesBack', { names: restored.join(', ') }));
       if (p.error) why.push(String(p.error).replace(/\s+/g, ' ').slice(0, 120));
       out.push({
         key: `${execution.chain}/${execution.execution ?? ''}/${p.id}/${out.length}`,
@@ -106,7 +116,7 @@ function linesOf(plan: RecoverPlan): Line[] {
             chain: child.chain,
             process: '',
             action: 'keep',
-            why: `its ${child.total ?? 0} row(s) ended`
+            why: t('recover.rowsEnded', { count: child.total ?? 0 })
           });
           continue;
         }
@@ -116,7 +126,9 @@ function linesOf(plan: RecoverPlan): Line[] {
             key: `${child.chain}/row${row.index}/${out.length}`,
             depth: depth + 1,
             chain: child.chain,
-            process: child.iterable ? `row ${row.index + 1} of ${child.total ?? '?'}` : 'chain',
+            process: child.iterable
+              ? t('recover.rowOf', { row: number(row.index + 1), total: child.total ?? '?' })
+              : t('recover.chain'),
             action: 'run',
             why: `${row.state ?? ''}; ${input.length > 80 ? `${input.slice(0, 77)}...` : input}`
           });
@@ -171,6 +183,7 @@ function effectOf(processes: PlanProcess[] | undefined): Effect {
 
 /** What a recovery does: the processes of the chain, then each row (or chain) that runs again, with its own. */
 function effectsOf(plan: RecoverPlan): { main: Effect; rows: RowEffect[] } {
+  const t = getT('scheduler');
   const rows: RowEffect[] = [];
   const walk = (processes: PlanProcess[] | undefined) => {
     for (const p of processes ?? [])
@@ -178,7 +191,9 @@ function effectsOf(plan: RecoverPlan): { main: Effect; rows: RowEffect[] } {
         for (const row of child.rows ?? []) {
           const input = JSON.stringify(row.input) ?? '';
           rows.push({
-            label: child.iterable ? `${child.chain}, row ${row.index + 1} of ${child.total ?? '?'}` : child.chain,
+            label: child.iterable
+              ? `${child.chain}, ${t('recover.rowOf', { row: number(row.index + 1), total: child.total ?? '?' })}`
+              : child.chain,
             input: input.length > 60 ? `${input.slice(0, 57)}...` : input,
             ...effectOf(row.plan?.processes)
           });
@@ -187,11 +202,6 @@ function effectsOf(plan: RecoverPlan): { main: Effect; rows: RowEffect[] } {
   };
   walk(plan.execution?.processes);
   return { main: effectOf(plan.execution?.processes), rows };
-}
-
-function list(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 export function RecoverDialog({
@@ -206,6 +216,8 @@ export function RecoverDialog({
   /** For a firing that never ran: register it again with a backfill (`--retry`) instead. */
   onBackfill?: () => void;
 }) {
+  const t = useT('scheduler');
+  const common = useT('common');
   const preview = useRecover();
   const apply = useRecover();
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
@@ -271,26 +283,49 @@ export function RecoverDialog({
 
   const done = asPlan(apply.data);
 
+  // What the confirmation says will happen: one sentence, by what runs again.
+  const confirmParts = {
+    when,
+    engineWhen: engineWhen(engineRunning),
+    at: (text: ReactNode) => <b className="tabular">{text}</b>
+  };
+  const confirmText = effects.main.run.length
+    ? effects.rows.length
+      ? t.rich('recover.confirm.runsAndRows', {
+          ...confirmParts,
+          count: effects.rows.length,
+          names: list(effects.main.run),
+          b: text => <b className="font-mono">{text}</b>
+        })
+      : t.rich('recover.confirm.runs', {
+          ...confirmParts,
+          names: list(effects.main.run),
+          b: text => <b className="font-mono">{text}</b>
+        })
+    : effects.rows.length
+      ? t.rich('recover.confirm.rowsOnly', { ...confirmParts, count: effects.rows.length })
+      : t.rich('recover.confirm.none', confirmParts);
+
   return (
     <Dialog
       open
       onOpenChange={open => !open && onClose()}
       size="lg"
       icon={<RotateCcw />}
-      title={`Recover firing #${firing.id} · ${firing.chain_id}`}
-      description={`Scheduled at ${when}, ${stateText(firing.state, firing.reason)}. A recovery runs only what did not end; what ended is kept with what it left.`}
+      title={t('recover.title', { id: String(firing.id), chain: firing.chain_id })}
+      description={t('recover.description', { when, state: stateText(firing.state, firing.reason) })}
       footer={
         step === 'plan' ? (
           <>
-            <Button onClick={onClose}>Cancel</Button>
+            <Button onClick={onClose}>{common('action.cancel')}</Button>
             <Button variant="primary" disabled={!canRecover} onClick={() => setStep('confirm')}>
-              Recover…
+              {t('action.recover')}
             </Button>
           </>
         ) : step === 'confirm' ? (
           <>
             <Button icon={<ArrowLeft />} onClick={() => setStep('plan')} disabled={apply.isPending}>
-              Back
+              {common('action.back')}
             </Button>
             <Button
               variant="primary"
@@ -308,19 +343,19 @@ export function RecoverDialog({
                 )
               }
             >
-              Recover firing #{firing.id}
+              {t('recover.confirmButton', { id: String(firing.id) })}
             </Button>
           </>
         ) : (
           <Button variant="primary" onClick={onClose}>
-            Close
+            {common('action.close')}
           </Button>
         )
       }
     >
       {step === 'plan' && (
         <div className="flex flex-col gap-4">
-          {result?.command && <CommandText command={result.command} note="Preview: nothing is changed." />}
+          {result?.command && <CommandText command={result.command} note={t('command.previewNote')} />}
           {preview.isError ? (
             <p className="flex items-start gap-2 rounded-control border border-error/30 bg-error-soft px-3 py-2 text-xs text-error">
               <TriangleAlert className="mt-px size-3.5 shrink-0" />
@@ -345,13 +380,13 @@ export function RecoverDialog({
                     !current && 'opacity-60'
                   )}
                 >
-                  <Table aria-label="Recovery plan">
+                  <Table aria-label={t('recover.table')}>
                     <THead>
                       <tr>
-                        <Th>Chain</Th>
-                        <Th>Process</Th>
-                        <Th>Recovery</Th>
-                        <Th>Why</Th>
+                        <Th>{t('col.chain')}</Th>
+                        <Th>{t('col.process')}</Th>
+                        <Th>{t('col.recovery')}</Th>
+                        <Th>{t('col.why')}</Th>
                       </tr>
                     </THead>
                     <TBody>
@@ -369,7 +404,7 @@ export function RecoverDialog({
                                 line.action === 'blocked' ? 'warning' : line.action === 'run' ? 'accent' : 'neutral'
                               }
                             >
-                              {ACTION_TEXT[line.action] ?? line.action}
+                              {actionText(line.action)}
                             </Badge>
                           </Td>
                           <Td className="max-w-[280px] truncate text-fg-3" title={line.why}>
@@ -383,8 +418,18 @@ export function RecoverDialog({
               )}
               {plan.summary && (
                 <p className="tabular text-xs text-fg-2">
-                  {plan.summary.run ?? 0} process(es) run, {plan.summary.keep ?? 0} kept, {plan.summary.rows ?? 0}{' '}
-                  row(s) run again{plan.summary.blocked ? `, ${plan.summary.blocked} need a decision` : ''}.
+                  {plan.summary.blocked
+                    ? t('recover.summaryBlocked', {
+                        run: plan.summary.run ?? 0,
+                        keep: plan.summary.keep ?? 0,
+                        rows: plan.summary.rows ?? 0,
+                        blocked: plan.summary.blocked
+                      })
+                    : t('recover.summary', {
+                        run: plan.summary.run ?? 0,
+                        keep: plan.summary.keep ?? 0,
+                        rows: plan.summary.rows ?? 0
+                      })}
                 </p>
               )}
               {blockedNow.length > 0 && (
@@ -399,33 +444,26 @@ export function RecoverDialog({
               )}
               {neverRan && onBackfill && (
                 <div className="flex items-center gap-3 rounded-control border border-line bg-tile px-3 py-2 text-xs text-fg-2">
-                  <span className="flex-1">
-                    This occurrence never ran, so there is nothing to recover. A backfill with “run again” registers it
-                    to run with its original date.
-                  </span>
+                  <span className="flex-1">{t('recover.neverRan')}</span>
                   <Button size="sm" onClick={onBackfill}>
-                    Backfill this occurrence…
+                    {t('recover.backfillThis')}
                   </Button>
                 </div>
               )}
               {known.length > 0 && !neverRan && (
                 <section className="flex flex-col gap-2">
-                  <h3 className="text-xs font-semibold text-fg">Decisions</h3>
+                  <h3 className="text-xs font-semibold text-fg">{t('recover.decisions')}</h3>
                   <p className="text-2xs leading-4 text-fg-3">
-                    A process whose result is unknown (it was running when the engine stopped, or its executor did not
-                    answer) blocks the recovery until you decide. <b className="text-fg-2">Run again</b> runs it once
-                    more, also if it had ended. <b className="text-fg-2">Take as ended</b> keeps it as done without
-                    running it; nothing it left (outputs, files) is given back. Check what the process really did first:
-                    a payment or a mail would go twice if run again.
+                    {t.rich('recover.decisionsHelp', { b: text => <b className="text-fg-2">{text}</b> })}
                   </p>
                   <ul className="flex flex-col divide-y divide-line rounded-control border border-line">
                     {known.map(p => (
                       <li key={p.id} className="flex items-center gap-3 px-3 py-1.5">
                         <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-fg">{p.id}</span>
-                        {p.blocked && !decisions[p.id] && <Badge tone="warning">needs a decision</Badge>}
+                        {p.blocked && !decisions[p.id] && <Badge tone="warning">{t('recover.action.blocked')}</Badge>}
                         <SegmentedControl
                           size="sm"
-                          label={`What to do with ${p.id}`}
+                          label={t('recover.whatToDo', { id: p.id })}
                           value={decisions[p.id] ?? 'auto'}
                           onValueChange={value =>
                             setDecisions(prev => {
@@ -436,9 +474,9 @@ export function RecoverDialog({
                             })
                           }
                           options={[
-                            { value: 'auto', label: p.blocked ? 'Undecided' : 'As planned' },
-                            { value: 'run', label: 'Run again' },
-                            { value: 'assume', label: 'Take as ended' }
+                            { value: 'auto', label: p.blocked ? t('recover.undecided') : t('recover.asPlanned') },
+                            { value: 'run', label: t('recover.runAgain') },
+                            { value: 'assume', label: t('recover.takeAsEnded') }
                           ]}
                         />
                       </li>
@@ -453,19 +491,13 @@ export function RecoverDialog({
                     planChanged ? 'border border-warning/30 bg-warning-soft' : 'bg-tile'
                   )}
                 >
-                  <Checkbox
-                    checked={force}
-                    onCheckedChange={v => setForce(v === true)}
-                    label="Force: recover even though the chain's processes changed since that execution"
-                  />
+                  <Checkbox checked={force} onCheckedChange={v => setForce(v === true)} label={t('recover.force')} />
                   <p className="pl-6 text-2xs leading-4 text-fg-3">
-                    {planChanged
-                      ? 'The plan of this chain has changed since that execution. Check that what ended still fits before forcing.'
-                      : 'Only needed when the chain was edited after that execution: the recovery is refused otherwise.'}
+                    {planChanged ? t('recover.forceChanged') : t('recover.forceHint')}
                   </p>
                 </div>
               )}
-              {!current && <p className="text-2xs text-fg-3">Previewing your decisions…</p>}
+              {!current && <p className="text-2xs text-fg-3">{t('recover.previewing')}</p>}
             </>
           )}
         </div>
@@ -473,32 +505,22 @@ export function RecoverDialog({
 
       {step === 'confirm' && plan && (
         <div className="flex flex-col gap-3">
-          <p className="text-[13px] leading-5 text-fg">
-            {effects.main.run.length ? (
-              <>
-                The engine will run <b className="font-mono">{list(effects.main.run)}</b> again
-              </>
-            ) : effects.rows.length ? (
-              <>No process of the chain itself runs again</>
-            ) : (
-              <>No process runs again (all are kept or taken as ended)</>
-            )}
-            {effects.rows.length
-              ? `, and ${effects.rows.length} row${effects.rows.length === 1 ? '' : 's'} of its for_each (below),`
-              : ''}{' '}
-            for the occurrence of <b className="tabular">{when}</b> {engineWhen(engineRunning)}.
-          </p>
+          <p className="text-[13px] leading-5 text-fg">{confirmText}</p>
           <ul className="flex flex-col gap-1 text-xs text-fg-2">
             {effects.main.kept.length > 0 && (
               <li>
-                Kept as they ended (not run; what they left is given back):{' '}
-                <span className="font-mono">{list(effects.main.kept)}</span>.
+                {t.rich('recover.kept', {
+                  names: list(effects.main.kept),
+                  mono: text => <span className="font-mono">{text}</span>
+                })}
               </li>
             )}
             {effects.main.assumed.length > 0 && (
               <li>
-                Taken as ended (not run; nothing given back):{' '}
-                <span className="font-mono">{list(effects.main.assumed)}</span>.
+                {t.rich('recover.assumed', {
+                  names: list(effects.main.assumed),
+                  mono: text => <span className="font-mono">{text}</span>
+                })}
               </li>
             )}
             {effects.rows.map(row => (
@@ -507,20 +529,18 @@ export function RecoverDialog({
                 <span className="font-mono text-2xs text-fg-3">{row.input}</span>
                 <span className="block text-2xs text-fg-3">
                   {[
-                    row.run.length ? `runs ${list(row.run)}` : '',
-                    row.kept.length ? `keeps ${list(row.kept)}` : '',
-                    row.assumed.length ? `takes ${list(row.assumed)} as ended` : ''
+                    row.run.length ? t('recover.row.runs', { names: list(row.run) }) : '',
+                    row.kept.length ? t('recover.row.keeps', { names: list(row.kept) }) : '',
+                    row.assumed.length ? t('recover.row.takes', { names: list(row.assumed) }) : ''
                   ]
                     .filter(Boolean)
-                    .join(' · ') || 'runs again'}
+                    .join(' · ') || t('recover.row.runsAgain')}
                 </span>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-fg-3">
-            The new attempt keeps the original CHAIN_SCHEDULED_AT, input and custom values. This changes the registry.
-          </p>
-          <CommandText command={realCommand} note="This is what the Studio runs." />
+          <p className="text-xs text-fg-3">{t('recover.keepsOriginal')}</p>
+          <CommandText command={realCommand} note={t('command.studioRuns')} />
         </div>
       )}
 
@@ -530,13 +550,15 @@ export function RecoverDialog({
             <p className="text-xs text-error">{errorMessage(apply.error)}</p>
           ) : apply.data && (!apply.data.ok || !done?.recovered) ? (
             <p className="text-xs text-error">
-              The recovery was not asked for. {apply.data.error ?? (done?.blocked ?? []).join(' ')}
+              {t('recover.notAsked', { detail: apply.data.error ?? (done?.blocked ?? []).join(' ') })}
             </p>
           ) : (
             <p className="text-[13px] text-fg">
-              ✔ Recovery asked for: {done?.summary?.run ?? 0} process(es) run, {done?.summary?.keep ?? 0} kept,{' '}
-              {done?.summary?.rows ?? 0} row(s) run again. The engine does it{' '}
-              {engineRunning ? 'at its next pass' : 'when it starts'}.
+              {t(engineRunning ? 'recover.done.running' : 'recover.done.stopped', {
+                run: done?.summary?.run ?? 0,
+                keep: done?.summary?.keep ?? 0,
+                rows: done?.summary?.rows ?? 0
+              })}
             </p>
           )}
           {apply.data?.command && <CommandText command={apply.data.command} />}

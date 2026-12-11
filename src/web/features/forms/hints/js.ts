@@ -1,32 +1,33 @@
 import type { ModuleHints } from '../types.ts';
+import { localized, text } from './text.ts';
 
 /** @runnerty/executor-js (README: script, function, parameters, timeout, debug). */
-export const jsHints: ModuleHints = {
+export const jsHints: ModuleHints = localized({
   type: '@runnerty-executor-js',
-  title: 'JavaScript',
+  title: text('title.js'),
   order: ['script', 'function', 'parameters', 'timeout', 'debug'],
   fields: {
     script: {
-      label: 'Script',
+      label: text('label.script'),
       placeholder: './js/sample.js',
-      help: 'A CommonJS module (module.exports). It runs in a Node process of its own; it is not a sandbox.'
+      help: text('js.script.help')
     },
     function: {
-      label: 'Function',
+      label: text('label.function'),
       placeholder: 'functionSample',
-      help: 'The exported function to call. Not needed when the script exports only one.'
+      help: text('js.function.help')
     },
     parameters: {
-      label: 'Parameters',
+      label: text('label.parameters'),
       widget: 'kv-or-json',
-      help: 'What the function receives: any value. An object of texts is edited as a table.'
+      help: text('js.parameters.help')
     },
     timeout: {
-      label: 'Timeout',
+      label: text('label.timeout'),
       widget: 'text',
       placeholder: '30s',
-      help: 'After this time ("30s", "5m" or milliseconds) the script is killed and the process fails. 0: no limit.'
+      help: text('js.timeout.help')
     },
-    debug: { label: 'Debug', group: 'advanced', help: 'The error of the script is also written to the console.' }
+    debug: { label: text('label.debug'), group: 'advanced', help: text('js.debug.help') }
   }
-};
+});

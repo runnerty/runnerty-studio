@@ -1,4 +1,150 @@
 import type { Translation } from '../../types.ts';
 import type en from '../en/modules.ts';
 
-export default {} satisfies Translation<typeof en>;
+export default {
+  'page.description':
+    'Executors, notifiers y triggers: los instalados en el proyecto, los declarados en config.json y la lista oficial para añadir más.',
+  'page.adding': 'Añadiendo <mono>{name}</mono>: {command}',
+  'page.notInList': '{name} no está en la lista oficial',
+  'page.installWithNpm': 'Instálalo con npm.',
+  'missing.title': {
+    one: 'Un módulo declarado no está instalado',
+    many: '{count} de módulos declarados no están instalados',
+    other: '{count} módulos declarados no están instalados'
+  },
+  'missing.description':
+    'config.json los declara, pero node_modules no tiene ningún módulo para ellos: el motor rechaza la configuración.',
+  'missing.add': 'Añadir módulo',
+  'missing.installWithNpm': 'instálalo con npm',
+
+  'kind.executor': 'executor',
+  'kind.notifier': 'notifier',
+  'kind.trigger': 'trigger',
+  'kind.unknown': 'desconocido',
+  'kinds.executor': 'Executors',
+  'kinds.notifier': 'Notifiers',
+  'kinds.trigger': 'Triggers',
+  'kinds.all': 'Todos',
+
+  'installed.title': 'Instalados',
+  'installed.description':
+    'Módulos de Runnerty en node_modules, cada uno con su schema.json, y los ids con los que los declara config.json.',
+  'installed.loadError': 'No se pudieron cargar los módulos',
+  'installed.empty.title': 'No hay módulos instalados',
+  'installed.empty.description': 'Añade uno de la lista oficial de abajo.',
+  'installed.column.module': 'Módulo',
+  'installed.column.kind': 'Tipo',
+  'installed.column.type': 'Type en config.json',
+  'installed.column.declaredAs': 'Declarado como',
+  'installed.column.schema': 'Schema',
+  'installed.column.version': 'Versión',
+  'installed.declared': 'Declarado en config.json',
+  'installed.notDeclared': 'Sin declarar',
+  'installed.unknownKind': 'tipo desconocido',
+  'installed.declare': 'Declarar',
+
+  'catalog.title': 'Añadir un módulo',
+  'catalog.description':
+    'Los módulos oficiales de @runnerty. Se pueden añadir los que tienen versión para el Runnerty de este proyecto.',
+  'catalog.refreshHint': 'Volver a leer la lista oficial',
+  'catalog.readError': 'No se pudo leer la lista oficial',
+  'catalog.refreshError': 'No se pudo actualizar la lista',
+  'catalog.search': 'Buscar módulos',
+  'catalog.kind': 'Tipo',
+  'catalog.shown': '{shown} de {total}',
+  'catalog.tags': 'Etiquetas',
+  'catalog.loadError': 'No se pudo cargar la lista',
+  'catalog.noMatch.title': 'Ningún módulo coincide',
+  'catalog.noMatch.description': 'Cambia la búsqueda o los filtros.',
+  'catalog.bundled': 'Lista incluida (sin conexión)',
+  'catalog.official': 'Lista oficial',
+  'catalog.officialUpdated': 'Lista oficial · actualizada el {date}',
+  'catalog.officialCached': 'Lista oficial (en caché)',
+  'catalog.officialUpdatedCached': 'Lista oficial · actualizada el {date} (en caché)',
+  'item.deprecated': 'obsoleto',
+  'item.repository': 'Repositorio',
+  'item.docs': 'Docs',
+  'item.installed': 'instalado {version}',
+  'item.otherMajors': 'Tiene versiones para Runnerty {majors}.',
+  'item.noVersion': 'Aún sin versión para Runnerty {major}',
+  'item.declaredAs': 'Declarado como <mono>{ids}</mono>',
+  'item.inNodeModules': 'En node_modules {version}',
+
+  'add.title': 'Añadir {name}',
+  'add.install': 'Instalar y declarar',
+  'add.declareIt': 'Declararlo',
+  'add.tryAgain': 'Volver a intentarlo',
+  'add.refused': 'El servidor lo rechazó: {message}',
+  'add.intro':
+    'Instala <code>{name}</code> en este proyecto con npm: <em>runnerty add</em> cambia package.json y node_modules. Después el Studio lo declara en config.json con un formulario, como un cambio sin guardar que revisas y guardas.',
+  'add.introVersion':
+    'Instala <code>{name}</code> (<mono>{tag}</mono>, {range}) en este proyecto con npm: <em>runnerty add</em> cambia package.json y node_modules. Después el Studio lo declara en config.json con un formulario, como un cambio sin guardar que revisas y guardas.',
+  'add.command': 'Comando',
+  'add.network': 'Necesita red (el registro de npm) y se ejecuta en la carpeta del proyecto.',
+  'add.scaffold': 'Añadir también el ejemplo del módulo (un {file} con sus recursos, y sus entradas en config.json)',
+  'add.unsupported': '{name} aún no tiene versión para Runnerty 4 (la tiene para {majors}). No se puede añadir.',
+  'add.saveFirst': 'Guarda antes tus cambios',
+  'add.pending': {
+    one: '{count} fichero tiene cambios sin guardar ({files}). Añadir un módulo cambia ficheros en disco: todo debe estar guardado antes de empezar.',
+    many: '{count} de ficheros tienen cambios sin guardar ({files}). Añadir un módulo cambia ficheros en disco: todo debe estar guardado antes de empezar.',
+    other:
+      '{count} ficheros tienen cambios sin guardar ({files}). Añadir un módulo cambia ficheros en disco: todo debe estar guardado antes de empezar.'
+  },
+  'add.saveAll': 'Guardar todo',
+  'add.busy': 'Se está añadiendo {name}: un módulo cada vez. Espera a que termine.',
+  'job.running': 'en ejecución',
+  'job.installed': 'instalado',
+  'job.failed': 'fallido',
+  'job.exitCode': 'código de salida {code}',
+  'job.lines': { one: '{count} línea', many: '{count} de líneas', other: '{count} líneas' },
+  'job.output': 'Salida del comando',
+  'job.waitingOutput': 'Esperando la salida…',
+  'job.declareNow': '{name} está instalado. Decláralo ahora: dale un id y sus ajustes.',
+  'job.declareNowSample':
+    '{name} está instalado. Decláralo ahora: dale un id y sus ajustes. También se añadió su ejemplo: revisa sus entradas en config.json y el fichero de plan nuevo.',
+  'job.waitingList': 'Esperando a que el proyecto liste el módulo…',
+  'cause.network':
+    'Sin red: npm no pudo llegar al registro. Revisa la conexión (o el proxy de npm) y vuelve a intentarlo.',
+  'cause.notFound': 'npm no encontró el paquete, o una versión suya para este Runnerty.',
+  'cause.refused': 'El registro rechazó la petición: revisa el login de npm o el token del registro.',
+  'cause.permissions': 'npm no pudo escribir en el proyecto: revisa los permisos de node_modules y package.json.',
+  'cause.resolve': 'npm no pudo encajar el módulo entre las dependencias del proyecto (ERESOLVE): el log dice cuáles.',
+  'cause.noSpace': 'No queda espacio en el disco.',
+  'cause.stopped': 'Tardó demasiado y se detuvo.',
+  'cause.couldNotRun': 'No se pudo arrancar runnerty en el proyecto.',
+  'cause.other': 'Falló npm o runnerty add: el log dice por qué.',
+
+  'declare.title': 'Declarar {name}',
+  'declare.title.executor': 'Declarar un executor',
+  'declare.title.notifier': 'Declarar un notifier',
+  'declare.title.trigger': 'Declarar un trigger',
+  'declare.title.module': 'Declarar un módulo',
+  'declare.description':
+    '{module} {version}: los ajustes que usa todo {kind} con este id. El plan puede sobrescribirlos.',
+  'declare.pick': 'Elige un módulo instalado, dale un id y rellena sus ajustes.',
+  'declare.button': 'Declarar',
+  'declare.none.executor': 'No hay ningún módulo executor instalado',
+  'declare.none.notifier': 'No hay ningún módulo notifier instalado',
+  'declare.none.trigger': 'No hay ningún módulo trigger instalado',
+  'declare.none.module': 'No hay ningún módulo de Runnerty instalado',
+  'declare.none.description':
+    'Añade uno de la lista oficial en <link>Módulos</link>: se instala en el proyecto y después se declara aquí.',
+  'declare.readOnly': 'Ahora no se puede cambiar config.json (es de solo lectura, o no es JSON válido).',
+  'declare.module': 'Módulo',
+  'declare.modulePlaceholder': 'Elige un módulo instalado',
+  'declare.id': 'Id',
+  'declare.id.missing': 'Dale un id: el plan lo nombra en exec.id, en las notificaciones o en los triggers.',
+  'declare.id.invalid': 'Sin espacios, comillas, «(», «)» ni «@».',
+  'declare.id.taken': 'La configuración ya declara el {kind} {id}.',
+  'declare.prefilled':
+    'Rellenado con el ejemplo del módulo. Los secretos van como @ENV(NAME): sus valores se quedan en .env.',
+  'declare.noSample': 'El módulo no tiene ejemplo: rellena lo que necesita.',
+  'declare.missingEnv': {
+    one: 'Aún no está en .env: {names}. Añádelo tú a .env (NAME=value); el Studio nunca escribe .env.',
+    many: 'Aún no están en .env: {names}. Añádelos tú a .env (NAME=value); el Studio nunca escribe .env.',
+    other: 'Aún no están en .env: {names}. Añádelos tú a .env (NAME=value); el Studio nunca escribe .env.'
+  },
+  'declare.done': '{id} declarado',
+  'declare.done.description': 'En config.json, sin guardar: guarda para escribirlo.',
+  'declare.openInConfig': 'Abrir en Configuración'
+} satisfies Translation<typeof en>;

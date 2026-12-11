@@ -17,6 +17,7 @@ import type { ProjectOperationResult } from '../../../shared/model/changes.ts';
 import { useProject } from '../../client/queries.ts';
 import { currentText, useDocuments } from '../../store/documents.ts';
 import { useDiagnostics } from '../../store/project.ts';
+import { useT } from '../../i18n/index.ts';
 import { useConfigEditor, type ApplyOptions, type ConfigEditor } from '../chain-editor/useChainEditor.ts';
 import type { FieldDiagnostic } from '../forms/index.ts';
 
@@ -55,6 +56,8 @@ export function useConfigModel(): ConfigModel | null {
   const fileId = editor?.file.id;
   const text = editor?.doc.text;
   const base = editor?.doc.path;
+  // The reason the text cannot be read is a sentence: computed again when the language changes.
+  const t = useT('config');
   const parsed = useMemo(() => {
     if (text === undefined || !base) return { config: {} as Record<string, unknown>, parseError: undefined };
     const result = parseDocument(text);
@@ -64,17 +67,15 @@ export function useConfigModel(): ConfigModel | null {
       return {
         config: {},
         parseError: first
-          ? `line ${first.line}, column ${first.column}: ${first.message}`
+          ? t('parse.at', { line: String(first.line), column: String(first.column), message: first.message })
           : duplicate
-            ? `the key "${duplicate.key}" is written twice (line ${duplicate.line})`
-            : 'the text cannot be read'
+            ? t('parse.duplicate', { key: duplicate.key, line: String(duplicate.line) })
+            : t('parse.unreadable')
       };
     }
     const value = valueAt(result.value, base);
-    return isObject(value)
-      ? { config: value, parseError: undefined }
-      : { config: {}, parseError: 'there is no config object in the file' };
-  }, [text, base]);
+    return isObject(value) ? { config: value, parseError: undefined } : { config: {}, parseError: t('parse.noConfig') };
+  }, [text, base, t]);
   const diagnostics = useMemo(() => {
     const prefix = base && base.length ? `${pathToString(base)}.` : null;
     return all

@@ -10,6 +10,7 @@ import {
 } from '../../../shared/model/index.ts';
 import type { ApplyOptions } from '../chain-editor/useChainEditor.ts';
 import { applyToTestFile, testDocNow } from './useTestFile.ts';
+import { getT } from '../../i18n/index.ts';
 
 /** What every part of the case editor works with: the case, its file, and the way to change them. */
 export interface CaseContext {
@@ -29,7 +30,8 @@ export interface CaseContext {
 export function caseContext(input: Omit<CaseContext, 'run' | 'set'>): CaseContext {
   const run = (op: (doc: TestDocument) => OperationResult, options?: ApplyOptions): OperationResult => {
     const doc = testDocNow(input.fileId);
-    if (!doc) return { ok: false, reason: 'not-found', message: `${input.fileId} is not in the project.` };
+    if (!doc)
+      return { ok: false, reason: 'not-found', message: getT('tests')('edit.fileMissing', { file: input.fileId }) };
     return applyToTestFile(input.fileId, op(doc), options);
   };
   return {

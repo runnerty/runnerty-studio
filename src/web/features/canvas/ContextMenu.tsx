@@ -36,6 +36,7 @@ import {
   type ModuleRef,
   type OperationResult
 } from '../../../shared/model/index.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -132,14 +133,16 @@ function linkTargets(host: MenuHost, key: string): MenuEntry[] {
 
 /** The entries of the menu for a target. */
 export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
+  const t = getT('canvas');
   const { editor, editable } = host;
   const graph = editor.graph;
   const out: MenuEntry[] = [];
+  const readOnly: MenuEntry = { kind: 'note', text: t('menu.readOnly') };
   const view: MenuEntry[] = [
-    { kind: 'item', label: 'Fit the graph in view', icon: <Maximize />, keys: 'f', onSelect: host.fit },
+    { kind: 'item', label: t('menu.fit'), icon: <Maximize />, keys: 'f', onSelect: host.fit },
     {
       kind: 'item',
-      label: host.dataFlow ? 'Hide the data flow' : 'Show the data flow',
+      label: host.dataFlow ? t('menu.hideDataFlow') : t('menu.showDataFlow'),
       icon: <Waypoints />,
       keys: 'd',
       onSelect: host.toggleDataFlow
@@ -148,11 +151,11 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
 
   if (target.kind === 'pane') {
     if (editable) {
-      out.push({ kind: 'executors', label: 'Add a process', icon: <Plus />, anchor: { kind: 'chain' } });
+      out.push({ kind: 'executors', label: t('menu.addProcess'), icon: <Plus />, anchor: { kind: 'chain' } });
       if (stepsOf(graph).length)
         out.push({
           kind: 'executors',
-          label: 'Add a step at the end',
+          label: t('menu.addStepAtEnd'),
           icon: <ListOrdered />,
           anchor: { kind: 'step' }
         });
@@ -163,9 +166,14 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
 
   if (target.kind === 'add') {
     const node = graph.nodes.find(n => n.key === target.key);
-    if (!editable || !node) return [{ kind: 'note', text: 'Read only.' }];
-    const title = node.kind === 'start' ? 'the start' : node.kind === 'container' ? node.id : node.id || node.key;
-    out.push({ kind: 'label', text: `Add a process after ${title}, with` });
+    if (!editable || !node) return [readOnly];
+    out.push({
+      kind: 'label',
+      text:
+        node.kind === 'start'
+          ? t('menu.addAfterStartWith')
+          : t('menu.addAfterWith', { id: node.kind === 'container' ? node.id : node.id || node.key })
+    });
     out.push({
       kind: 'executor-items',
       anchor: node.kind === 'start' ? { kind: 'chain' } : { kind: 'after', key: node.key }
@@ -175,28 +183,28 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
 
   if (target.kind === 'link') {
     const node = graph.nodes.find(n => n.key === target.key);
-    if (!editable || !node || node.kind === 'start') return [{ kind: 'note', text: 'Read only.' }];
+    if (!editable || !node || node.kind === 'start') return [readOnly];
     const id = node.kind === 'container' ? node.id : node.id || node.key;
     const links = linkTargets(host, node.key);
-    out.push({ kind: 'label', text: `Make a block wait for ${id}` });
+    out.push({ kind: 'label', text: t('menu.makeWait', { id }) });
     if (links.length) out.push(...links);
-    else out.push({ kind: 'note', text: 'No block can wait for it from here.' });
+    else out.push({ kind: 'note', text: t('menu.noLinkTargets') });
     return out;
   }
 
   if (target.kind === 'selection') {
     const keys = host.picked;
-    out.push({ kind: 'label', text: `${keys.length} blocks selected` });
+    out.push({ kind: 'label', text: t('selection.count', { count: keys.length }) });
     if (editable) {
       out.push({
         kind: 'item',
-        label: 'Run per row (wrap in for_each)…',
+        label: t('menu.wrap'),
         icon: <Repeat />,
         onSelect: () => host.forEach('wrap', keys)
       });
       out.push(sep);
     }
-    out.push({ kind: 'item', label: 'Clear the selection', icon: <X />, keys: 'esc', onSelect: host.clearPicked });
+    out.push({ kind: 'item', label: t('menu.clearSelection'), icon: <X />, keys: 'esc', onSelect: host.clearPicked });
     return out;
   }
 
@@ -208,7 +216,7 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
     if (editable && !lock) {
       out.push({
         kind: 'sub',
-        label: 'Waits for it to',
+        label: t('menu.waitsFor'),
         icon: <CornerDownRight />,
         entries: DEPENDENCY_STATUSES.map(status => ({
           kind: 'item' as const,
@@ -219,100 +227,115 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
       });
       out.push({
         kind: 'item',
-        label: 'Remove this dependency',
+        label: t('menu.removeDependency'),
         icon: <Trash2 />,
         keys: 'del',
         tone: 'danger',
         onSelect: () => host.removeEdge(edge)
       });
     } else {
-      out.push({ kind: 'note', text: editable ? (lock ?? '') : 'Read only.' });
+      out.push(editable ? { kind: 'note', text: lock ?? '' } : readOnly);
     }
     out.push(sep);
     if (edge.source !== START_KEY)
-      out.push({ kind: 'item', label: `Select ${edge.source}`, onSelect: () => host.select(edge.source) });
-    out.push({ kind: 'item', label: `Select ${edge.target}`, onSelect: () => host.select(edge.target) });
+      out.push({
+        kind: 'item',
+        label: t('menu.select', { id: edge.source }),
+        onSelect: () => host.select(edge.source)
+      });
+    out.push({ kind: 'item', label: t('menu.select', { id: edge.target }), onSelect: () => host.select(edge.target) });
     return out;
   }
 
   const node = graph.nodes.find(n => n.key === target.key);
   if (!node) return view;
   if (node.kind === 'start') {
-    out.push({ kind: 'label', text: 'Start' });
+    out.push({ kind: 'label', text: t('node.start') });
     out.push({
       kind: 'item',
-      label: 'Chain settings',
+      label: t('menu.chainSettings'),
       icon: <SlidersHorizontal />,
       onSelect: () => host.select(START_KEY)
     });
-    if (editable) out.push({ kind: 'executors', label: 'Add a process', icon: <Plus />, anchor: { kind: 'chain' } });
+    if (editable)
+      out.push({ kind: 'executors', label: t('menu.addProcess'), icon: <Plus />, anchor: { kind: 'chain' } });
     return [...out, sep, ...view];
   }
 
   const key = node.key;
   out.push({ kind: 'label', text: node.kind === 'container' ? `for_each ${node.id}` : node.id || key });
   if (!editable) {
-    out.push({ kind: 'note', text: 'Read only: the graph can be explored, not changed.' });
+    out.push({ kind: 'note', text: t('menu.readOnlyGraph') });
     return [...out, sep, ...view];
   }
 
   const linkTo: MenuEntry = {
     kind: 'sub',
-    label: 'Link to',
+    label: t('menu.linkTo'),
     icon: <Link2 />,
     entries: linkTargets(host, key),
-    empty: 'No block can wait for it from here'
+    empty: t('menu.noLinkTargetsShort')
   };
   // Its links, to select one (its condition and removal are then on the link's toolbar and menu).
   const own = linksOf(graph, key);
   const linkList: MenuEntry = {
     kind: 'sub',
-    label: 'Its links',
+    label: t('menu.itsLinks'),
     icon: <Waypoints />,
     entries: own.map(link => ({ kind: 'item' as const, label: link.name, onSelect: () => host.selectEdge(link.id) })),
-    empty: 'It has no links'
+    empty: t('menu.noLinks')
   };
   const at = indexInList(graph, key);
   const shift = (delta: -1 | 1) => () => shiftResult(editor, key, delta);
 
   if (node.kind === 'container') {
-    out.push({ kind: 'executors', label: 'Add a row process', icon: <Plus />, anchor: { kind: 'container', key } });
     out.push({
       kind: 'executors',
-      label: 'Add a process after',
+      label: t('menu.addRowProcess'),
+      icon: <Plus />,
+      anchor: { kind: 'container', key }
+    });
+    out.push({
+      kind: 'executors',
+      label: t('menu.addProcessAfter'),
       icon: <CornerDownRight />,
       anchor: { kind: 'after', key }
     });
     out.push(linkTo);
     out.push(linkList);
     out.push(sep);
-    out.push({ kind: 'item', label: 'Edit the header', icon: <SlidersHorizontal />, onSelect: () => host.select(key) });
+    out.push({
+      kind: 'item',
+      label: t('menu.editHeader'),
+      icon: <SlidersHorizontal />,
+      onSelect: () => host.select(key)
+    });
     out.push(
-      operation(host, 'Unwrap: rows back in the chain', <PackageOpen />, () => structure.unwrap(editor, key), {
+      operation(host, t('menu.unwrap'), <PackageOpen />, () => structure.unwrap(editor, key), {
         announce: true
       })
     );
     out.push(sep);
-    out.push(operation(host, 'Move up in the file', <ArrowUp />, shift(-1), { keys: 'alt+↑' }));
-    out.push(operation(host, 'Move down in the file', <ArrowDown />, shift(1), { keys: 'alt+↓' }));
+    out.push(operation(host, t('menu.moveUp'), <ArrowUp />, shift(-1), { keys: 'alt+↑' }));
+    out.push(operation(host, t('menu.moveDown'), <ArrowDown />, shift(1), { keys: 'alt+↓' }));
   } else {
     const placement = node.placement;
     out.push({
       kind: 'executors',
-      label: 'Add a process after',
+      label: t('menu.addProcessAfter'),
       icon: <CornerDownRight />,
       anchor: { kind: 'after', key }
     });
     if (placement.kind === 'sequence') {
       out.push({
         kind: 'executors',
-        label: 'Insert a step before',
+        label: t('menu.insertStepBefore'),
         icon: <ArrowUpFromLine />,
         anchor: { kind: 'step-at', index: placement.index }
       });
       out.push({
         kind: 'executors',
-        label: 'Insert a step after',
+        label: t('menu.insertStepAfter'),
         icon: <ArrowDownToLine />,
         anchor: { kind: 'step-at', index: placement.index + 1 }
       });
@@ -324,13 +347,13 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
       const several = host.picked.length > 1 && host.picked.includes(key);
       out.push({
         kind: 'item',
-        label: several ? `Run ${host.picked.length} blocks per row (wrap)…` : 'Run per row (wrap in for_each)…',
+        label: several ? t('menu.wrapMany', { count: host.picked.length }) : t('menu.wrap'),
         icon: <Repeat />,
         onSelect: () => host.forEach('wrap', several ? host.picked : [key])
       });
       out.push({
         kind: 'item',
-        label: 'Make per row…',
+        label: t('menu.makePerRow'),
         icon: <Repeat />,
         onSelect: () => host.forEach('make', [key])
       });
@@ -338,7 +361,7 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
         out.push(
           operation(
             host,
-            `Move into ${container.kind === 'container' ? container.id : container.key}`,
+            t('menu.moveInto', { id: container.kind === 'container' ? container.id : container.key }),
             <LogIn />,
             () => structure.moveInto(editor, key, container.key),
             { announce: true }
@@ -348,7 +371,7 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
         out.push(
           operation(
             host,
-            'Move into the sequence (last step)',
+            t('menu.moveIntoSequence'),
             <ListOrdered />,
             () => structure.toSequence(editor, key, stepsOf(graph).length),
             { announce: true }
@@ -360,7 +383,7 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
       out.push(
         operation(
           host,
-          `Move out of the rows${container?.kind === 'container' ? ` of ${container.id}` : ''}`,
+          container?.kind === 'container' ? t('menu.moveOutOfRowsOf', { id: container.id }) : t('menu.moveOutOfRows'),
           <LogOut />,
           () => structure.moveOut(editor, key),
           { announce: true }
@@ -368,22 +391,22 @@ export function menuEntries(host: MenuHost, target: MenuTarget): MenuEntry[] {
       );
     }
     if (placement.kind === 'sequence') {
-      out.push(operation(host, 'Move earlier in the sequence', <ArrowUp />, shift(-1), { keys: 'alt+↑' }));
-      out.push(operation(host, 'Move later in the sequence', <ArrowDown />, shift(1), { keys: 'alt+↓' }));
+      out.push(operation(host, t('menu.moveEarlier'), <ArrowUp />, shift(-1), { keys: 'alt+↑' }));
+      out.push(operation(host, t('menu.moveLater'), <ArrowDown />, shift(1), { keys: 'alt+↓' }));
       out.push(
-        operation(host, 'Move out of the sequence', <LogOut />, () => structure.outOfSequence(editor, key), {
+        operation(host, t('menu.moveOutOfSequence'), <LogOut />, () => structure.outOfSequence(editor, key), {
           announce: true
         })
       );
     } else if (at) {
-      out.push(operation(host, 'Move up in the file', <ArrowUp />, shift(-1), { keys: 'alt+↑' }));
-      out.push(operation(host, 'Move down in the file', <ArrowDown />, shift(1), { keys: 'alt+↓' }));
+      out.push(operation(host, t('menu.moveUp'), <ArrowUp />, shift(-1), { keys: 'alt+↑' }));
+      out.push(operation(host, t('menu.moveDown'), <ArrowDown />, shift(1), { keys: 'alt+↓' }));
     }
   }
   out.push(sep);
   out.push({
     kind: 'item',
-    label: node.kind === 'container' ? 'Delete with its rows…' : 'Delete…',
+    label: node.kind === 'container' ? t('menu.deleteWithRows') : t('menu.delete'),
     icon: <Trash2 />,
     keys: 'del',
     tone: 'danger',
@@ -402,8 +425,8 @@ const subTrigger = cn(
 );
 
 function ExecutorItems({ adder, anchor }: { adder: AddProcess; anchor: AddAnchor }) {
-  if (adder.executors.length === 0)
-    return <div className="px-2 py-1.5 text-2xs text-fg-3">No executors are declared in config.json.</div>;
+  const t = useT('canvas');
+  if (adder.executors.length === 0) return <div className="px-2 py-1.5 text-2xs text-fg-3">{t('add.noExecutors')}</div>;
   return (
     <>
       {adder.executors.map((executor: ModuleRef) => {
@@ -432,6 +455,7 @@ function ExecutorItems({ adder, anchor }: { adder: AddProcess; anchor: AddAnchor
 }
 
 function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }) {
+  const t = useT('canvas');
   // No separator first, last or twice in a row.
   const clean = entries.filter(
     (entry, i) =>
@@ -463,7 +487,7 @@ function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }
                 <RMenu.Item
                   key={i}
                   onSelect={entry.onSelect}
-                  title={`Not possible: ${entry.refused}`}
+                  title={t('menu.notPossible', { reason: entry.refused })}
                   data-refused
                   className="flex select-none items-start gap-2 rounded-[6px] px-2 py-1 text-xs text-fg-3 outline-none data-[highlighted]:bg-tile-hover [&_svg]:size-3.5"
                 >
@@ -471,8 +495,10 @@ function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }
                   <span className="min-w-0 flex-1">
                     <span className="block truncate leading-[18px]">{entry.label}</span>
                     <span className="line-clamp-2 block text-[10.5px] leading-[14px] text-fg-3">
-                      <span className="sr-only">Not possible: </span>
-                      {entry.refused}
+                      {t.rich('menu.notPossibleHidden', {
+                        reason: entry.refused,
+                        hidden: text => <span className="sr-only">{text}</span>
+                      })}
                     </span>
                   </span>
                 </RMenu.Item>
@@ -522,19 +548,20 @@ function Entries({ entries, adder }: { entries: MenuEntry[]; adder: AddProcess }
 }
 
 function menuLabel(target: MenuTarget): string {
+  const t = getT('canvas');
   switch (target.kind) {
     case 'add':
-      return 'Add a process after';
+      return t('menu.addProcessAfter');
     case 'link':
-      return 'Link to';
+      return t('menu.linkTo');
     case 'edge':
-      return 'Actions of the link';
+      return t('menu.actionsOfLink');
     case 'pane':
-      return 'Actions of the canvas';
+      return t('menu.actionsOfCanvas');
     case 'selection':
-      return 'Actions of the selection';
+      return t('menu.actionsOfSelection');
     default:
-      return 'Actions of the block';
+      return t('menu.actionsOfBlock');
   }
 }
 
@@ -570,7 +597,7 @@ export function CanvasMenu({
         className="max-h-[min(80vh,640px)] w-72 overflow-y-auto"
         align="start"
         collisionPadding={12}
-        aria-label={menu ? menuLabel(menu.target) : 'Actions'}
+        aria-label={menu ? menuLabel(menu.target) : getT('canvas')('menu.actions')}
         onCloseAutoFocus={event => {
           event.preventDefault();
           onClose(true);

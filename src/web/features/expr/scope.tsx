@@ -15,15 +15,22 @@ import {
   type ProjectModel
 } from '../../../shared/model/index.ts';
 import { useFunctions, useProject } from '../../client/queries.ts';
+import { getT, useLanguage } from '../../i18n/index.ts';
+
+const t = getT('expr');
 
 export interface ScopeItem {
   /** What is inserted: `@GV(shop_currency)`. */
   text: string;
-  /** Where it comes from, one or two words: `global value`, `output of GET_PENDING`. */
-  detail: string;
+  /**
+   * Where it comes from, one or two words: `global value`, `output of GET_PENDING`. A function is read when the
+   * completion opens, in the language of then.
+   */
+  detail: string | (() => string);
+  /** The group it is listed in (an id: the completion shows its name in the active language). */
   section: 'Values' | 'Outputs' | 'Files' | 'Not waited for' | 'Row' | 'Environment' | 'Engine';
   /** A longer note shown with it: "does not wait for X…". */
-  info?: string;
+  info?: string | (() => string);
 }
 
 /** A process the element can name in `@OUT/@FILE(PROCESS, …)`, and whether it waits for it. */
@@ -63,44 +70,44 @@ export function useExprScope(): ExprScope {
 
 /**
  * Values the engine sets (skills/runnerty/references/expressions.md). Read with `@GV(NAME)`; the process results
- * are data: never in the text of a command.
+ * are data: never in the text of a command. What each one is: `engine.<NAME>` of the `expr` catalog.
  */
-export const ENGINE_VALUES: [string, string][] = [
-  ['CHAIN_ID', 'id of the chain (rows: CHAIN__PROCESS)'],
-  ['CHAIN_NAME', 'name of the chain'],
-  ['CHAIN_EXEC_ID', 'execId of the chain (rows: the item_key)'],
-  ['CHAIN_UID', 'unique id of the chain'],
-  ['CHAIN_EXECUTION_ID', 'id of this execution'],
-  ['CHAIN_PARENT_EXECUTION_ID', 'execution that started it'],
-  ['CHAIN_STARTED_AT', 'when the chain started'],
-  ['CHAIN_SCHEDULED_AT', 'date it was scheduled for (UTC)'],
-  ['CHAIN_DURATION_SECONDS', 'duration of the chain, seconds'],
-  ['CHAIN_DURATION_HUMANIZED', 'duration of the chain, in words'],
-  ['CHAIN_RETRIES', 'retries of the chain'],
-  ['CHAIN_RETRIES_COUNT', 'retry of the chain now'],
-  ['CHAIN_QUEUE', 'queue (chain notifications)'],
-  ['CHAIN_DEADLINE_ID', 'deadline id (on_deadline only)'],
-  ['CHAIN_DEADLINE_AT', 'deadline date (on_deadline only)'],
-  ['CHAIN_DEADLINE_STATE', 'deadline state (on_deadline only)'],
-  ['CHAIN_DEADLINE_DETAIL', 'deadline detail (on_deadline only)'],
-  ['CHAIN_DEADLINE_SCHEDULED_AT', 'deadline occurrence (on_deadline only)'],
-  ['PROCESS_ID', 'id of the process'],
-  ['PROCESS_NAME', 'name of the process'],
-  ['PROCESS_EXEC_ID', 'executor id of the process'],
-  ['PROCESS_EXEC_COMMAND', 'command as written'],
-  ['PROCESS_RETRIES', 'retries of the process'],
-  ['PROCESS_UID', 'unique id of the process'],
-  ['PROCESS_EXECUTION_ID', 'id of this run of the process'],
-  ['PROCESS_STARTED_AT', 'when the process started'],
-  ['PROCESS_ENDED_AT', 'when the process ended'],
-  ['PROCESS_DURATION_SECONDS', 'duration of the process, seconds'],
-  ['PROCESS_DURATION_HUMANIZED', 'duration of the process, in words'],
-  ['PROCESS_RETRIES_COUNT', 'retry of the process now'],
-  ['PROCESS_EXEC_MSG_OUTPUT', 'output (data)'],
-  ['PROCESS_EXEC_DATA_OUTPUT', 'data output, JSON text (data)'],
-  ['PROCESS_EXEC_ERR_OUTPUT', 'error output (data)'],
-  ['PROCESS_EXEC_COMMAND_EXECUTED', 'command as run (data)']
-];
+export const ENGINE_VALUES = [
+  'CHAIN_ID',
+  'CHAIN_NAME',
+  'CHAIN_EXEC_ID',
+  'CHAIN_UID',
+  'CHAIN_EXECUTION_ID',
+  'CHAIN_PARENT_EXECUTION_ID',
+  'CHAIN_STARTED_AT',
+  'CHAIN_SCHEDULED_AT',
+  'CHAIN_DURATION_SECONDS',
+  'CHAIN_DURATION_HUMANIZED',
+  'CHAIN_RETRIES',
+  'CHAIN_RETRIES_COUNT',
+  'CHAIN_QUEUE',
+  'CHAIN_DEADLINE_ID',
+  'CHAIN_DEADLINE_AT',
+  'CHAIN_DEADLINE_STATE',
+  'CHAIN_DEADLINE_DETAIL',
+  'CHAIN_DEADLINE_SCHEDULED_AT',
+  'PROCESS_ID',
+  'PROCESS_NAME',
+  'PROCESS_EXEC_ID',
+  'PROCESS_EXEC_COMMAND',
+  'PROCESS_RETRIES',
+  'PROCESS_UID',
+  'PROCESS_EXECUTION_ID',
+  'PROCESS_STARTED_AT',
+  'PROCESS_ENDED_AT',
+  'PROCESS_DURATION_SECONDS',
+  'PROCESS_DURATION_HUMANIZED',
+  'PROCESS_RETRIES_COUNT',
+  'PROCESS_EXEC_MSG_OUTPUT',
+  'PROCESS_EXEC_DATA_OUTPUT',
+  'PROCESS_EXEC_ERR_OUTPUT',
+  'PROCESS_EXEC_COMMAND_EXECUTED'
+] as const;
 
 const PROBE = '__studio_probe__';
 
@@ -152,10 +159,14 @@ export function buildScope(
   const chainValue = valueOfChain(project, graph);
   if (chainValue && isObject(chainValue.custom_values)) {
     for (const name of Object.keys(chainValue.custom_values))
-      add({ text: `@GV(${name})`, detail: 'custom value of the chain', section: 'Values' });
+      add({ text: `@GV(${name})`, detail: () => t('detail.customValue'), section: 'Values' });
   }
   for (const value of project.config.globalValues)
-    add({ text: `@GV(${value.name})`, detail: `global value (${value.group})`, section: 'Values' });
+    add({
+      text: `@GV(${value.name})`,
+      detail: () => t('detail.globalValue', { group: value.group }),
+      section: 'Values'
+    });
 
   const node = nodeKey ? graph.nodes.find(candidate => candidate.key === nodeKey) : undefined;
   const self = node && node.kind !== 'start' ? node.id : undefined;
@@ -173,27 +184,29 @@ export function buildScope(
     : producers.filter(other => !(other.kind === 'process' && other.parent));
   for (const other of ordered) {
     const waits = readable ? readable[other.id].waits : true;
+    const id = other.id;
     const warning = waits
       ? undefined
-      : `${self ?? 'It'} does not wait for ${other.id}: it may run before ${other.id} has it (empty). Make it depend on ${other.id}.`;
+      : () => (self ? t('info.notWaited', { reader: self, id }) : t('info.notWaitedIt', { id }));
+    const notWaited = () => t('detail.notWaited', { id });
     for (const name of other.badges.outputs)
       add({
-        text: `@OUT(${other.id}, ${name})`,
-        detail: waits ? `output of ${other.id}` : `does not wait for ${other.id}`,
+        text: `@OUT(${id}, ${name})`,
+        detail: waits ? () => t('detail.outputOf', { id }) : notWaited,
         section: waits ? 'Outputs' : 'Not waited for',
         ...(warning ? { info: warning } : {})
       });
     for (const name of other.badges.files)
       add({
-        text: `@FILE(${other.id}, ${name})`,
-        detail: waits ? `file of ${other.id}` : `does not wait for ${other.id}`,
+        text: `@FILE(${id}, ${name})`,
+        detail: waits ? () => t('detail.fileOf', { id }) : notWaited,
         section: waits ? 'Files' : 'Not waited for',
         ...(warning ? { info: warning } : {})
       });
   }
   if (node && node.kind !== 'start') {
     for (const name of node.badges.files)
-      add({ text: `@FILE(${name})`, detail: 'file of this process', section: 'Files' });
+      add({ text: `@FILE(${name})`, detail: () => t('detail.ownFile'), section: 'Files' });
   }
   if (inRows) {
     const container = graph.nodes.find(candidate => candidate.key === scopeKey);
@@ -203,30 +216,35 @@ export function buildScope(
         : container?.kind === 'process'
           ? container.perRow
           : undefined;
-    const fields = new Map<string, string>();
-    if (header?.itemKey) fields.set(header.itemKey, 'item_key of the rows');
+    const fields = new Map<string, () => string>();
+    if (header?.itemKey) fields.set(header.itemKey, () => t('detail.itemKey'));
     if (header?.alias) {
       for (const [alias, field] of Object.entries(header.alias)) {
-        if (typeof field === 'string' && !fields.has(field)) fields.set(field, `field (alias ${alias})`);
-        add({ text: `@GV(${alias})`, detail: `alias of @ITEM(${String(field)})`, section: 'Row' });
+        if (typeof field === 'string' && !fields.has(field)) fields.set(field, () => t('detail.aliasField', { alias }));
+        add({
+          text: `@GV(${alias})`,
+          detail: () => t('detail.aliasOf', { call: `@ITEM(${String(field)})` }),
+          section: 'Row'
+        });
       }
     }
     // Fields other processes of the same rows read.
     for (const use of deriveDataFlow(chainValue).items) {
       const sameRows = use.process === scopeKey || use.process.startsWith(`${scopeKey}/`);
       if (!sameRows) continue;
+      const reader = use.process.split('/').pop() ?? use.process;
       for (const field of use.fields)
         if (!fields.has(field))
           fields.set(
             field,
-            use.process === nodeKey ? 'field read here' : `field read by ${use.process.split('/').pop()}`
+            use.process === nodeKey ? () => t('detail.fieldReadHere') : () => t('detail.fieldReadBy', { id: reader })
           );
     }
     for (const [field, detail] of [...fields.entries()].sort(([a], [b]) => a.localeCompare(b)))
       add({ text: `@ITEM(${field})`, detail, section: 'Row' });
   }
-  for (const name of envNames) add({ text: `@ENV(${name})`, detail: '.env', section: 'Environment' });
-  for (const [name, detail] of ENGINE_VALUES) add({ text: `@GV(${name})`, detail, section: 'Engine' });
+  for (const name of envNames) add({ text: `@ENV(${name})`, detail: () => t('detail.env'), section: 'Environment' });
+  for (const name of ENGINE_VALUES) add({ text: `@GV(${name})`, detail: () => t(`engine.${name}`), section: 'Engine' });
   return {
     chainId: graph.chainId,
     items,
@@ -240,50 +258,33 @@ function valueOfChain(project: ProjectModel, graph: ChainGraph): Record<string, 
   return chain?.value ?? null;
 }
 
-/** The plan's own value functions (read by the engine, not by the interpreter's catalog). */
-const PLAN_FUNCTIONS: FunctionEntry[] = [
-  {
-    group: 'plan values',
-    name: 'OUT',
-    aliases: ['OUTQ'],
-    signature: '@OUT(PROCESS, name)',
-    description:
-      'An output of another process of the same execution (declared in its outputs). Data: never in command text.',
+/** The plan's own value functions (read by the engine, not by the interpreter's catalog), in the active language. */
+function planFunctions(): FunctionEntry[] {
+  const entry = (name: 'OUT' | 'FILE' | 'FILESIZE' | 'ITEM', signature: string): FunctionEntry => ({
+    group: t('plan.group'),
+    name,
+    aliases: [`${name}Q`],
+    signature,
+    description: t(`plan.${name}`),
     examples: []
-  },
-  {
-    group: 'plan values',
-    name: 'FILE',
-    aliases: ['FILEQ'],
-    signature: '@FILE(PROCESS, name)',
-    description: 'The path of a file a process declares in files; @FILE(name) for the process itself.',
-    examples: []
-  },
-  {
-    group: 'plan values',
-    name: 'FILESIZE',
-    aliases: ['FILESIZEQ'],
-    signature: '@FILESIZE(PROCESS, name)',
-    description: 'The size in bytes of a declared file, once its process ended.',
-    examples: []
-  },
-  {
-    group: 'plan values',
-    name: 'ITEM',
-    aliases: ['ITEMQ'],
-    signature: '@ITEM(field)',
-    description: 'A field of the current row of a for_each (missing: empty text). Data: never in command text.',
-    examples: []
-  }
-];
+  });
+  return [
+    entry('OUT', '@OUT(PROCESS, name)'),
+    entry('FILE', '@FILE(PROCESS, name)'),
+    entry('FILESIZE', '@FILESIZE(PROCESS, name)'),
+    entry('ITEM', '@ITEM(field)')
+  ];
+}
 
 /** The functions of the engine (catalog of `runnerty expr --functions`) and the names they answer to. */
 export function useFunctionCatalog(): { functions: FunctionEntry[]; known: Set<string> | null } {
   const query = useFunctions();
+  const language = useLanguage();
   return useMemo(() => {
+    void language; // the plan's own entries are written in it
     const listed = query.data?.functions ?? [];
     const names = new Set(listed.map(entry => entry.name));
-    const functions = [...listed, ...PLAN_FUNCTIONS.filter(entry => !names.has(entry.name))];
+    const functions = [...listed, ...planFunctions().filter(entry => !names.has(entry.name))];
     if (!query.data) return { functions, known: null };
     const known = new Set<string>();
     for (const entry of functions) {
@@ -291,7 +292,7 @@ export function useFunctionCatalog(): { functions: FunctionEntry[]; known: Set<s
       for (const alias of entry.aliases) known.add(alias.toUpperCase());
     }
     return { functions, known };
-  }, [query.data]);
+  }, [query.data, language]);
 }
 
 /** Names of the variables of `.env`. */

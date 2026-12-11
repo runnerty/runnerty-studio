@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { isObject, pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
+import { useT } from '../../i18n/index.ts';
 import { SegmentedControl, cn } from '../../ui/index.ts';
 import { sqlPlaceholders } from '../expr/index.ts';
 import { FieldFrame, useFormEnv } from './FieldFrame.tsx';
@@ -54,6 +55,7 @@ export interface SchemaFormProps {
  */
 export function SchemaForm({ schema, hints, value, path, onSet, omit = [], others = true }: SchemaFormProps) {
   const { scope } = useFormEnv();
+  const t = useT('forms');
   // Values of the alternatives that are not shown, for when the user comes back to them (per form when the
   // element is unknown).
   const localStash = useRef(new Map<string, Record<string, unknown>>());
@@ -91,20 +93,20 @@ export function SchemaForm({ schema, hints, value, path, onSet, omit = [], other
     <div className="flex flex-col gap-3.5">
       {shape.alternatives.length > 1 && (
         <AlternativeChoice
-          label={hints?.alternativesLabel ?? 'Form'}
+          label={hints?.alternativesLabel ?? t('form.alternatives')}
           options={shape.alternatives.map(alt => alt.label)}
           active={alternative}
           onChange={index => {
             const where = pathToString(path);
             const stash = scope ? alternativeStash : localStash.current;
-            const keyOf = (alt: number) => `${scope ?? ''}|${where}|${shape.alternatives[alt].label}`;
+            const keyOf = (alt: number) => `${scope ?? ''}|${where}|${shape.alternatives[alt].keys.join('+')}`;
             onSet(path, switchAlternative(shape.alternatives, alternative, index, value, stash, keyOf));
           }}
         />
       )}
       {common.map(renderField)}
       {advanced.length > 0 && (
-        <Disclosure label={`More options`} count={advanced.length}>
+        <Disclosure label={t('form.moreOptions')} count={advanced.length}>
           {advanced.map(renderField)}
         </Disclosure>
       )}
@@ -186,7 +188,7 @@ export function OtherProperties({
   keys,
   path,
   onSet,
-  label = 'Other properties (JSON)'
+  label: labelProp
 }: {
   value: Record<string, unknown>;
   keys: string[];
@@ -194,11 +196,13 @@ export function OtherProperties({
   onSet: SetValue;
   label?: string;
 }) {
+  const t = useT('forms');
+  const label = labelProp ?? t('form.others');
   const picked = Object.fromEntries(keys.map(key => [key, value[key]]));
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-fg-2">{label}</span>
-      <p className="text-2xs text-fg-3">Not described by the schema: kept as written. Edit them here.</p>
+      <p className="text-2xs text-fg-3">{t('form.othersHelp')}</p>
       <JsonWidget
         value={picked}
         label={label}
@@ -235,6 +239,8 @@ export interface SchemaFieldProps {
 
 export function SchemaField({ name, schema, hint, value, required, path, onSet, siblings, label }: SchemaFieldProps) {
   const { disabled, renderNudge } = useFormEnv();
+  const t = useT('forms');
+  const words = useT('common');
   const secret = SECRET_KEY.test(name);
   const widget =
     secret && (value === undefined || typeof value === 'string') ? 'secret' : widgetFor(schema, hint, value);
@@ -394,7 +400,11 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
           actions={
             <>
               {optional && !fx && (
-                <ResetButton label={`Remove ${title}`} onClick={() => set(undefined)} disabled={disabled} />
+                <ResetButton
+                  label={t('field.remove', { name: title })}
+                  onClick={() => set(undefined)}
+                  disabled={disabled}
+                />
               )}
               {allowsExpression && <FxToggle on={fx} onChange={setFx} disabled={disabled} />}
             </>
@@ -425,11 +435,11 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
               value={value as Record<string, unknown> | undefined}
               onSet={(key, next) => onSet([...path, key], next)}
               onReplace={set}
-              keyLabel={widget === 'env' ? 'Variable' : 'Name'}
-              addLabel={widget === 'env' ? 'Add variable' : 'Add'}
+              keyLabel={widget === 'env' ? t('kv.variable') : t('kv.name')}
+              addLabel={widget === 'env' ? t('kv.addVariable') : words('action.add')}
               newKey={widget === 'env' ? 'NAME' : 'name'}
               keyPattern={widget === 'env' ? /^[A-Za-z_][A-Za-z0-9_]*$/ : undefined}
-              empty={widget === 'env' ? 'No variables.' : undefined}
+              empty={widget === 'env' ? t('kv.noVariables') : undefined}
             />
           )}
         </FieldFrame>
@@ -445,10 +455,10 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
               onSetItem={(index, next) => onSet([...path, index], next)}
               onReplace={set}
               marker={index => `?${index + 1}`}
-              itemLabel={index => `Value of ?${index + 1}`}
-              addLabel="Add value"
+              itemLabel={index => t('values.item', { number: String(index + 1) })}
+              addLabel={t('values.add')}
               expected={expected}
-              empty={expected ? undefined : 'No parameters.'}
+              empty={expected ? undefined : t('values.none')}
             />
           )}
         </FieldFrame>
@@ -463,8 +473,8 @@ export function SchemaField({ name, schema, hint, value, required, path, onSet, 
               value={Array.isArray(value) ? value : undefined}
               onSetItem={(index, next) => onSet([...path, index], next)}
               onReplace={set}
-              itemLabel={index => `${title} ${index + 1}`}
-              addLabel={widget === 'args' ? 'Add argument' : 'Add'}
+              itemLabel={index => t('field.item', { name: title, number: String(index + 1) })}
+              addLabel={widget === 'args' ? t('list.addArgument') : words('action.add')}
             />
           )}
         </FieldFrame>

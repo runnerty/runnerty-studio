@@ -2,6 +2,7 @@ import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowDown, Copy, Search, WrapText } from 'lucide-react';
 import type { LogLine } from '../../../shared/api.ts';
 import { Button, Input, Tooltip, cn, toast } from '../../ui/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { clock, copyText } from './model.ts';
 import { LOG_LIMIT } from './store.ts';
 
@@ -63,7 +64,8 @@ export interface LogViewProps {
 }
 
 /** The engine's log: live, follows the end until the user scrolls up, windowed so 5,000 lines stay smooth. */
-export function LogView({ lines = EMPTY, emptyText = 'No log yet.', className }: LogViewProps) {
+export function LogView({ lines = EMPTY, emptyText, className }: LogViewProps) {
+  const t = useT('run');
   const [filter, setFilter] = useState('');
   const [wrap, setWrap] = useState(false);
   const [stick, setStick] = useState(true);
@@ -110,7 +112,10 @@ export function LogView({ lines = EMPTY, emptyText = 'No log yet.', className }:
   const copyAll = async () => {
     const text = lines.map(line => `${line.at} ${line.stream} ${line.text}`).join('\n');
     const ok = await copyText(text);
-    toast({ tone: ok ? 'success' : 'error', title: ok ? `${lines.length} lines copied` : 'Could not copy' });
+    toast({
+      tone: ok ? 'success' : 'error',
+      title: ok ? t('log.copied', { count: lines.length }) : t('copyFailed')
+    });
   };
 
   const first = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
@@ -122,18 +127,20 @@ export function LogView({ lines = EMPTY, emptyText = 'No log yet.', className }:
         <Input
           size="sm"
           icon={<Search />}
-          placeholder="Filter the log"
-          aria-label="Filter the log"
+          placeholder={t('log.filter')}
+          aria-label={t('log.filter')}
           value={filter}
           onChange={event => setFilter(event.target.value)}
           className="w-64"
         />
         <span className="tabular text-2xs text-fg-3">
-          {filter ? `${shown.length} of ${lines.length} lines` : `${lines.length} lines`}
-          {lines.length >= LOG_LIMIT && ' · the last 5,000 are kept'}
+          {filter
+            ? t('log.linesShown', { shown: shown.length, count: lines.length })
+            : t('log.lines', { count: lines.length })}
+          {lines.length >= LOG_LIMIT && ` · ${t('log.limit', { limit: LOG_LIMIT })}`}
         </span>
         <div className="flex-1" />
-        <Tooltip content={wrap ? 'Do not wrap long lines' : 'Wrap long lines'}>
+        <Tooltip content={wrap ? t('log.wrapOff') : t('log.wrapOn')}>
           <Button
             size="sm"
             variant={wrap ? 'ghost' : 'subtle'}
@@ -141,11 +148,11 @@ export function LogView({ lines = EMPTY, emptyText = 'No log yet.', className }:
             aria-pressed={wrap}
             onClick={() => setWrap(w => !w)}
           >
-            Wrap
+            {t('log.wrap')}
           </Button>
         </Tooltip>
         <Button size="sm" variant="subtle" icon={<Copy />} disabled={!lines.length} onClick={() => void copyAll()}>
-          Copy all
+          {t('log.copyAll')}
         </Button>
       </div>
       <div className="relative min-h-0 flex-1">
@@ -154,12 +161,12 @@ export function LogView({ lines = EMPTY, emptyText = 'No log yet.', className }:
           onScroll={onScroll}
           role="log"
           aria-live="off"
-          aria-label="Run log"
+          aria-label={t('log.label')}
           tabIndex={0}
           className="absolute inset-0 overflow-auto bg-canvas/60 py-1 outline-none"
         >
           {shown.length === 0 ? (
-            <p className="px-3 py-3 text-xs text-fg-3">{filter ? 'No line matches the filter.' : emptyText}</p>
+            <p className="px-3 py-3 text-xs text-fg-3">{filter ? t('log.noMatch') : (emptyText ?? t('log.empty'))}</p>
           ) : wrap ? (
             shown.map(line => <Line key={line.seq} line={line} wrap />)
           ) : (
@@ -177,7 +184,7 @@ export function LogView({ lines = EMPTY, emptyText = 'No log yet.', className }:
             className="absolute bottom-3 left-1/2 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full border border-line-strong bg-raised px-3 text-2xs font-medium text-fg shadow-float hover:bg-tile-hover"
           >
             <ArrowDown className="size-3.5" />
-            Jump to latest
+            {t('log.jump')}
           </button>
         )}
       </div>

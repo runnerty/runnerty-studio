@@ -29,39 +29,52 @@ import {
   Select,
   cn
 } from '../../../ui/index.ts';
+import { getT, useT } from '../../../i18n/index.ts';
 import { ExpressionField } from '../../expr/index.ts';
 import { Note, useFormEnv } from '../../forms/index.ts';
 import { LinkButton } from '../parts.tsx';
 
-export const STATUS_LABELS: Record<DependencyStatus, string> = {
-  end: 'ended well',
-  fail: 'failed',
-  finalized: 'finished',
-  ignored: 'was ignored',
-  running: 'is running',
-  stopped: 'not started'
-};
+const STATUS_LABELS = {
+  end: 'status.end',
+  fail: 'status.fail',
+  finalized: 'status.finalized',
+  ignored: 'status.ignored',
+  running: 'status.running',
+  stopped: 'status.stopped'
+} as const satisfies Record<DependencyStatus, string>;
 
-export const STATUS_HELP: Record<DependencyStatus, string> = {
-  end: 'Runs when it ends well (the default).',
-  fail: 'Runs when it fails (needs chain_action_on_fail: continue on it, else the chain stops).',
-  finalized: 'Runs when it ends, fails or is ignored.',
-  ignored: 'Runs when it is left out (by its dependencies or its when).',
-  running: 'Runs while it is running.',
-  stopped: 'Runs while it has not started.'
-};
+const STATUS_HELP = {
+  end: 'statusHelp.end',
+  fail: 'statusHelp.fail',
+  finalized: 'statusHelp.finalized',
+  ignored: 'statusHelp.ignored',
+  running: 'statusHelp.running',
+  stopped: 'statusHelp.stopped'
+} as const satisfies Record<DependencyStatus, string>;
 
-const OPERATOR_LABELS: Record<string, string> = {
-  $eq: '= equals',
-  $ne: '≠ differs',
-  $gt: '> greater',
-  $gte: '≥ at least',
-  $lt: '< less',
-  $lte: '≤ at most',
-  $in: 'in list',
-  $nin: 'not in list',
-  $match: 'matches regex'
-};
+/** What a dependency status means for the process that waits: "ended well". */
+export const statusLabel = (status: DependencyStatus): string => getT('inspector')(STATUS_LABELS[status]);
+
+/** When a process that waits for a status runs, in a sentence. */
+export const statusHelp = (status: DependencyStatus): string => getT('inspector')(STATUS_HELP[status]);
+
+const OPERATOR_LABELS = {
+  $eq: 'operator.eq',
+  $ne: 'operator.ne',
+  $gt: 'operator.gt',
+  $gte: 'operator.gte',
+  $lt: 'operator.lt',
+  $lte: 'operator.lte',
+  $in: 'operator.in',
+  $nin: 'operator.nin',
+  $match: 'operator.match'
+} as const;
+
+function operatorLabel(operator: string): string {
+  return Object.hasOwn(OPERATOR_LABELS, operator)
+    ? getT('inspector')(OPERATOR_LABELS[operator as keyof typeof OPERATOR_LABELS])
+    : operator;
+}
 
 export interface ConditionBuilderProps {
   value: unknown;
@@ -76,6 +89,7 @@ export interface ConditionBuilderProps {
 
 export function ConditionBuilder({ value, context, onChange, processes, label, onEditJson }: ConditionBuilderProps) {
   const tree = parseCondition(value, context);
+  const t = useT('inspector');
   const write = (next: ConditionNode | undefined) => onChange(next ? conditionToJson(next) : undefined);
   const env: BuilderEnv = { context, processes, onEditJson };
   if (isGroup(tree)) {
@@ -87,7 +101,7 @@ export function ConditionBuilder({ value, context, onChange, processes, label, o
       {tree.kind !== 'opaque' && (
         <AddMenu
           env={env}
-          label="Add condition"
+          label={t('condition.add')}
           onAdd={item => write({ kind: 'and', items: [tree, item], path: [], extra: [] })}
         />
       )}
@@ -154,6 +168,7 @@ function hasIgnored(node: ConditionNode): boolean {
 }
 
 function IgnoredWarning({ node, onWrap }: { node: ConditionNode; onWrap: () => void }) {
+  const t = useT('inspector');
   const { disabled } = useFormEnv();
   const names =
     node.kind === 'compare'
@@ -164,12 +179,15 @@ function IgnoredWarning({ node, onWrap }: { node: ConditionNode; onWrap: () => v
   return (
     <Note tone="warning">
       <span>
-        The engine reads only the first {node.kind === 'compare' && node.extraOperators.length ? 'operator' : 'key'}:{' '}
-        <code className="font-mono">{names.join(', ')}</code> {names.length === 1 ? 'is' : 'are'} ignored today.
+        {t.rich(node.kind === 'compare' && node.extraOperators.length ? 'ignored.operator' : 'ignored.key', {
+          count: names.length,
+          names: names.join(', '),
+          code: text => <code className="font-mono">{text}</code>
+        })}
       </span>
       <div className="mt-1">
         <LinkButton onClick={onWrap} disabled={disabled} tone="accent">
-          Wrap in ALL
+          {t('builder.wrapInAll')}
         </LinkButton>
       </div>
     </Note>
@@ -196,6 +214,8 @@ function GroupView({
   onChange: (node: ConditionNode | undefined) => void;
   onRemove: () => void;
 }) {
+  const t = useT('inspector');
+  const common = useT('common');
   const { disabled } = useFormEnv();
   const mode = node.kind === 'or' ? 'or' : 'and';
   const setItems = (items: ConditionNode[]) => {
@@ -216,7 +236,7 @@ function GroupView({
     >
       <div className="flex items-center gap-2">
         <SegmentedControl
-          label={`${label}: how the rows combine`}
+          label={t('builder.combine', { label })}
           size="sm"
           value={mode}
           onValueChange={next => {
@@ -237,12 +257,12 @@ function GroupView({
           ]}
         />
         <span className="min-w-0 flex-1 truncate text-2xs text-fg-3">
-          {mode === 'and' ? 'every row must hold' : 'one row is enough'}
+          {t(mode === 'and' ? 'builder.all' : 'builder.any')}
         </span>
         {!root && (
           <IconButton
             size="sm"
-            label={position ? `Remove group ${position}` : 'Remove group'}
+            label={position ? t('builder.removeGroupN', { number: position }) : t('builder.removeGroup')}
             icon={<X />}
             onClick={onRemove}
             disabled={disabled}
@@ -283,7 +303,7 @@ function GroupView({
           );
         })}
       </div>
-      <AddMenu env={env} label="Add" onAdd={item => setItems([...node.items, item])} />
+      <AddMenu env={env} label={common('action.add')} onAdd={item => setItems([...node.items, item])} />
     </div>
   );
 }
@@ -295,6 +315,7 @@ function toStatus(node: ConditionNode): ConditionNode {
 }
 
 function AddMenu({ env, label, onAdd }: { env: BuilderEnv; label: string; onAdd: (node: ConditionNode) => void }) {
+  const t = useT('inspector');
   const { disabled } = useFormEnv();
   return (
     <DropdownMenu>
@@ -309,11 +330,11 @@ function AddMenu({ env, label, onAdd }: { env: BuilderEnv; label: string; onAdd:
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {env.context === 'depends_process' && (
-          <DropdownMenuItem onSelect={() => onAdd(newRow('status', env))}>Process status</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onAdd(newRow('status', env))}>{t('builder.addStatus')}</DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={() => onAdd(newRow('compare', env))}>Value comparison</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAdd(newRow('truth', env))}>Expression is true / false</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAdd(newRow('group', env))}>Group (ANY)</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAdd(newRow('compare', env))}>{t('builder.addCompare')}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAdd(newRow('truth', env))}>{t('builder.addTruth')}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAdd(newRow('group', env))}>{t('builder.addGroup')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -332,18 +353,19 @@ function RowFrame({
   warning?: ReactNode;
   position: number;
 }) {
+  const t = useT('inspector');
   const { disabled } = useFormEnv();
   return (
     <div
       role="group"
-      aria-label={`Row ${position}`}
+      aria-label={t('builder.row', { number: position })}
       className="flex flex-col gap-1 rounded-[7px] bg-tile/60 p-1.5 ring-1 ring-line"
     >
       <div className="flex items-start gap-1">
         <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
         <IconButton
           size="sm"
-          label={`Remove row ${position}`}
+          label={t('builder.removeRow', { number: position })}
           icon={<X />}
           onClick={onRemove}
           disabled={disabled}
@@ -366,16 +388,20 @@ export function ProcessSelect({
   onChange: (id: string) => void;
   label: string;
 }) {
+  const t = useT('inspector');
   const { disabled } = useFormEnv();
   const options = processes.map(id => ({ value: id, label: <span className="font-mono">{id}</span> }));
   if (value && !processes.includes(value))
-    options.push({ value, label: <span className="font-mono text-error">{value} (not in this scope)</span> });
+    options.push({
+      value,
+      label: <span className="font-mono text-error">{t('builder.notInScope', { id: value })}</span>
+    });
   return (
     <Select
       size="sm"
       label={label}
       value={value || undefined}
-      placeholder="Process"
+      placeholder={t('builder.process')}
       disabled={disabled}
       onValueChange={onChange}
       options={options}
@@ -401,7 +427,7 @@ export function StatusSelect({
       value={value}
       disabled={disabled}
       onValueChange={next => onChange(next as DependencyStatus)}
-      options={DEPENDENCY_STATUSES.map(status => ({ value: status, label: STATUS_LABELS[status], hint: `$${status}` }))}
+      options={DEPENDENCY_STATUSES.map(status => ({ value: status, label: statusLabel(status), hint: `$${status}` }))}
       className="w-[118px] shrink-0"
     />
   );
@@ -420,6 +446,7 @@ function RowView({
   onChange: (node: ConditionNode | undefined) => void;
   onRemove: () => void;
 }) {
+  const t = useT('inspector');
   const { disabled } = useFormEnv();
   const warning = hasIgnored(node) ? (
     <IgnoredWarning node={node} onWrap={() => onChange(wrapInAll(node, env.context))} />
@@ -432,13 +459,13 @@ function RowView({
         <RowFrame onRemove={onRemove} warning={warning} position={position}>
           <div className="flex items-center gap-1">
             <ProcessSelect
-              label="Process"
+              label={t('builder.process')}
               value={node.process}
               processes={env.processes}
               onChange={process => onChange({ ...node, process })}
             />
             <StatusSelect
-              label={`Status of ${node.process}`}
+              label={t('depends.statusOf', { process: node.process })}
               value={status}
               onChange={next =>
                 onChange(
@@ -463,7 +490,7 @@ function RowView({
         <RowFrame onRemove={onRemove} warning={warning} position={position}>
           <ExpressionField
             value={node.expression}
-            label="Expression"
+            label={t('field.expression')}
             disabled={disabled}
             placeholder="@OUT(PROCESS, name)"
             onChange={expression => onChange({ ...node, expression })}
@@ -471,14 +498,14 @@ function RowView({
           <div className="flex items-start gap-1">
             <Select
               size="sm"
-              label="Operator"
+              label={t('builder.operator')}
               value={node.operator}
               disabled={disabled}
               onValueChange={operator =>
                 onChange({ ...node, operator, implicit: false, operand: operandFor(operator, node.operand) })
               }
               options={[
-                ...COMPARISON_OPERATORS.map(op => ({ value: op, label: OPERATOR_LABELS[op] ?? op })),
+                ...COMPARISON_OPERATORS.map(op => ({ value: op, label: operatorLabel(op) })),
                 ...(COMPARISON_OPERATORS.includes(node.operator)
                   ? []
                   : [{ value: node.operator, label: node.operator }])
@@ -501,7 +528,7 @@ function RowView({
           {typeof node.expression === 'string' ? (
             <ExpressionField
               value={node.expression}
-              label="Expression"
+              label={t('field.expression')}
               disabled={disabled}
               placeholder="@GV(FORCE)"
               onChange={expression => onChange({ ...node, expression })}
@@ -510,13 +537,13 @@ function RowView({
             <code className="font-mono text-2xs text-fg-2">{JSON.stringify(node.expression)}</code>
           )}
           <SegmentedControl
-            label="Is"
+            label={t('builder.is')}
             size="sm"
             value={node.truth ? 'true' : 'false'}
             onValueChange={next => onChange({ ...node, truth: next === 'true' })}
             options={[
-              { value: 'true', label: 'is true', disabled },
-              { value: 'false', label: 'is false', disabled }
+              { value: 'true', label: t('builder.isTrue'), disabled },
+              { value: 'false', label: t('builder.isFalse'), disabled }
             ]}
             className="self-start"
           />
@@ -532,7 +559,7 @@ function RowView({
           {env.onEditJson && (
             <LinkButton onClick={env.onEditJson}>
               <Braces />
-              Edit as JSON
+              {t('editAsJson')}
             </LinkButton>
           )}
         </RowFrame>
@@ -567,6 +594,7 @@ function OperandInput({
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
+  const t = useT('inspector');
   const { disabled } = useFormEnv();
   const list = operator === '$in' || operator === '$nin';
   if (list) return <ListOperand value={value} onChange={onChange} />;
@@ -575,10 +603,10 @@ function OperandInput({
   return (
     <ExpressionField
       value={typeof value === 'string' ? value : value === undefined ? '' : String(value)}
-      label="Value"
+      label={t('field.value')}
       bare
       disabled={disabled}
-      placeholder={operator === '$match' ? '^INV' : 'value'}
+      placeholder={operator === '$match' ? '^INV' : t('builder.valuePlaceholder')}
       onChange={text => onChange(typed(text, value))}
     />
   );
@@ -586,6 +614,7 @@ function OperandInput({
 
 /** `a, b, 3` ↔ `["a", "b", 3]` (texts that hold a comma are edited as JSON). */
 function ListOperand({ value, onChange }: { value: unknown; onChange: (value: unknown) => void }) {
+  const t = useT('inspector');
   const { disabled } = useFormEnv();
   const items = Array.isArray(value) ? value : [];
   const plain = items.every(item => typeof item === 'number' || (typeof item === 'string' && !item.includes(',')));
@@ -600,7 +629,7 @@ function ListOperand({ value, onChange }: { value: unknown; onChange: (value: un
     <Input
       size="sm"
       mono
-      aria-label="Values of the list"
+      aria-label={t('builder.listValues')}
       placeholder="a, b, c"
       disabled={disabled}
       value={text}

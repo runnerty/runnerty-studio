@@ -1,5 +1,6 @@
 import { MousePointerClick } from 'lucide-react';
 import { START_KEY } from '../../../shared/model/index.ts';
+import { useT } from '../../i18n/index.ts';
 import { EmptyState } from '../../ui/index.ts';
 import type { InspectorProps } from '../chain-editor/contracts.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
@@ -17,14 +18,15 @@ export function Inspector({ chainId }: InspectorProps) {
   const selection = useSelectionOf(chainId);
   const focusPath = useEditorSelection(state => (state.chainId === chainId ? state.focusPath : null));
   const focusTick = useEditorSelection(state => state.focusTick);
+  const t = useT('inspector');
 
   if (!editor) {
     return (
       <div className="flex h-full items-center justify-center p-4">
         <EmptyState
           icon={<MousePointerClick />}
-          title="No chain to inspect"
-          description={`The chain ${chainId} is not in the plan, or its file could not be read.`}
+          title={t('empty.title')}
+          description={t('empty.description', { chain: chainId })}
         />
       </div>
     );

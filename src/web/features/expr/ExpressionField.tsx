@@ -6,6 +6,7 @@ import { EditorView, drawSelection, keymap, placeholder as placeholderExt } from
 import { defaultKeymap } from '@codemirror/commands';
 import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
 import { BookOpen, Equal, TriangleAlert } from 'lucide-react';
+import { useT } from '../../i18n/index.ts';
 import { useDocuments } from '../../store/documents.ts';
 import { cn, colorScheme } from '../../ui/index.ts';
 import { completionSource, fieldProblems, fieldTheme, highlighter, setFieldData } from './editor.ts';
@@ -89,6 +90,7 @@ export function ExpressionField({
   callbacks.current = { onChange, onBlur };
   const ariaRef = useRef<AriaState>({ label, invalid: false, required: false });
   const scope = useExprScope();
+  const t = useT('expr');
   const { functions, known } = useFunctionCatalog();
   const multi = Boolean(multiline) || value.includes('\n');
   const [focused, setFocused] = useState(false);
@@ -190,6 +192,7 @@ export function ExpressionField({
       ...(scope.inRows !== undefined ? { inRows: scope.inRows } : {}),
       ...(scope.self ? { self: scope.self } : {})
     }),
+    // (`functions` changes with the language of the Studio: decorations and problems are written again in it)
     [known, functions, scope, language]
   );
   useEffect(() => {
@@ -290,7 +293,7 @@ export function ExpressionField({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {field}
-      <ul id={problemsId} className="flex flex-col gap-0.5" aria-label={`Problems of ${label}`}>
+      <ul id={problemsId} className="flex flex-col gap-0.5" aria-label={t('field.problems', { name: label })}>
         {problems.map(problem => (
           <li
             key={problem.message}

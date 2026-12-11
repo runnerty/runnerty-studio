@@ -3,36 +3,47 @@
  * was cut at the server's limit or could not be computed. A view never lets "not computed" pass for "no runs".
  */
 import { CircleCheck, TriangleAlert } from 'lucide-react';
+import { getT, useT } from '../../i18n/index.ts';
 import { dateTime, zoneName } from '../../lib/format.ts';
 import type { Lane } from './model.ts';
-import { count } from './model.ts';
+import type { ScheduleView } from './period.ts';
 
 export interface CoverageIssue {
   key: string;
   chain: string;
-  what: string;
+  /** What the issue is about (a schedule, a deadline); none for the chain itself (disabled). */
+  what?: string;
+  /** True when it leaves occurrences of the period out (not a disabled chain, which is drawn). */
+  blocking: boolean;
   text: string;
 }
 
 export function coverageIssues(lanes: Lane[]): CoverageIssue[] {
+  const t = getT('schedules');
   const out: CoverageIssue[] = [];
   for (const lane of lanes) {
     if (lane.disabled)
-      out.push({
-        key: `${lane.chain}#disabled`,
-        chain: lane.chain,
-        what: 'disabled',
-        text: 'The chain is disabled: its occurrences are shown hollow, none of them runs.'
-      });
+      out.push({ key: `${lane.chain}#disabled`, chain: lane.chain, blocking: false, text: t('coverage.disabled') });
     for (const s of lane.schedules) {
       if (s.error)
-        out.push({ key: s.key, chain: lane.chain, what: s.id, text: `${s.error.replace(/\.$/, '')}: not computed.` });
+        out.push({
+          key: s.key,
+          chain: lane.chain,
+          what: s.id,
+          blocking: true,
+          text: t('coverage.notComputed', { error: s.error.replace(/\.$/, '') })
+        });
       else if (s.truncatedAt !== undefined)
         out.push({
           key: s.key,
           chain: lane.chain,
           what: s.id,
-          text: `shows the first ${count(s.occurrences.length)} of the period, until ${dateTime(new Date(s.truncatedAt), lane.tz)} ${zoneName(new Date(s.truncatedAt), lane.tz)}. Nothing after that is drawn: it is the server's limit per schedule.`
+          blocking: true,
+          text: t('coverage.truncated', {
+            shown: s.occurrences.length,
+            time: dateTime(new Date(s.truncatedAt), lane.tz),
+            zone: zoneName(new Date(s.truncatedAt), lane.tz)
+          })
         });
     }
     for (const d of lane.deadlines) {
@@ -40,27 +51,55 @@ export function coverageIssues(lanes: Lane[]): CoverageIssue[] {
         out.push({
           key: d.key,
           chain: lane.chain,
-          what: `deadline ${d.id}`,
-          text: `${d.error.replace(/\.$/, '')}: not computed.`
+          what: t('coverage.deadline', { id: d.id }),
+          blocking: true,
+          text: t('coverage.notComputed', { error: d.error.replace(/\.$/, '') })
         });
       else if (d.truncatedAt !== undefined)
         out.push({
           key: d.key,
           chain: lane.chain,
-          what: `deadline ${d.id}`,
-          text: `due times shown until ${dateTime(new Date(d.truncatedAt), lane.tz)} ${zoneName(new Date(d.truncatedAt), lane.tz)}: the rest is past the server's limit.`
+          what: t('coverage.deadline', { id: d.id }),
+          blocking: true,
+          text: t('coverage.deadlineTruncated', {
+            time: dateTime(new Date(d.truncatedAt), lane.tz),
+            zone: zoneName(new Date(d.truncatedAt), lane.tz)
+          })
         });
     }
   }
   return out;
 }
 
-export function CoverageLine({ lanes, period, source }: { lanes: Lane[]; period: string; source: 'draft' | 'saved' }) {
+export function CoverageLine({
+  lanes,
+  view,
+  period,
+  source
+}: {
+  lanes: Lane[];
+  view: Exclude<ScheduleView, 'list'>;
+  /** The period's label (`periodLabel`). */
+  period: string;
+  source: 'draft' | 'saved';
+}) {
+  const t = useT('schedules');
   const issues = coverageIssues(lanes);
   const total = lanes.reduce((n, l) => n + l.schedules.reduce((m, s) => m + s.occurrences.length, 0), 0);
-  const blocking = issues.filter(i => i.what !== 'disabled');
+  const blocking = issues.filter(i => i.blocking);
+  const heading = blocking.length
+    ? view === 'day'
+      ? t('coverage.notAllDay', { period })
+      : view === 'week'
+        ? t('coverage.notAllWeek', { period })
+        : t('coverage.notAllMonth', { period })
+    : view === 'day'
+      ? t('coverage.allDay', { period })
+      : view === 'week'
+        ? t('coverage.allWeek', { period })
+        : t('coverage.allMonth', { period });
   return (
-    <div className="flex flex-col gap-1.5" role="status" aria-label="Coverage">
+    <div className="flex flex-col gap-1.5" role="status" aria-label={t('coverage.label')}>
       <p className="flex items-start gap-2 text-xs text-fg-2">
         {blocking.length ? (
           <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden="true" />
@@ -68,13 +107,15 @@ export function CoverageLine({ lanes, period, source }: { lanes: Lane[]; period:
           <CircleCheck className="mt-px size-3.5 shrink-0 text-end" aria-hidden="true" />
         )}
         <span>
-          <span className="font-medium text-fg">
-            {blocking.length ? 'Not every occurrence of ' : 'All occurrences of '}
-            {period}
-          </span>{' '}
-          · computed with the project&apos;s engine{source === 'draft' ? ', from the unsaved draft' : ''} ·{' '}
-          <span className="tabular">{count(total)}</span> occurrence{total === 1 ? '' : 's'} of {lanes.length} chain
-          {lanes.length === 1 ? '' : 's'}
+          <span className="font-medium text-fg">{heading}</span> ·{' '}
+          {source === 'draft' ? t('coverage.engineDraft') : t('coverage.engine')} ·{' '}
+          {t.rich('coverage.totals', {
+            occurrences: t.rich('coverage.occurrences', {
+              count: total,
+              n: text => <span className="tabular">{text}</span>
+            }),
+            chains: t('coverage.chains', { count: lanes.length })
+          })}
         </span>
       </p>
       {issues.length > 0 && (
@@ -82,7 +123,7 @@ export function CoverageLine({ lanes, period, source }: { lanes: Lane[]; period:
           {issues.map(issue => (
             <li key={issue.key} className="text-2xs leading-4 text-fg-3">
               <span className="font-mono font-medium text-fg-2">{issue.chain}</span>
-              {issue.what !== 'disabled' && <span className="text-fg-3"> · {issue.what}</span>}: {issue.text}
+              {issue.what !== undefined && <span className="text-fg-3"> · {issue.what}</span>}: {issue.text}
             </li>
           ))}
         </ul>

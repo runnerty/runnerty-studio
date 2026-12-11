@@ -5,6 +5,7 @@ import type { ForEachRunState, ProcessRunState, RowRunState, RunSnapshot } from 
 import type { ChainGraph } from '../../../shared/model/index.ts';
 import { Badge, IconButton, StatusDot, Tooltip, cn, toast } from '../../ui/index.ts';
 import { useEditorSelection } from '../chain-editor/selection.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import {
   attempts,
   chainStatusDot,
@@ -28,10 +29,11 @@ const GRID =
  */
 export function reasonText(reason: string | undefined): string | undefined {
   if (!reason) return undefined;
-  if (reason === 'until') return 'Left out by until';
-  if (reason === 'force_process' || reason === 'forceProcess') return 'Left out: only the chosen process runs';
-  if (reason === 'expect') return 'Its expect failed';
-  if (reason === 'when') return 'Its when condition was not met';
+  const t = getT('run');
+  if (reason === 'until') return t('reason.until');
+  if (reason === 'force_process' || reason === 'forceProcess') return t('reason.forceProcess');
+  if (reason === 'expect') return t('reason.expect');
+  if (reason === 'when') return t('reason.when');
   return reason;
 }
 
@@ -73,27 +75,28 @@ export interface ProcessesViewProps {
 
 /** One row per process in file order; for_each as a group with its rows. Clicking a process selects its node. */
 export function ProcessesView({ run, chainId, graph, className }: ProcessesViewProps) {
+  const t = useT('run');
   const items = useMemo(() => itemsOf(run, graph), [run, graph]);
   const names = useMemo(() => namesOf(graph), [graph]);
   const now = useNow(isActive(run));
   const select = (key: string) => useEditorSelection.getState().select(chainId, { kind: 'node', key });
   return (
-    <div role="table" aria-label="Processes of the run" className={cn('min-w-[760px] text-xs', className)}>
+    <div role="table" aria-label={t('processes.label')} className={cn('min-w-[760px] text-xs', className)}>
       <div
         role="row"
         className={cn(GRID, 'sticky top-0 z-10 h-7 border-b border-line bg-card text-2xs font-medium text-fg-3')}
       >
         <span role="columnheader">
-          <span className="sr-only">Details</span>
+          <span className="sr-only">{t('col.details')}</span>
         </span>
-        <span role="columnheader">Process</span>
-        <span role="columnheader">Status</span>
-        <span role="columnheader">Retries</span>
-        <span role="columnheader">Started</span>
-        <span role="columnheader">Duration</span>
-        <span role="columnheader">Reason</span>
+        <span role="columnheader">{t('col.process')}</span>
+        <span role="columnheader">{t('col.status')}</span>
+        <span role="columnheader">{t('col.retries')}</span>
+        <span role="columnheader">{t('col.started')}</span>
+        <span role="columnheader">{t('col.duration')}</span>
+        <span role="columnheader">{t('col.reason')}</span>
       </div>
-      {items.length === 0 && <p className="px-3 py-4 text-fg-3">The run reports no processes.</p>}
+      {items.length === 0 && <p className="px-3 py-4 text-fg-3">{t('processes.none')}</p>}
       {items.map(item =>
         item.kind === 'process' ? (
           <ProcessRow
@@ -194,7 +197,7 @@ function ProcessRow({
           {name && <span className="truncate text-2xs text-fg-3">{name}</span>}
         </span>
         <span role="cell" className="truncate text-fg-2">
-          {processStatusLabel[state.status]}
+          {processStatusLabel(state.status)}
         </span>
         <span role="cell" className="tabular text-fg-3">
           {tries ?? '—'}
@@ -220,17 +223,14 @@ const moving = (status: string) => status === 'running' || status === 'retrying'
 const TRUNCATED = /\n… \((\d+) more characters not shown\)$/;
 
 function OutputBlock({ title, text, tone }: { title: string; text: string; tone?: 'error' }) {
+  const t = useT('run');
   const cut = TRUNCATED.exec(text);
   const body = cut ? text.slice(0, cut.index) : text;
   return (
     <div className="min-w-0">
       <div className="mb-1 flex items-center gap-2 text-2xs font-medium text-fg-3">
         {title}
-        {cut && (
-          <Badge tone="warning">
-            truncated at 64 KB · {Number(cut[1]).toLocaleString('en-GB')} more characters not shown
-          </Badge>
-        )}
+        {cut && <Badge tone="warning">{t('details.truncated', { count: Number(cut[1]) })}</Badge>}
       </div>
       <pre
         className={cn(
@@ -245,25 +245,27 @@ function OutputBlock({ title, text, tone }: { title: string; text: string; tone?
 }
 
 function ProcessDetails({ state, indent }: { state: ProcessRunState; indent: number }) {
+  const t = useT('run');
   const outputs = state.outputs ? Object.entries(state.outputs) : [];
   const sections: ReactNode[] = [];
   const reason = reasonText(state.reason);
   if (reason) {
     sections.push(
       <p key="reason" className="text-xs text-fg-2">
-        <span className="text-fg-3">Why: </span>
-        {reason}
+        {t.rich('details.why', { reason, label: text => <span className="text-fg-3">{text}</span> })}
       </p>
     );
   }
-  if (state.msgOutput !== undefined) sections.push(<OutputBlock key="msg" title="Output" text={state.msgOutput} />);
+  if (state.msgOutput !== undefined) {
+    sections.push(<OutputBlock key="msg" title={t('details.output')} text={state.msgOutput} />);
+  }
   if (state.errOutput !== undefined) {
-    sections.push(<OutputBlock key="err" title="Error output" text={state.errOutput} tone="error" />);
+    sections.push(<OutputBlock key="err" title={t('details.errOutput')} text={state.errOutput} tone="error" />);
   }
   if (outputs.length) {
     sections.push(
       <div key="outputs">
-        <div className="mb-1 text-2xs font-medium text-fg-3">Outputs</div>
+        <div className="mb-1 text-2xs font-medium text-fg-3">{t('details.outputs')}</div>
         <table className="w-full max-w-2xl text-xs">
           <tbody>
             {outputs.map(([key, value]) => (
@@ -280,7 +282,7 @@ function ProcessDetails({ state, indent }: { state: ProcessRunState; indent: num
   if (state.files?.length) {
     sections.push(
       <div key="files">
-        <div className="mb-1 text-2xs font-medium text-fg-3">Files</div>
+        <div className="mb-1 text-2xs font-medium text-fg-3">{t('details.files')}</div>
         <ul className="flex max-w-3xl flex-col">
           {state.files.map(file => (
             <li key={file.name} className="flex items-center gap-3 border-b border-line py-1 last:border-b-0">
@@ -291,11 +293,11 @@ function ProcessDetails({ state, indent }: { state: ProcessRunState; indent: num
               <IconButton
                 size="sm"
                 className="size-6"
-                label={`Copy path of ${file.name}`}
+                label={t('details.copyPath', { name: file.name })}
                 icon={<Copy />}
                 onClick={() =>
                   void copyText(file.path).then(ok =>
-                    toast({ tone: ok ? 'success' : 'error', title: ok ? 'Path copied' : 'Could not copy' })
+                    toast({ tone: ok ? 'success' : 'error', title: ok ? t('details.pathCopied') : t('copyFailed') })
                   )
                 }
               />
@@ -307,7 +309,7 @@ function ProcessDetails({ state, indent }: { state: ProcessRunState; indent: num
   }
   return (
     <div className="flex flex-col gap-3 bg-canvas/40 py-3 pr-3" style={{ paddingLeft: 40 + indent }}>
-      {sections.length ? sections : <p className="text-xs text-fg-3">The engine reported no output for it.</p>}
+      {sections.length ? sections : <p className="text-xs text-fg-3">{t('details.none')}</p>}
     </div>
   );
 }
@@ -327,6 +329,7 @@ function ForEachGroup({
   now: number;
   onSelect: (key: string) => void;
 }) {
+  const t = useT('run');
   const [open, setOpen] = useState(false);
   const toggle = () => {
     setOpen(o => !o);
@@ -352,11 +355,13 @@ function ForEachGroup({
             for_each
           </Badge>
           <span className="tabular shrink-0 text-2xs text-fg-2">{rowsDone(item)}</span>
-          {item.failed > 0 && <span className="tabular shrink-0 text-2xs text-error">{item.failed} failed</span>}
+          {item.failed > 0 && (
+            <span className="tabular shrink-0 text-2xs text-error">{t('rows.failed', { count: item.failed })}</span>
+          )}
           {name && <span className="truncate text-2xs text-fg-3">{name}</span>}
         </span>
         <span role="cell" className="truncate text-fg-2">
-          {processStatusLabel[item.status]}
+          {processStatusLabel(item.status)}
         </span>
         <span role="cell" className="text-fg-3">
           —
@@ -375,7 +380,7 @@ function ForEachGroup({
         <div className="bg-canvas/40">
           {item.rows.length === 0 ? (
             <p className="py-2.5 pr-3 pl-10 text-xs text-fg-3">
-              {item.reason ? reasonText(item.reason) : 'No rows reported yet.'}
+              {item.reason ? reasonText(item.reason) : t('forEach.noRows')}
             </p>
           ) : (
             item.rows.map((row, i) => (
@@ -430,16 +435,20 @@ function RowLine({
           )}
           <span className="flex shrink-0 items-center gap-1 pl-1">
             {row.processes.map(process => (
-              <Tooltip key={process.id} content={`${process.id}: ${processStatusLabel[process.status]}`}>
+              <Tooltip key={process.id} content={`${process.id}: ${processStatusLabel(process.status)}`}>
                 <span className="flex">
-                  <StatusDot status={process.status} size="xs" label={`${process.id}: ${process.status}`} />
+                  <StatusDot
+                    status={process.status}
+                    size="xs"
+                    label={`${process.id}: ${processStatusLabel(process.status)}`}
+                  />
                 </span>
               </Tooltip>
             ))}
           </span>
         </span>
         <span role="cell" className="truncate text-fg-2">
-          {rowStatusLabel[row.status]}
+          {rowStatusLabel(row.status)}
         </span>
         <span role="cell" className="text-fg-3">
           —

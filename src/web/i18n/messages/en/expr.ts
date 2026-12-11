@@ -1,4 +1,111 @@
 import type { SourceCatalog } from '../../types.ts';
 
-/** Messages of features/expr/. */
-export default {} as const satisfies SourceCatalog;
+/** Messages of features/expr/: the expression field, its completion, the function catalog and "Resolves to". */
+export default {
+  // The field.
+  'field.problems': 'Problems of {name}',
+
+  // Problems of a text, as it is typed.
+  'problem.unknownFunction': '{call} is not a function of the engine: it stays as text.',
+  'problem.noProducer': '{call}: there is no process {id} that {reader} can read.',
+  'problem.noProducerIt': '{call}: there is no process {id} that it can read.',
+  'problem.notWaited': '{call}: {reader} does not wait for {id}, so it may read it empty. Make it depend on {id}.',
+  'problem.notWaitedIt': '{call}: it does not wait for {id}, so it may read it empty. Make it depend on {id}.',
+  'problem.itemOutsideRows': '{call} reads nothing here: {reader} does not run per row of a for_each.',
+  'problem.itemOutsideRowsIt': '{call} reads nothing here: this process does not run per row of a for_each.',
+
+  // Completion after @: sections and where each value comes from.
+  'section.functions': 'Functions',
+  'section.values': 'Values',
+  'section.outputs': 'Outputs',
+  'section.files': 'Files',
+  'section.notWaited': 'Not waited for',
+  'section.row': 'Row',
+  'section.environment': 'Environment',
+  'section.engine': 'Engine',
+  'detail.customValue': 'custom value of the chain',
+  'detail.globalValue': 'global value ({group})',
+  'detail.outputOf': 'output of {id}',
+  'detail.fileOf': 'file of {id}',
+  'detail.notWaited': 'does not wait for {id}',
+  'detail.ownFile': 'file of this process',
+  'detail.itemKey': 'item_key of the rows',
+  'detail.aliasField': 'field (alias {alias})',
+  'detail.aliasOf': 'alias of {call}',
+  'detail.fieldReadHere': 'field read here',
+  'detail.fieldReadBy': 'field read by {id}',
+  'detail.env': '.env',
+  'info.notWaited': '{reader} does not wait for {id}: it may run before {id} has it (empty). Make it depend on {id}.',
+  'info.notWaitedIt': 'It does not wait for {id}: it may run before {id} has it (empty). Make it depend on {id}.',
+
+  // Values the engine sets (@GV(NAME)).
+  'engine.CHAIN_ID': 'id of the chain (rows: CHAIN__PROCESS)',
+  'engine.CHAIN_NAME': 'name of the chain',
+  'engine.CHAIN_EXEC_ID': 'execId of the chain (rows: the item_key)',
+  'engine.CHAIN_UID': 'unique id of the chain',
+  'engine.CHAIN_EXECUTION_ID': 'id of this execution',
+  'engine.CHAIN_PARENT_EXECUTION_ID': 'execution that started it',
+  'engine.CHAIN_STARTED_AT': 'when the chain started',
+  'engine.CHAIN_SCHEDULED_AT': 'date it was scheduled for (UTC)',
+  'engine.CHAIN_DURATION_SECONDS': 'duration of the chain, seconds',
+  'engine.CHAIN_DURATION_HUMANIZED': 'duration of the chain, in words',
+  'engine.CHAIN_RETRIES': 'retries of the chain',
+  'engine.CHAIN_RETRIES_COUNT': 'retry of the chain now',
+  'engine.CHAIN_QUEUE': 'queue (chain notifications)',
+  'engine.CHAIN_DEADLINE_ID': 'deadline id (on_deadline only)',
+  'engine.CHAIN_DEADLINE_AT': 'deadline date (on_deadline only)',
+  'engine.CHAIN_DEADLINE_STATE': 'deadline state (on_deadline only)',
+  'engine.CHAIN_DEADLINE_DETAIL': 'deadline detail (on_deadline only)',
+  'engine.CHAIN_DEADLINE_SCHEDULED_AT': 'deadline occurrence (on_deadline only)',
+  'engine.PROCESS_ID': 'id of the process',
+  'engine.PROCESS_NAME': 'name of the process',
+  'engine.PROCESS_EXEC_ID': 'executor id of the process',
+  'engine.PROCESS_EXEC_COMMAND': 'command as written',
+  'engine.PROCESS_RETRIES': 'retries of the process',
+  'engine.PROCESS_UID': 'unique id of the process',
+  'engine.PROCESS_EXECUTION_ID': 'id of this run of the process',
+  'engine.PROCESS_STARTED_AT': 'when the process started',
+  'engine.PROCESS_ENDED_AT': 'when the process ended',
+  'engine.PROCESS_DURATION_SECONDS': 'duration of the process, seconds',
+  'engine.PROCESS_DURATION_HUMANIZED': 'duration of the process, in words',
+  'engine.PROCESS_RETRIES_COUNT': 'retry of the process now',
+  'engine.PROCESS_EXEC_MSG_OUTPUT': 'output (data)',
+  'engine.PROCESS_EXEC_DATA_OUTPUT': 'data output, JSON text (data)',
+  'engine.PROCESS_EXEC_ERR_OUTPUT': 'error output (data)',
+  'engine.PROCESS_EXEC_COMMAND_EXECUTED': 'command as run (data)',
+
+  // The plan's own value functions (the engine's catalog is shown as Runnerty writes it).
+  'plan.group': 'plan values',
+  'plan.OUT':
+    'An output of another process of the same execution (declared in its outputs). Data: never in command text.',
+  'plan.FILE': 'The path of a file a process declares in files; @FILE(name) for the process itself.',
+  'plan.FILESIZE': 'The size in bytes of a declared file, once its process ended.',
+  'plan.ITEM': 'A field of the current row of a for_each (missing: empty text). Data: never in command text.',
+
+  // The function catalog.
+  'catalog.label': 'Function catalog',
+  'catalog.title': 'Functions',
+  'catalog.search': 'Search by name or what it does',
+  'catalog.searchLabel': 'Search functions',
+  'catalog.loading': 'Loading the catalog',
+  'catalog.noMatch': 'No function matches.',
+  'catalog.insert': 'Insert',
+  'catalog.insertLabel': 'Insert {call}',
+  'catalog.aliases': 'Also {aliases}',
+
+  // "Resolves to".
+  'resolve.title': 'Resolves to',
+  'resolve.empty': '(empty)',
+  'resolve.value': 'Value',
+  'resolve.hidden': 'Hidden: it holds a secret.',
+  'resolve.uses': 'Uses',
+  'resolve.nothing': 'Nothing to resolve.',
+  'resolve.hiddenValue': 'hidden',
+  'origin.given': 'given',
+  'origin.engine': 'engine',
+  'origin.chain': 'custom value',
+  'origin.config': 'global value',
+  'origin.environment': '.env',
+  'origin.execution': 'set when it runs',
+  'origin.unknown': 'not found'
+} as const satisfies SourceCatalog;

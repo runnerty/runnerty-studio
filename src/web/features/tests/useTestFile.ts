@@ -10,6 +10,9 @@ import { currentText, editOptionsOf, fileState, useDocuments } from '../../store
 import type { FileState } from '../../store/documents.ts';
 import type { ApplyOptions } from '../chain-editor/useChainEditor.ts';
 import { toast } from '../../ui/index.ts';
+import { getT } from '../../i18n/index.ts';
+
+const t = getT('tests');
 
 /**
  * A test file as the editor needs it: its text, its model, and `apply` for the single-file operations of the model
@@ -27,7 +30,7 @@ export interface TestFileEditor {
 
 export function applyToTestFile(fileId: string, result: OperationResult, options: ApplyOptions = {}): OperationResult {
   const refuse = (message: string) => {
-    if (!options.silent) toast({ tone: 'warning', title: 'Not possible', description: message });
+    if (!options.silent) toast({ tone: 'warning', title: t('edit.notPossible'), description: message });
   };
   if (!result.ok) {
     refuse(result.message);
@@ -66,20 +69,20 @@ export function applySteps(
 ): OperationResult {
   const state = useDocuments.getState();
   const before = currentText(state, fileId);
-  if (before === undefined) return { ok: false, reason: 'not-found', message: `${fileId} is not in the project.` };
+  if (before === undefined) return { ok: false, reason: 'not-found', message: t('edit.fileMissing', { file: fileId }) };
   let text = before;
   let last: OperationResult = { ok: true, edits: [], summary: options.label ?? '' };
   for (const step of steps) {
     last = step({ fileId, text });
     if (!last.ok) {
-      if (!options.silent) toast({ tone: 'warning', title: 'Not possible', description: last.message });
+      if (!options.silent) toast({ tone: 'warning', title: t('edit.notPossible'), description: last.message });
       return last;
     }
     try {
       text = applyEdits(text, last.edits, editOptionsOf(state, fileId));
     } catch (error) {
       const message = (error as Error).message;
-      if (!options.silent) toast({ tone: 'warning', title: 'Not possible', description: message });
+      if (!options.silent) toast({ tone: 'warning', title: t('edit.notPossible'), description: message });
       return { ok: false, reason: 'invalid-document', message };
     }
   }

@@ -7,6 +7,7 @@ import type { ModuleHints } from '../../types.ts';
 import { mysqlConfigHints } from './mysql.ts';
 import { jsConfigHints, mailConfigHints, serverTriggerConfigHints, waitConfigHints } from './others.ts';
 import { shellConfigHints } from './shell.ts';
+import { localized, text } from '../text.ts';
 
 const ALL: ModuleHints[] = [
   mysqlConfigHints,
@@ -27,14 +28,14 @@ export function configHintsFor(type: string | null | undefined): ModuleHints | u
   const found = BY_TYPE.get(type);
   if (found) return found;
   if (SQL_EXECUTOR.test(type)) {
-    return {
+    return localized({
       type,
-      title: 'SQL',
+      title: text('title.sql'),
       order: ['host', 'server', 'port', 'user', 'password', 'database'],
       fields: {
-        password: { label: 'Password', help: 'Read from .env with @ENV(NAME): never written in the file.' }
+        password: { label: text('label.password'), help: text('help.passwordEnv') }
       }
-    };
+    });
   }
   return undefined;
 }

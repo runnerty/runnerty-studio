@@ -3,6 +3,7 @@ import { Eye, EyeOff, Play } from 'lucide-react';
 import type { RunSnapshot } from '../../../shared/api.ts';
 import { Button, EmptyState, Select, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '../../ui/index.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
+import { getT, useT } from '../../i18n/index.ts';
 import { LogView } from './LogView.tsx';
 import { ProcessesView } from './ProcessesView.tsx';
 import { LogsOnlyBanner, RunHeader } from './RunHeader.tsx';
@@ -17,31 +18,33 @@ import { useChainRuns, useRunStore, useShownRun } from './store.ts';
 export function useRunLog(run: RunSnapshot) {
   const lines = useRunStore(s => s.logs[run.id]);
   const fetch = useRunStore(s => s.logFetch[run.id]);
+  const t = getT('run');
   const emptyText =
     fetch === 'loading' || fetch === undefined
-      ? 'Loading the log…'
+      ? t('log.loading')
       : fetch === 'error'
-        ? 'The log could not be loaded.'
+        ? t('log.loadFailed')
         : run.endedAt
-          ? 'The engine printed nothing.'
-          : 'Waiting for the engine to print something…';
+          ? t('log.nothing')
+          : t('log.waiting');
   return { lines, emptyText };
 }
 
 function RunSelector({ chainId, run }: { chainId: string; run: RunSnapshot }) {
+  const t = useT('run');
   const runs = useChainRuns(chainId);
   if (runs.length < 2) return null;
   return (
     <Select
       size="sm"
-      label="Run to show"
+      label={t('panel.runToShow')}
       value={run.id}
       onValueChange={id => useRunStore.getState().show(chainId, id === runs[0].id ? null : id)}
       className="w-52"
       options={runs.map((item, i) => ({
         value: item.id,
-        label: `${clock(item.startedAt)} · ${chainStatusLabel[item.status]}`,
-        hint: i === 0 ? 'latest' : `#${runs.length - i}`
+        label: `${clock(item.startedAt)} · ${chainStatusLabel(item.status)}`,
+        hint: i === 0 ? t('panel.latest') : `#${runs.length - i}`
       }))}
     />
   );
@@ -49,18 +52,19 @@ function RunSelector({ chainId, run }: { chainId: string; run: RunSnapshot }) {
 
 /** Processes and Log of a run as tabs (the chain's bottom panel). */
 export function RunBody({ run, chainId, className }: { run: RunSnapshot; chainId: string; className?: string }) {
+  const t = useT('run');
   const [tab, setTab] = useState('processes');
   const editor = useChainEditor(chainId);
   const { lines, emptyText } = useRunLog(run);
   return (
     <Tabs value={tab} onValueChange={setTab} className={cn('flex min-h-0 flex-col', className)}>
       <div className="flex shrink-0 items-center gap-3 border-b border-line px-3">
-        <TabsList variant="line" aria-label="Run views" className="border-b-0">
+        <TabsList variant="line" aria-label={t('panel.views')} className="border-b-0">
           <TabsTrigger value="processes" className="h-8">
-            Processes
+            {t('panel.processes')}
           </TabsTrigger>
           <TabsTrigger value="log" className="h-8" count={lines?.length ?? 0}>
-            Log
+            {t('panel.log')}
           </TabsTrigger>
         </TabsList>
       </div>
@@ -84,6 +88,8 @@ export function RunBody({ run, chainId, className }: { run: RunSnapshot; chainId
  * Log views; an empty state with "Run chain" before the first run. Fills the height it is given.
  */
 export function RunPanel({ chainId }: { chainId: string }) {
+  const t = useT('run');
+  const common = useT('common');
   const run = useShownRun(chainId);
   const hidden = useRunStore(s => s.hidden[chainId] === true);
   const status = useRunStore(s => s.status);
@@ -95,11 +101,11 @@ export function RunPanel({ chainId }: { chainId: string }) {
         <EmptyState
           compact
           icon={<Play />}
-          title={status === 'loading' || status === 'idle' ? 'Loading runs…' : 'Not run in this session'}
-          description="Run the chain to follow it here: process states, rows, outputs and the engine's log."
+          title={status === 'loading' || status === 'idle' ? t('panel.loading') : t('panel.notRun')}
+          description={t('panel.notRun.description')}
           actions={
             <Button icon={<Play />} onClick={() => openRunDialog(chainId)}>
-              Run chain
+              {common('action.runChain')}
             </Button>
           }
         />
@@ -124,7 +130,7 @@ export function RunPanel({ chainId }: { chainId: string }) {
               aria-pressed={hidden}
               onClick={() => useRunStore.getState().setHidden(chainId, !hidden)}
             >
-              {hidden ? 'Show on graph' : 'Hide on graph'}
+              {hidden ? t('panel.showOnGraph') : t('panel.hideOnGraph')}
             </Button>
           </>
         }

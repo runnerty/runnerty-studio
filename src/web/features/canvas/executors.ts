@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ModuleInfo } from '../../../shared/api.ts';
+import { getT } from '../../i18n/index.ts';
 
 export type ExecutorKind = 'shell' | 'sql' | 'js' | 'http' | 'wait' | 'mail' | 's3' | 'ftp' | 'csv' | 'other';
 
@@ -61,18 +62,23 @@ export const EXECUTOR_COLOR: Record<ExecutorKind, string> = {
   other: 'var(--rs-exec-other)'
 };
 
-export const EXECUTOR_LABEL: Record<ExecutorKind, string> = {
-  shell: 'shell',
-  sql: 'SQL',
-  js: 'JavaScript',
-  http: 'HTTP',
-  wait: 'wait',
-  mail: 'mail',
-  s3: 'storage',
-  ftp: 'FTP',
-  csv: 'CSV',
-  other: 'executor'
-};
+const EXECUTOR_LABEL = {
+  shell: 'executor.shell',
+  sql: 'executor.sql',
+  js: 'executor.js',
+  http: 'executor.http',
+  wait: 'executor.wait',
+  mail: 'executor.mail',
+  s3: 'executor.s3',
+  ftp: 'executor.ftp',
+  csv: 'executor.csv',
+  other: 'executor.other'
+} as const satisfies Record<ExecutorKind, string>;
+
+/** `shell executor` / `executor shell`: the name of a kind of executor. */
+export function executorLabel(kind: ExecutorKind): string {
+  return getT('canvas')(EXECUTOR_LABEL[kind]);
+}
 
 /**
  * The minimal valid `exec` for a new process of this executor: a command for shell and SQL executors, else the

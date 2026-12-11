@@ -1,11 +1,14 @@
 /** A small, static picture of the map of chains (the Overview's card): the same layout, drawn as an SVG. */
 import { useEffect, useState } from 'react';
+import { useT } from '../../i18n/index.ts';
 import { layoutMap, mapSignature } from './layout.ts';
 import type { MapLayout } from './layout.ts';
 import { unknownKey, useMapData } from './model.ts';
 import { EDGE_COLORS, edgeLook } from './look.ts';
 
 export function MapPreview({ height = 168, onOpen }: { height?: number; onOpen?: (chain?: string) => void }) {
+  const t = useT('map');
+  const common = useT('common');
   const data = useMapData();
   const signature = mapSignature(data, 'none');
   const [layout, setLayout] = useState<MapLayout | null>(null);
@@ -32,7 +35,10 @@ export function MapPreview({ height = 168, onOpen }: { height?: number; onOpen?:
   return (
     <svg
       role="img"
-      aria-label={`Map of ${data.chains.length} chains and ${data.edges.length} depends_chains links`}
+      aria-label={t('preview.label', {
+        chains: common('count.chains', { count: data.chains.length }),
+        links: t('summary.links', { count: data.edges.length })
+      })}
       viewBox={`${-pad} ${-pad} ${width + 2 * pad} ${tall + 2 * pad}`}
       preserveAspectRatio="xMidYMid meet"
       width="100%"

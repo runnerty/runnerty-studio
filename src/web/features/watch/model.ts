@@ -9,6 +9,10 @@ import type { ChainRunStatus, ProcessRunState, RunSnapshot, WatchedChain } from 
 import type { ChainGraph } from '../../../shared/model/index.ts';
 import type { NodeRunState, RunOverlay } from '../chain-editor/contracts.ts';
 import type { DotStatus, Tone } from '../../ui/index.ts';
+import { getT } from '../../i18n/index.ts';
+
+const t = getT('watch');
+const common = getT('common');
 
 export interface ChainStatusView {
   label: string;
@@ -22,26 +26,19 @@ export interface ChainStatusView {
 export function chainStatusView(chain: Pick<WatchedChain, 'status'>): ChainStatusView {
   switch (chain.status) {
     case 'running':
-      return { label: 'Running', tone: 'accent', dot: 'running' };
+      return { label: common('state.running'), tone: 'accent', dot: 'running' };
     case 'end':
-      return { label: 'Ended', tone: 'success', dot: 'end' };
+      return { label: common('state.ended'), tone: 'success', dot: 'end' };
     case 'error':
-      return { label: 'Error', tone: 'error', dot: 'error' };
+      return { label: common('state.error'), tone: 'error', dot: 'error' };
     case 'stop':
-      return {
-        label: 'Not running',
-        tone: 'neutral',
-        dot: 'neutral',
-        reason: 'The engine reports stop: the chain is not running now (it has not started, or it was stopped).'
-      };
+      return { label: t('status.notRunning'), tone: 'neutral', dot: 'neutral', reason: t('reason.stop') };
     default:
       return {
-        label: 'Unknown',
+        label: common('state.unknown'),
         tone: 'outline',
         dot: 'unknown',
-        reason: chain.status
-          ? `The engine reported the status ${JSON.stringify(chain.status)}.`
-          : 'The engine reported no status.'
+        reason: chain.status ? t('reason.status', { status: JSON.stringify(chain.status) }) : t('reason.noStatus')
       };
   }
 }
@@ -58,7 +55,7 @@ export function mapWatchedProcess(
       break;
     case 'end':
       if (process.started_at) state.status = 'end';
-      else state.reason = 'The engine reported it ended, but without a start time.';
+      else state.reason = t('reason.endedWithoutStart');
       break;
     case 'error':
       state.status = 'error';
@@ -72,14 +69,14 @@ export function mapWatchedProcess(
         state.status = 'stopped';
       } else {
         state.status = 'waiting';
-        if (chain.status === 'end' || chain.status === 'error') state.reason = 'It did not run.';
-        else if (chain.status !== 'running') state.reason = 'The chain is not running.';
+        if (chain.status === 'end' || chain.status === 'error') state.reason = t('reason.didNotRun');
+        else if (chain.status !== 'running') state.reason = t('reason.chainNotRunning');
       }
       break;
     default:
       state.reason = process.status
-        ? `The engine reported the status ${JSON.stringify(process.status)}.`
-        : 'The engine reported no status.';
+        ? t('reason.status', { status: JSON.stringify(process.status) })
+        : t('reason.noStatus');
   }
   if (process.started_at) state.startedAt = process.started_at;
   if (process.ended_at) state.endedAt = process.ended_at;
@@ -124,26 +121,24 @@ export function watchOverlay(chain: WatchedChain, graph: ChainGraph | null): Run
 /** `http(s)://127.0.0.1|localhost|[::1]:port[/basePath]`: why an address is refused, or null when it is fine. */
 export function urlProblem(text: string): string | null {
   const value = text.trim();
-  if (!value) return 'Write the address of its API.';
+  if (!value) return t('url.empty');
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    return 'Not an address: write it as http://127.0.0.1:3456 (with the base path, if the API has one).';
+    return t('url.invalid');
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'Only http:// or https:// addresses.';
-  if (url.username || url.password) return 'Write the user and the password in their own fields, not in the address.';
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
-    return 'Only an address of this machine: 127.0.0.1, localhost or [::1].';
-  }
-  if (url.search || url.hash) return 'Only the address and base path of the API: no query or fragment.';
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return t('url.protocol');
+  if (url.username || url.password) return t('url.credentials');
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return t('url.notLocal');
+  if (url.search || url.hash) return t('url.query');
   return null;
 }
 
 export function socketProblem(text: string): string | null {
   const value = text.trim();
-  if (!value) return 'Write the path of its unix socket.';
-  if (!value.startsWith('/')) return 'An absolute path: the unix_socket of general.api, as the instance resolved it.';
+  if (!value) return t('socket.empty');
+  if (!value.startsWith('/')) return t('socket.relative');
   return null;
 }
 

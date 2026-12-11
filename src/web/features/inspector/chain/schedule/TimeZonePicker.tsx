@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { Globe, X } from 'lucide-react';
+import { useT } from '../../../../i18n/index.ts';
 import { IconButton, cn } from '../../../../ui/index.ts';
 import { TIME_ZONES, browserZone, isZone, offsetText } from './time.ts';
 
@@ -17,7 +18,7 @@ export function TimeZonePicker({
   disabled,
   id,
   describedBy,
-  placeholder = 'Machine time zone'
+  placeholder
 }: {
   value: string | undefined;
   /** undefined: no time zone. */
@@ -28,6 +29,7 @@ export function TimeZonePicker({
   describedBy?: string;
   placeholder?: string;
 }) {
+  const t = useT('inspector');
   const ownId = useId();
   const inputId = id ?? ownId;
   const listId = `${ownId}-list`;
@@ -92,7 +94,7 @@ export function TimeZonePicker({
           disabled={disabled}
           autoComplete="off"
           spellCheck={false}
-          placeholder={open ? 'Search: madrid, new york, +09…' : placeholder}
+          placeholder={open ? t('zone.search') : (placeholder ?? t('zone.machine'))}
           value={open ? query : (value ?? '')}
           onFocus={() => {
             setOpen(true);
@@ -125,7 +127,7 @@ export function TimeZonePicker({
         {!open && value !== undefined && !disabled && (
           <IconButton
             size="sm"
-            label={`Clear ${label}`}
+            label={t('clear', { name: label })}
             icon={<X />}
             onClick={() => choose(undefined)}
             className="size-5 shrink-0 text-fg-3 [&_svg]:size-3"
@@ -136,12 +138,12 @@ export function TimeZonePicker({
         <ul
           id={listId}
           role="listbox"
-          aria-label={`${label}: time zones`}
+          aria-label={t('zone.list', { label })}
           className="absolute top-8 right-0 left-0 z-30 max-h-56 overflow-y-auto rounded-control border border-line-strong bg-raised p-1 shadow-float"
         >
           {items.length === 0 && (
             <li role="option" aria-disabled="true" aria-selected={false} className="px-2 py-1.5 text-2xs text-fg-3">
-              No time zone matches.
+              {t('zone.noMatch')}
             </li>
           )}
           {items.map((item, index) => (
@@ -161,15 +163,15 @@ export function TimeZonePicker({
               )}
             >
               <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">
-                {item.offset ? item.value : `Use as written: ${item.value}`}
+                {item.offset ? item.value : t('zone.asWritten', { value: item.value })}
               </span>
-              {item.value === local && <span className="text-2xs text-fg-3">this browser</span>}
+              {item.value === local && <span className="text-2xs text-fg-3">{t('zone.thisBrowser')}</span>}
               <span className="shrink-0 tabular text-2xs text-fg-3">{item.offset}</span>
             </li>
           ))}
           {matches.length > MAX_SHOWN && (
             <li role="option" aria-disabled="true" aria-selected={false} className="px-2 py-1 text-2xs text-fg-3">
-              {matches.length - MAX_SHOWN} more: type to narrow the list.
+              {t('zone.more', { number: matches.length - MAX_SHOWN })}
             </li>
           )}
         </ul>

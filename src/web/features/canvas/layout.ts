@@ -9,6 +9,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 import type { ChainGraph, GraphNode, StartNode } from '../../../shared/model/index.ts';
+import { getT } from '../../i18n/index.ts';
 
 /** Key of the synthetic lane node that holds the steps of a `sequence`. */
 export const LANE_KEY = '@sequence';
@@ -49,30 +50,35 @@ export function startHeight(node: StartNode): number {
 
 /** The small counters at the bottom of the Start node. */
 export function startCounters(node: StartNode): { key: string; label: string; title: string }[] {
+  const t = getT('canvas');
   const header = node.header;
   const out: { key: string; label: string; title: string }[] = [];
   const notifications = Object.values(header.notifications).filter(n => n > 0).length;
   if (notifications)
     out.push({
       key: 'notifications',
-      label: `${notifications} notify`,
-      title: `Notifications of the chain: ${Object.keys(header.notifications).join(', ')}`
+      label: t('start.notify', { count: notifications }),
+      title: t('start.notifications', { list: Object.keys(header.notifications).join(', ') })
     });
   if (header.customValues)
-    out.push({ key: 'custom', label: `${header.customValues} values`, title: 'Custom values of the chain' });
+    out.push({
+      key: 'custom',
+      label: t('start.values', { count: header.customValues }),
+      title: t('start.customValues')
+    });
   if (header.deadlines.length)
     out.push({
       key: 'deadlines',
-      label: `${header.deadlines.length} deadline${header.deadlines.length > 1 ? 's' : ''}`,
+      label: t('start.deadlines', { count: header.deadlines.length }),
       title: header.deadlines.map(d => d.text).join('\n')
     });
   if (header.defaultsProcesses.length)
     out.push({
       key: 'defaults',
-      label: `${header.defaultsProcesses.length} defaults`,
-      title: `Defaults for its processes: ${header.defaultsProcesses.join(', ')}`
+      label: t('start.defaults', { count: header.defaultsProcesses.length }),
+      title: t('start.defaultsHint', { list: header.defaultsProcesses.join(', ') })
     });
-  if (header.iterable) out.push({ key: 'iterable', label: 'iterable', title: 'Legacy iterable chain: edit as JSON' });
+  if (header.iterable) out.push({ key: 'iterable', label: t('start.iterable'), title: t('start.iterableHint') });
   return out;
 }
 

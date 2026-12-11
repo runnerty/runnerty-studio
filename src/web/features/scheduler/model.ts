@@ -15,6 +15,9 @@ import type {
   RunSnapshot
 } from '../../../shared/api.ts';
 import type { DotStatus, Tone } from '../../ui/index.ts';
+import { getT } from '../../i18n/index.ts';
+import type { MessageKey } from '../../i18n/index.ts';
+import { number } from '../../lib/format.ts';
 
 export const MISSED_REASONS = ['missed', 'expired', 'superseded'];
 
@@ -60,37 +63,45 @@ export function firingDot(state: string, reason?: string | null): DotStatus {
   return 'neutral';
 }
 
-/** What each firing state means, from the engine's reference, for tooltips. */
-export const STATE_HELP: Record<string, string> = {
-  pending: 'Registered, waiting to start.',
-  claimed: 'The chain is queued: it waits for its queue.',
-  running: 'The chain is running (also while a process waits for a queue).',
-  end: 'The chain ended well.',
-  error: 'The chain failed.',
-  skipped: 'Not run: see the reason.',
-  interrupted: 'The chain was running when the engine stopped: its result is unknown and a person decides.'
-};
+const t = getT('scheduler');
 
-export const REASON_HELP: Record<string, string> = {
-  calendar: 'A calendar excluded the date.',
-  superseded: 'Missed while Runnerty was stopped; with missed "last" only the newest one ran.',
-  missed: 'Missed while Runnerty was stopped; with missed "skip" it does not run.',
-  expired: 'Older than missed_max_age when Runnerty came back: it never runs.',
-  not_in_plan: 'The chain is no longer in the plan.',
-  concurrence: 'The chain was already running (ignore_on_concurrence).',
-  engine_stopped: 'Runnerty was killed or crashed while the chain ran.',
-  shutdown_timeout: 'Runnerty stopped and shutdown_timeout ended the wait: processes were killed.',
-  local_adoption_blocked: 'Only the engine died, and the new one could not go on with the execution.',
-  recovery_blocked: 'A recovery that was asked for could not be done.',
-  manual: 'A recovery or a rerun was asked for.',
-  rerun: 'interrupted: rerun runs it again from the start.',
-  local_adoption: 'A new engine goes on with the execution the previous one left.',
-  resolved: 'A person stated the result.',
-  iterable: 'An iterable chain ends "end" whatever the iterations did: see the steps.'
-};
+/** What each firing state means, from the engine's reference, for tooltips (keys of the `scheduler` namespace). */
+const STATE_HELP = {
+  pending: 'help.state.pending',
+  claimed: 'help.state.claimed',
+  running: 'help.state.running',
+  end: 'help.state.end',
+  error: 'help.state.error',
+  skipped: 'help.state.skipped',
+  interrupted: 'help.state.interrupted'
+} as const satisfies Record<string, MessageKey<'scheduler'>>;
+
+const REASON_HELP = {
+  calendar: 'help.reason.calendar',
+  superseded: 'help.reason.superseded',
+  missed: 'help.reason.missed',
+  expired: 'help.reason.expired',
+  not_in_plan: 'help.reason.notInPlan',
+  concurrence: 'help.reason.concurrence',
+  engine_stopped: 'help.reason.engineStopped',
+  shutdown_timeout: 'help.reason.shutdownTimeout',
+  local_adoption_blocked: 'help.reason.localAdoptionBlocked',
+  recovery_blocked: 'help.reason.recoveryBlocked',
+  manual: 'help.reason.manual',
+  rerun: 'help.reason.rerun',
+  local_adoption: 'help.reason.localAdoption',
+  resolved: 'help.reason.resolved',
+  iterable: 'help.reason.iterable'
+} as const satisfies Record<string, MessageKey<'scheduler'>>;
+
+function helpKey<M extends Record<string, MessageKey<'scheduler'>>>(map: M, key: string): M[keyof M] | undefined {
+  return Object.hasOwn(map, key) ? map[key as keyof M] : undefined;
+}
 
 export function helpOf(state: string, reason?: string | null): string {
-  return [STATE_HELP[state], reason ? REASON_HELP[reason] : undefined].filter(Boolean).join(' ');
+  const stateKey = helpKey(STATE_HELP, state);
+  const reasonKey = reason ? helpKey(REASON_HELP, reason) : undefined;
+  return [stateKey && t(stateKey), reasonKey && t(reasonKey)].filter(Boolean).join(' ');
 }
 
 /** A deadline's name from its key: the chain deadline's id, or `trigger ID` for a schedule trigger's `deadline`. */
@@ -160,23 +171,29 @@ export function readFile(row: Record<string, unknown>): FileRow {
   };
 }
 
-/** `1.2 s`, `48 s`, `3 min 05 s`. */
+/** `1.2 s` / `1,2 s`: seconds with one decimal, in the active language. */
+function tenths(ms: number): string {
+  return `${number(ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+}
+
+/** `1.2 s`, `48.0 s`, `3 min 05 s` (`1,2 s` in Spanish). */
 export function seconds(from: string | null | undefined, to: string | null | undefined): string {
   if (!from || !to) return '';
   const ms = Date.parse(to) - Date.parse(from);
   if (!Number.isFinite(ms) || ms < 0) return '';
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  if (ms < 60_000) return tenths(ms);
   const s = Math.round(ms / 1000);
   const m = Math.floor(s / 60);
   if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')} s`;
-  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+  return `${number(Math.floor(m / 60))} h ${String(m % 60).padStart(2, '0')} min`;
 }
 
 export function bytes(n: number | undefined): string {
   if (n === undefined) return '';
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  const one = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+  if (n < 1024) return `${number(n)} B`;
+  if (n < 1024 * 1024) return `${number(n / 1024, one)} KB`;
+  return `${number(n / 1024 / 1024, one)} MB`;
 }
 
 // ───────────────────────────── Steps on the graph ─────────────────────────────
@@ -187,27 +204,24 @@ export function stepStatus(state: string): { status: ProcessRunStatus; reason?: 
     case 'end':
       return { status: 'end' };
     case 'kept':
-      return { status: 'end', reason: 'kept: taken as ended by a recovery (it did not run again)' };
+      return { status: 'end', reason: t('step.kept') };
     case 'error':
       return { status: 'error' };
     case 'failed':
-      return { status: 'retrying', reason: 'this attempt failed; a retry was due' };
+      return { status: 'retrying', reason: t('step.failed') };
     case 'running':
       return { status: 'running' };
     case 'waiting':
-      return { status: 'queued', reason: 'waits for its queue' };
+      return { status: 'queued', reason: t('step.waiting') };
     case 'stop':
     case 'stopped':
-      return { status: 'stopped', reason: 'stopped: Runnerty stopped it (shutdown)' };
+      return { status: 'stopped', reason: t('step.stopped') };
     case 'not_started':
-      return { status: 'skipped', reason: 'not started' };
+      return { status: 'skipped', reason: t('step.notStarted') };
     case 'interrupted':
-      return {
-        status: 'unknown',
-        reason: 'interrupted: it was running when the engine stopped, its result is unknown'
-      };
+      return { status: 'unknown', reason: t('step.interrupted') };
     default:
-      return { status: 'unknown', reason: `state ${state}` };
+      return { status: 'unknown', reason: t('step.other', { state }) };
   }
 }
 
@@ -345,7 +359,7 @@ export function stepRows(firing: Firing, steps: FiringStep[], now = Date.now()):
       }
       if (step.queued_at) {
         const until = step.started_at ?? step.finished_at ?? new Date(now).toISOString();
-        out.waited = `${step.queue ?? ''} ${seconds(step.queued_at, until) || '0.0 s'}`.trim();
+        out.waited = `${step.queue ?? ''} ${seconds(step.queued_at, until) || tenths(0)}`.trim();
       }
       return out;
     });

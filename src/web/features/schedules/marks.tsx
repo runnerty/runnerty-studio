@@ -5,8 +5,8 @@ import { CircleSlash } from 'lucide-react';
 import { Badge, cn, seriesFill } from '../../ui/index.ts';
 import type { SeriesTone } from '../../ui/index.ts';
 import { time, zoneName } from '../../lib/format.ts';
+import { useT } from '../../i18n/index.ts';
 import type { Occ } from './model.ts';
-import { count } from './model.ts';
 
 /** Diagonal hatching: what was not computed, or what a calendar excludes. Never the look of "nothing". */
 export const hatch: CSSProperties = {
@@ -67,6 +67,8 @@ export function Legend({ items }: { items: { mark: ReactNode; label: string }[] 
   );
 }
 
+const deadlineId = (text: ReactNode) => <span className="font-mono text-fg-2">{text}</span>;
+
 /**
  * The exact list of an hour (or a slot) on click: every occurrence with its time and verdict, and the deadline
  * each must meet when the trigger has one.
@@ -91,6 +93,7 @@ export function SlotPopover({
   /** Accessible name of the trigger. */
   label: string;
 }) {
+  const t = useT('schedules');
   return (
     <Popover.Root>
       <Popover.Trigger asChild aria-label={label}>
@@ -115,20 +118,23 @@ export function SlotPopover({
                   {time(o.iso, tz)} <span className="text-2xs text-fg-3">{zoneName(o.iso, tz)}</span>
                 </span>
                 {!o.checked ? (
-                  <span className="min-w-0 flex-1 text-warning">calendars not checked</span>
+                  <span className="min-w-0 flex-1 text-warning">{t('slot.notChecked')}</span>
                 ) : o.runs ? (
                   <span className="min-w-0 flex-1 text-fg-3">
-                    runs
+                    {t('slot.runs')}
                     {deadlineMs !== undefined && (
-                      <span className="tabular"> · must end well by {time(new Date(o.at + deadlineMs), tz)}</span>
+                      <span className="tabular">
+                        {' · '}
+                        {t('slot.mustEnd', { time: time(new Date(o.at + deadlineMs), tz) })}
+                      </span>
                     )}
                   </span>
                 ) : (
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <Badge tone="neutral" icon={<CircleSlash />} className="self-start">
-                      skipped
+                      {t('verdict.skipped')}
                     </Badge>
-                    <span className="text-2xs text-fg-3">{o.reasons.join(' · ') || 'no reason given'}</span>
+                    <span className="text-2xs text-fg-3">{o.reasons.join(' · ') || t('verdict.noReason')}</span>
                   </span>
                 )}
               </li>
@@ -140,16 +146,19 @@ export function SlotPopover({
                   {time(new Date(d.at), tz)}
                 </span>
                 <span className="min-w-0 flex-1 text-fg-3">
-                  deadline <span className="font-mono text-fg-2">{d.id}</span> due
-                  {d.within ? ` (asked within ${d.within} before)` : ''}
-                  {d.checked === false ? ' · calendars not checked' : ''}
+                  {d.within
+                    ? t.rich('slot.deadlineWithin', { id: d.id, within: d.within, code: deadlineId })
+                    : t.rich('slot.deadline', { id: d.id, code: deadlineId })}
+                  {d.checked === false ? ` · ${t('slot.notChecked')}` : ''}
                 </span>
               </li>
             ))}
-            {!occurrences.length && !deadlines?.length && <li className="px-3 py-2 text-xs text-fg-3">None.</li>}
+            {!occurrences.length && !deadlines?.length && (
+              <li className="px-3 py-2 text-xs text-fg-3">{t('slot.none')}</li>
+            )}
           </ul>
           <p className="border-t border-line px-3 py-1.5 text-2xs text-fg-3">
-            {count(occurrences.length)} occurrence{occurrences.length === 1 ? '' : 's'} · computed by the engine
+            {t('slot.footer', { count: occurrences.length })}
           </p>
         </Popover.Content>
       </Popover.Portal>

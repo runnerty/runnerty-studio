@@ -5,6 +5,7 @@ import type { ChainRunStatus, ProcessRunStatus, RunSnapshot } from '../../../sha
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths, useRoute } from '../../app/router.ts';
 import { useChains } from '../../store/project.ts';
+import { useT } from '../../i18n/index.ts';
 import {
   Badge,
   Button,
@@ -37,16 +38,17 @@ import { useRunLog } from './RunPanel.tsx';
 import { DependentsList } from './Dependents.tsx';
 import { openRunDialog } from './RunDialog.tsx';
 import {
-  WHOLE_CHAIN_TITLE,
   chainStatusLabel,
   clock,
   countStates,
-  dateClock,
   dayKey,
   dayLabel,
   durationOf,
   isActive,
-  processStatusLabel
+  processStatusLabel,
+  runOf,
+  statesCount,
+  wholeChain
 } from './model.ts';
 import { buildOverlay, useOpenRun, useOverlayOfRun } from './overlay.ts';
 import { useAnyRun, useHistory, useHistoryList, useRunStore } from './store.ts';
@@ -66,14 +68,18 @@ const BAR_ORDER: { status: ProcessRunStatus; tone: SeriesTone }[] = [
 ];
 
 function StatesBar({ run }: { run: RunSnapshot }) {
+  const t = useT('run');
   const counts = countStates(run);
-  const parts: BarPart[] = BAR_ORDER.flatMap(({ status, tone }) =>
-    counts[status] ? [{ value: counts[status] as number, tone, label: processStatusLabel[status] }] : []
-  );
-  const text = parts.map(part => `${part.value} ${part.label?.toLowerCase()}`).join(' · ');
+  const shown = BAR_ORDER.filter(({ status }) => counts[status]);
+  const parts: BarPart[] = shown.map(({ status, tone }) => ({
+    value: counts[status] as number,
+    tone,
+    label: processStatusLabel(status)
+  }));
+  const text = shown.map(({ status }) => statesCount(status, counts[status] as number)).join(' · ');
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <SegmentedBar parts={parts} segments={16} className="h-2 w-28 shrink-0" label={text || 'No processes'} />
+      <SegmentedBar parts={parts} segments={16} className="h-2 w-28 shrink-0" label={text || t('states.none')} />
       <span className="truncate text-2xs text-fg-3" title={text}>
         {text || '—'}
       </span>
@@ -82,16 +88,17 @@ function StatesBar({ run }: { run: RunSnapshot }) {
 }
 
 function RunChainMenu() {
+  const t = useT('run');
   const chains = useChains();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="primary" icon={<Play />} trailing={<ChevronDown />}>
-          Run a chain
+          {t('runs.runChain')}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-80 overflow-auto">
-        <DropdownMenuLabel>Chains</DropdownMenuLabel>
+        <DropdownMenuLabel>{t('runs.chains')}</DropdownMenuLabel>
         {chains.map(chain => (
           <DropdownMenuItem key={chain.id} onSelect={() => openRunDialog(chain.id)}>
             <span className="font-mono text-[11.5px]">{chain.id}</span>
@@ -112,15 +119,7 @@ interface Filters {
   session: boolean;
 }
 
-const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: 'all', label: 'Any status' },
-  { value: 'active', label: 'Not over yet' },
-  { value: 'end', label: chainStatusLabel.end },
-  { value: 'error', label: chainStatusLabel.error },
-  { value: 'stopped', label: chainStatusLabel.stopped },
-  { value: 'unknown', label: chainStatusLabel.unknown },
-  { value: 'failed-to-start', label: chainStatusLabel['failed-to-start'] }
-];
+const STATUS_FILTERS: StatusFilter[] = ['all', 'active', 'end', 'error', 'stopped', 'unknown', 'failed-to-start'];
 
 const ALL_CHAINS = '__all__';
 
@@ -130,7 +129,7 @@ function useFilters(): [Filters, (next: Partial<Filters>) => void] {
   const status = query.get('status') as StatusFilter | null;
   const filters: Filters = {
     chain: query.get('chain') ?? '',
-    status: status && STATUS_FILTERS.some(item => item.value === status) ? status : 'all',
+    status: status && STATUS_FILTERS.includes(status) ? status : 'all',
     session: query.get('session') === '1'
   };
   const update = (next: Partial<Filters>) => {
@@ -155,12 +154,14 @@ function matches(item: HistoryRun, filters: Filters): boolean {
 
 function ModeCell({ run }: { run: RunSnapshot }) {
   const parts = useModeParts(run);
-  if (!parts.length)
+  if (!parts.length) {
+    const whole = wholeChain();
     return (
-      <span className="text-fg-3" title={WHOLE_CHAIN_TITLE}>
-        whole chain
+      <span className="text-fg-3" title={whole.title}>
+        {whole.text}
       </span>
     );
+  }
   return (
     <span
       className="block max-w-[220px] truncate font-mono text-[11px] text-fg-2"
@@ -172,6 +173,7 @@ function ModeCell({ run }: { run: RunSnapshot }) {
 }
 
 function RunRow({ item, now }: { item: HistoryRun; now: number }) {
+  const t = useT('run');
   const { run } = item;
   return (
     <Tr interactive onClick={() => navigate(paths.run(run.id))}>
@@ -188,14 +190,14 @@ function RunRow({ item, now }: { item: HistoryRun; now: number }) {
               {run.reason}
             </span>
           )}
-          {run.observation === 'logs' && <Badge tone="warning">log only</Badge>}
+          {run.observation === 'logs' && <Badge tone="warning">{t('logOnly.short')}</Badge>}
         </div>
       </Td>
       <Td className="tabular whitespace-nowrap">
         {clock(run.startedAt)}
         {!item.session && (
-          <span className="ml-2 text-2xs text-fg-3" title="Started by an earlier session of the Studio">
-            earlier session
+          <span className="ml-2 text-2xs text-fg-3" title={t('runs.earlierTitle')}>
+            {t('history.earlierSession')}
           </span>
         )}
       </Td>
@@ -215,6 +217,8 @@ const DAYS_STEP = 7;
 
 /** `/runs`: every run started from the Studio, this session's and earlier sessions', grouped by day. */
 export function RunsPage() {
+  const t = useT('run');
+  const common = useT('common');
   useHistory();
   const all = useHistoryList();
   const status = useRunStore(s => s.status);
@@ -241,28 +245,40 @@ export function RunsPage() {
     const ids = new Set(chains.map(chain => chain.id));
     for (const item of all) ids.add(item.run.chain);
     if (filters.chain) ids.add(filters.chain);
-    return [{ value: ALL_CHAINS, label: 'All chains' }, ...[...ids].sort().map(id => ({ value: id, label: id }))];
-  }, [chains, all, filters.chain]);
+    return [
+      { value: ALL_CHAINS, label: t('runs.filter.allChains') },
+      ...[...ids].sort().map(id => ({ value: id, label: id }))
+    ];
+  }, [chains, all, filters.chain, t]);
+  const statusOptions = STATUS_FILTERS.map(value => ({
+    value,
+    label:
+      value === 'all'
+        ? t('runs.filter.anyStatus')
+        : value === 'active'
+          ? t('runs.filter.active')
+          : chainStatusLabel(value)
+  }));
   const filtered = Boolean(filters.chain) || filters.status !== 'all' || filters.session;
   const loading = status === 'idle' || historyStatus === 'idle' || (historyStatus === 'loading' && !all.length);
 
   return (
     <Page>
-      <PageHeader
-        title="Runs"
-        description="Chains run from the Studio, in this session and earlier ones: states, rows, log, outputs and files."
-        actions={<RunChainMenu />}
-      />
+      <PageHeader title={t('runs.title')} description={t('runs.description')} actions={<RunChainMenu />} />
       <Card>
         <CardHeader
-          title="History"
-          description="Only states the engine reported are shown: what could not be learnt is unknown, with why."
-          actions={all.length ? <Badge>{filtered ? `${shown.length} of ${all.length}` : all.length}</Badge> : undefined}
+          title={t('runs.history')}
+          description={t('runs.history.description')}
+          actions={
+            all.length ? (
+              <Badge>{filtered ? t('runs.shownOf', { shown: shown.length, total: all.length }) : all.length}</Badge>
+            ) : undefined
+          }
         />
-        <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-2 px-4 pb-3">
+        <div role="group" aria-label={t('runs.filters')} className="flex flex-wrap items-center gap-2 px-4 pb-3">
           <Select
             size="sm"
-            label="Chain"
+            label={t('runs.filter.chain')}
             className="w-56"
             value={filters.chain || ALL_CHAINS}
             onValueChange={value => setFilters({ chain: value === ALL_CHAINS ? '' : value })}
@@ -270,20 +286,20 @@ export function RunsPage() {
           />
           <Select
             size="sm"
-            label="Status"
+            label={t('runs.filter.status')}
             className="w-40"
             value={filters.status}
             onValueChange={value => setFilters({ status: value as StatusFilter })}
-            options={STATUS_FILTERS}
+            options={statusOptions}
           />
           <SegmentedControl
             size="sm"
-            label="Sessions"
+            label={t('runs.filter.sessions')}
             value={filters.session ? 'session' : 'all'}
             onValueChange={value => setFilters({ session: value === 'session' })}
             options={[
-              { value: 'all', label: 'All sessions' },
-              { value: 'session', label: 'From this session' }
+              { value: 'all', label: t('runs.filter.allSessions') },
+              { value: 'session', label: t('runs.filter.thisSession') }
             ]}
           />
           {filtered && (
@@ -293,14 +309,14 @@ export function RunsPage() {
               icon={<FilterX />}
               onClick={() => setFilters({ chain: '', status: 'all', session: false })}
             >
-              Clear filters
+              {t('runs.filter.clear')}
             </Button>
           )}
           <span className="ml-auto text-2xs text-fg-3">
             {historyStatus === 'error'
-              ? `Earlier sessions could not be loaded: ${historyError ?? 'no answer'}`
+              ? t('runs.earlierFailed', { error: historyError ?? t('runs.noAnswer') })
               : historyStatus === 'ready'
-                ? `${earlier} run${earlier === 1 ? '' : 's'} of earlier sessions`
+                ? t('runs.earlier', { count: earlier })
                 : ''}
           </span>
         </div>
@@ -313,7 +329,7 @@ export function RunsPage() {
           <EmptyState
             tone="error"
             icon={<History />}
-            title="Runs could not be loaded"
+            title={t('runs.loadFailed')}
             description={historyError}
             actions={
               <Button
@@ -322,37 +338,39 @@ export function RunsPage() {
                   void useRunStore.getState().loadHistory();
                 }}
               >
-                Try again
+                {t('runs.tryAgain')}
               </Button>
             }
           />
         ) : all.length === 0 ? (
           <EmptyState
             icon={<History />}
-            title="No runs yet"
-            description="Runs started from the Studio appear here, with those of earlier sessions. A run executes what is saved on disk."
-            actions={<Button onClick={() => navigate(paths.chains())}>Choose a chain</Button>}
+            title={t('runs.empty')}
+            description={t('runs.empty.description')}
+            actions={<Button onClick={() => navigate(paths.chains())}>{t('runs.empty.action')}</Button>}
           />
         ) : shown.length === 0 ? (
           <EmptyState
             icon={<FilterX />}
-            title="No run matches these filters"
-            description={`${all.length} run${all.length === 1 ? '' : 's'} in the history.`}
+            title={t('runs.noMatch')}
+            description={t('runs.noMatch.description', { count: all.length })}
             actions={
-              <Button onClick={() => setFilters({ chain: '', status: 'all', session: false })}>Clear filters</Button>
+              <Button onClick={() => setFilters({ chain: '', status: 'all', session: false })}>
+                {t('runs.filter.clear')}
+              </Button>
             }
           />
         ) : (
           <>
-            <Table aria-label="Runs">
+            <Table aria-label={t('runs.title')}>
               <THead>
                 <tr>
-                  <Th>Chain</Th>
-                  <Th>Status</Th>
-                  <Th>Started</Th>
-                  <Th>Duration</Th>
-                  <Th>Mode</Th>
-                  <Th>Processes</Th>
+                  <Th>{t('runs.col.chain')}</Th>
+                  <Th>{t('runs.col.status')}</Th>
+                  <Th>{t('runs.col.started')}</Th>
+                  <Th>{t('runs.col.duration')}</Th>
+                  <Th>{t('runs.col.mode')}</Th>
+                  <Th>{t('runs.col.processes')}</Th>
                 </tr>
               </THead>
               {groups.slice(0, days).map(group => (
@@ -366,9 +384,7 @@ export function RunsPage() {
                       <span className="flex items-center gap-2">
                         <Clock3 className="size-3 text-fg-4" />
                         <span className="text-fg-2">{dayLabel(group.key)}</span>
-                        <span>
-                          {group.items.length} run{group.items.length === 1 ? '' : 's'}
-                        </span>
+                        <span>{common('count.runs', { count: group.items.length })}</span>
                       </span>
                     </th>
                   </tr>
@@ -381,7 +397,7 @@ export function RunsPage() {
             {groups.length > days && (
               <div className="flex justify-center border-t border-line px-4 py-2.5">
                 <Button size="sm" variant="subtle" onClick={() => setDays(days + DAYS_STEP)}>
-                  Show older days ({groups.length - days} more)
+                  {t('runs.older', { count: groups.length - days })}
                 </Button>
               </div>
             )}
@@ -405,17 +421,19 @@ class CanvasBoundary extends Component<{ fallback: ReactNode; children: ReactNod
 }
 
 function GraphUnavailable({ text }: { text: string }) {
-  return <EmptyState compact icon={<Network />} title="The graph is not available" description={text} />;
+  const t = useT('run');
+  return <EmptyState compact icon={<Network />} title={t('graph.unavailable')} description={text} />;
 }
 
 function RunGraph({ run }: { run: RunSnapshot }) {
+  const t = useT('run');
   const editor = useChainEditor(run.chain);
   const overlay = useOverlayOfRun(run);
   if (!editor) {
-    return <GraphUnavailable text={`The chain ${run.chain} is not in the plan as it is now.`} />;
+    return <GraphUnavailable text={t('graph.notInPlan', { chain: run.chain })} />;
   }
   return (
-    <CanvasBoundary fallback={<GraphUnavailable text="The graph could not be drawn." />}>
+    <CanvasBoundary fallback={<GraphUnavailable text={t('graph.failed')} />}>
       <ChainCanvas chainId={run.chain} readOnly overlay={overlay} />
     </CanvasBoundary>
   );
@@ -423,6 +441,7 @@ function RunGraph({ run }: { run: RunSnapshot }) {
 
 /** `/runs/:id`: the run's header, the chain's graph with the run on it, then its processes and log. */
 export function RunDetailPage({ id }: { id: string }) {
+  const t = useT('run');
   const item = useAnyRun(id);
   const status = useRunStore(s => s.status);
   const fetch = useRunStore(s => s.logFetch[id]);
@@ -432,18 +451,14 @@ export function RunDetailPage({ id }: { id: string }) {
     const missing = fetch === 'missing' || (status === 'ready' && fetch !== 'loading' && fetch !== undefined);
     return (
       <Page>
-        <PageHeader title="Run" description={<span className="font-mono">{id}</span>} />
+        <PageHeader title={t('detail.title')} description={<span className="font-mono">{id}</span>} />
         <Card>
           {missing || fetch === 'error' ? (
             <EmptyState
               icon={<History />}
-              title={fetch === 'error' ? 'This run could not be loaded' : 'This run is not in the history'}
-              description={
-                fetch === 'error'
-                  ? 'The Studio server did not answer. Try again in a moment.'
-                  : 'The Studio server does not know this run: it is not one of this session nor of the history it keeps, or the link is from another project.'
-              }
-              actions={<Button onClick={() => navigate(paths.runs())}>All runs</Button>}
+              title={fetch === 'error' ? t('detail.loadFailed') : t('detail.notInHistory')}
+              description={fetch === 'error' ? t('detail.noAnswer') : t('detail.unknown')}
+              actions={<Button onClick={() => navigate(paths.runs())}>{t('detail.allRuns')}</Button>}
             />
           ) : (
             <div className="flex flex-col gap-2 p-4">
@@ -472,6 +487,7 @@ function useMissingFromGraph(run: RunSnapshot): string[] {
 }
 
 function EarlierSessionNote({ run }: { run: RunSnapshot }) {
+  const t = useT('run');
   return (
     <div
       role="note"
@@ -479,29 +495,29 @@ function EarlierSessionNote({ run }: { run: RunSnapshot }) {
     >
       <History className="mt-px size-3.5 shrink-0 text-fg-3" />
       <span>
-        <strong className="font-medium text-fg">From an earlier session.</strong> The Studio was started again since
-        this run{run.endedAt ? '' : ' and it had not recorded its end'}: what is shown is what was recorded then.
+        {t.rich(run.endedAt ? 'detail.earlier' : 'detail.earlierOpen', {
+          strong: text => <strong className="font-medium text-fg">{text}</strong>
+        })}
       </span>
     </div>
   );
 }
 
 function ChangedChainNote() {
+  const t = useT('run');
   return (
     <div
       role="note"
       className="flex items-start gap-2 rounded-control border border-[color-mix(in_srgb,var(--rs-warning)_30%,transparent)] bg-warning-soft px-3 py-2 text-xs text-fg-2"
     >
       <GitCompareArrows className="mt-px size-3.5 shrink-0 text-warning" />
-      <span>
-        The chain has changed since: processes that no longer exist are listed below the graph. The graph is the chain
-        as it is now.
-      </span>
+      <span>{t('detail.changed')}</span>
     </div>
   );
 }
 
 function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
+  const t = useT('run');
   const editor = useChainEditor(run.chain);
   const { lines, emptyText } = useRunLog(run);
   const missing = useMissingFromGraph(run);
@@ -515,11 +531,14 @@ function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
         title={run.chain}
         description={
           <>
-            Run of {dateClock(run.startedAt)} · <span className="font-mono">{run.id}</span>
+            {runOf(run.startedAt)} · <span className="font-mono">{run.id}</span>
             {values && (
               <>
-                {' '}
-                · custom values <span className="font-mono text-fg-2">{values}</span>
+                {' · '}
+                {t.rich('detail.customValues', {
+                  values,
+                  code: text => <span className="font-mono text-fg-2">{text}</span>
+                })}
               </>
             )}
           </>
@@ -527,10 +546,10 @@ function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
         actions={
           <>
             <Button icon={<Network />} onClick={() => navigate(paths.chain(run.chain))}>
-              Open chain
+              {t('detail.openChain')}
             </Button>
             <Button variant="primary" icon={<Play />} onClick={() => openRunDialog(run.chain)}>
-              Run again
+              {t('detail.runAgain')}
             </Button>
           </>
         }
@@ -548,11 +567,11 @@ function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
       {missing.length > 0 && (
         <Card>
           <CardHeader
-            title="No longer in the chain"
-            description="The run reported these, but the chain as it is now does not have them: they are not on the graph."
+            title={t('detail.missing')}
+            description={t('detail.missing.description')}
             actions={<Badge tone="warning">{missing.length}</Badge>}
           />
-          <ul className="flex flex-wrap gap-1.5 px-4 pb-3.5" aria-label="Processes no longer in the chain">
+          <ul className="flex flex-wrap gap-1.5 px-4 pb-3.5" aria-label={t('detail.missing.label')}>
             {missing.map(id => (
               <li
                 key={id}
@@ -565,13 +584,13 @@ function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
         </Card>
       )}
       <Card className="overflow-hidden">
-        <CardHeader title="Processes" description="In the order of the chain file. Click a process for its output." />
+        <CardHeader title={t('detail.processes')} description={t('detail.processes.description')} />
         <div className="max-h-[640px] overflow-auto border-t border-line">
           <ProcessesView run={run} chainId={run.chain} graph={editor?.graph ?? null} />
         </div>
       </Card>
       <Card className="flex h-[520px] flex-col overflow-hidden">
-        <CardHeader title="Log" description="What the engine printed, and the Studio's own notes." />
+        <CardHeader title={t('detail.log')} description={t('detail.log.description')} />
         <LogView lines={lines} emptyText={emptyText} className="min-h-0 flex-1 border-t border-line" />
       </Card>
     </Page>

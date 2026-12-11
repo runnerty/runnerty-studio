@@ -4,6 +4,8 @@ import { IconButton, Select } from '../../ui/index.ts';
 import { AddButton, FieldFrame, JsonWidget, SchemaForm, hintsFor, useFormEnv } from '../forms/index.ts';
 import { moduleOfType, useConfig } from './model.tsx';
 import { Explain } from './parts.tsx';
+import { getT, useT } from '../../i18n/index.ts';
+import type { MessageKey } from '../../i18n/index.ts';
 
 export const CHAIN_EVENTS = ['on_start', 'on_end', 'on_fail', 'on_retry', 'on_queue', 'on_deadline'];
 export const PROCESS_EVENTS = [
@@ -20,20 +22,25 @@ export const PROCESS_EVENTS = [
   'on_fail_childs'
 ];
 
-const EVENT_HELP: Record<string, string> = {
-  on_start: 'When it starts.',
-  on_end: 'When it ends well.',
-  on_fail: 'When it fails (each attempt, unless only the last fail).',
-  on_retry: 'Before each retry.',
-  on_timeout: 'When its timeout stops it.',
-  on_queue: 'When it starts waiting for its queue.',
-  on_ignore: 'When it is left out (dependencies or when).',
-  on_waiting_dependencies: 'When it waits for its dependencies.',
-  on_start_childs: 'When the rows (or chains) it starts begin.',
-  on_end_childs: 'When the rows it started end.',
-  on_fail_childs: 'Once, when rows it started failed.',
-  on_deadline: 'When a deadline of the chain or of its trigger is missed.'
-};
+const EVENT_HELP = {
+  on_start: 'event.on_start',
+  on_end: 'event.on_end',
+  on_fail: 'event.on_fail',
+  on_retry: 'event.on_retry',
+  on_timeout: 'event.on_timeout',
+  on_queue: 'event.on_queue',
+  on_ignore: 'event.on_ignore',
+  on_waiting_dependencies: 'event.on_waiting_dependencies',
+  on_start_childs: 'event.on_start_childs',
+  on_end_childs: 'event.on_end_childs',
+  on_fail_childs: 'event.on_fail_childs',
+  on_deadline: 'event.on_deadline'
+} as const satisfies Record<string, MessageKey<'config'>>;
+
+/** What an event of `notifications` means, in the active language; undefined for an event the engine does not know. */
+function eventHelp(event: string): string | undefined {
+  return Object.hasOwn(EVENT_HELP, event) ? getT('config')(EVENT_HELP[event as keyof typeof EVENT_HELP]) : undefined;
+}
 
 /**
  * Notifications per event of a `notifications` object of the config's defaults: each notification picks a
@@ -41,6 +48,7 @@ const EVENT_HELP: Record<string, string> = {
  * edited the same way.
  */
 export function NotificationsBlock({ path, events, title }: { path: JsonPath; events: string[]; title: string }) {
+  const t = useT('config');
   const { config, set } = useConfig();
   const { disabled } = useFormEnv();
   const value = valueAt(config, path);
@@ -64,7 +72,7 @@ export function NotificationsBlock({ path, events, title }: { path: JsonPath; ev
       <div className="flex items-center gap-2">
         <h4 className="text-xs font-semibold text-fg">{title}</h4>
       </div>
-      {shown.length === 0 && <Explain>No notifications.</Explain>}
+      {shown.length === 0 && <Explain>{t('notif.none')}</Explain>}
       {shown.map(event => {
         const list = own[event];
         const eventPath = [...path, event];
@@ -73,11 +81,11 @@ export function NotificationsBlock({ path, events, title }: { path: JsonPath; ev
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-medium text-fg">{event}</span>
               <span className="min-w-0 flex-1 truncate text-2xs text-fg-3">
-                {EVENT_HELP[event] ?? 'Not an event the engine knows.'}
+                {eventHelp(event) ?? t('event.unknown')}
               </span>
               <IconButton
                 size="sm"
-                label={`Remove ${event}`}
+                label={t('notif.removeEvent', { event })}
                 icon={<X />}
                 disabled={disabled}
                 className="text-fg-3"
@@ -89,7 +97,7 @@ export function NotificationsBlock({ path, events, title }: { path: JsonPath; ev
                 {() => <JsonWidget value={list} label={event} onChange={next => set(eventPath, next)} />}
               </FieldFrame>
             ) : list.length === 0 ? (
-              <Explain>An empty list: nothing is sent for {event}.</Explain>
+              <Explain>{t('notif.emptyList', { event })}</Explain>
             ) : (
               list.map((item, index) => (
                 <NotificationItem
@@ -105,7 +113,7 @@ export function NotificationsBlock({ path, events, title }: { path: JsonPath; ev
             )}
             {Array.isArray(list) && (
               <AddButton disabled={disabled} onClick={() => set(eventPath, [...list, fresh()])}>
-                Add notification
+                {t('notif.add')}
               </AddButton>
             )}
           </div>
@@ -114,17 +122,17 @@ export function NotificationsBlock({ path, events, title }: { path: JsonPath; ev
       {free.length > 0 && (
         <Select
           size="sm"
-          label="Add an event"
-          placeholder="Add event…"
+          label={t('notif.addEvent')}
+          placeholder={t('notif.addEventPlaceholder')}
           icon={<Plus />}
           disabled={disabled || notifiers.length === 0}
           value={undefined}
-          options={free.map(event => ({ value: event, label: event, hint: EVENT_HELP[event] }))}
+          options={free.map(event => ({ value: event, label: event, hint: eventHelp(event) }))}
           onValueChange={event => set([...path, event], [fresh()])}
           className="w-full"
         />
       )}
-      {notifiers.length === 0 && <Explain>Declare a notifier first (Notifiers).</Explain>}
+      {notifiers.length === 0 && <Explain>{t('notif.declareFirst')}</Explain>}
     </div>
   );
 }
@@ -140,12 +148,13 @@ function NotificationItem({
   notifiers: string[];
   onRemove: () => void;
 }) {
+  const t = useT('config');
   const { set, config, modules } = useConfig();
   const { disabled } = useFormEnv();
   if (!isObject(item))
     return (
-      <FieldFrame label="Notification" path={path} deep>
-        {() => <JsonWidget value={item} label="Notification" onChange={next => set(path, next)} />}
+      <FieldFrame label={t('notif.notification')} path={path} deep>
+        {() => <JsonWidget value={item} label={t('notif.notification')} onChange={next => set(path, next)} />}
       </FieldFrame>
     );
   const id = typeof item.id === 'string' ? item.id : undefined;
@@ -153,28 +162,28 @@ function NotificationItem({
   const module = moduleOfType(modules, type);
   return (
     <div className="flex flex-col gap-3 rounded-control border border-line bg-tile/40 p-3">
-      <FieldFrame label="Notifier" path={[...path, 'id']}>
+      <FieldFrame label={t('notif.notifier')} path={[...path, 'id']}>
         {ids => (
           <div className="flex items-center gap-1.5">
             <Select
               id={ids.id}
               size="sm"
-              label="Notifier"
+              label={t('notif.notifier')}
               icon={<Bell />}
               disabled={disabled}
               value={id}
-              placeholder="Pick a notifier"
+              placeholder={t('notif.pick')}
               options={[...new Set([...notifiers, ...(id && !notifiers.includes(id) ? [id] : [])])].map(name => ({
                 value: name,
                 label: name,
-                hint: notifiers.includes(name) ? undefined : 'not declared'
+                hint: notifiers.includes(name) ? undefined : t('notif.notDeclared')
               }))}
               onValueChange={next => set([...path, 'id'], next)}
               className="min-w-0 flex-1"
             />
             <IconButton
               size="sm"
-              label="Remove the notification"
+              label={t('notif.remove')}
               icon={<X />}
               disabled={disabled}
               className="text-fg-3"

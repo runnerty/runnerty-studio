@@ -1,9 +1,10 @@
 import type { ModuleHints } from '../../types.ts';
+import { localized, text } from '../text.ts';
 
 /** The declaration of @runnerty/executor-mysql in config.json: the connection every process of it uses. */
-export const mysqlConfigHints: ModuleHints = {
+export const mysqlConfigHints: ModuleHints = localized({
   type: '@runnerty-executor-mysql',
-  title: 'MySQL',
+  title: text('title.mysql'),
   order: [
     'host',
     'port',
@@ -26,35 +27,39 @@ export const mysqlConfigHints: ModuleHints = {
     'csvOptions'
   ],
   fields: {
-    host: { label: 'Host', placeholder: '@ENV(MYSQL_HOST)', help: 'The server: a name or an address.' },
-    port: { label: 'Port', placeholder: '3306' },
-    user: { label: 'User', placeholder: '@ENV(MYSQL_USER)' },
-    password: { label: 'Password', help: 'Read from .env with @ENV(NAME): never written in the file.' },
-    database: { label: 'Database', placeholder: '@ENV(MYSQL_DATABASE)' },
-    socketPath: { label: 'Socket path', group: 'advanced', help: 'A Unix socket instead of host and port.' },
+    host: { label: text('config.host'), placeholder: '@ENV(MYSQL_HOST)', help: text('config.host.help') },
+    port: { label: text('config.port'), placeholder: '3306' },
+    user: { label: text('label.user'), placeholder: '@ENV(MYSQL_USER)' },
+    password: { label: text('label.password'), help: text('help.passwordEnv') },
+    database: { label: text('config.database'), placeholder: '@ENV(MYSQL_DATABASE)' },
+    socketPath: { label: text('config.socketPath'), group: 'advanced', help: text('config.socketPath.help') },
     queryTimeout: {
-      label: 'Query timeout (ms)',
-      help: 'Milliseconds a query can last, its rows included. A process can give its own.'
+      label: text('label.queryTimeout'),
+      help: text('config.mysql.queryTimeout.help')
     },
-    connectTimeout: { label: 'Connect timeout (ms)', group: 'advanced' },
+    connectTimeout: { label: text('config.connectTimeout'), group: 'advanced' },
     multipleStatements: {
-      label: 'Multiple statements',
+      label: text('config.multipleStatements'),
       group: 'advanced',
-      help: 'Several statements separated by ; in one query (on by default).'
+      help: text('config.multipleStatements.help')
     },
     allowPublicKeyRetrieval: {
-      label: 'Allow public key retrieval',
+      label: text('config.allowPublicKeyRetrieval'),
       group: 'advanced',
-      help: 'Lets the client ask the server for its RSA key (caching_sha2_password without TLS). Off by default: prefer serverPublicKey or TLS.'
+      help: text('config.allowPublicKeyRetrieval.help')
     },
-    serverPublicKey: { label: 'Server public key', group: 'advanced', help: 'The RSA public key of the server (PEM).' },
-    ssl: { label: 'TLS', group: 'advanced', widget: 'json', help: 'Options of the TLS connection (ca, cert, key…).' },
-    charset: { label: 'Charset', group: 'advanced', placeholder: 'UTF8MB4_UNICODE_CI' },
-    timezone: { label: 'Time zone', group: 'advanced', placeholder: 'local' },
-    dateStrings: { label: 'Dates as text', group: 'advanced', widget: 'json' },
-    insecureAuth: { label: 'Insecure auth', group: 'advanced', help: 'Old authentication method: avoid it.' },
-    flags: { label: 'Flags', group: 'advanced' },
-    debug: { label: 'Debug', group: 'advanced' },
-    csvOptions: { label: 'CSV options', group: 'advanced', widget: 'json' }
+    serverPublicKey: {
+      label: text('config.serverPublicKey'),
+      group: 'advanced',
+      help: text('config.serverPublicKey.help')
+    },
+    ssl: { label: text('config.ssl'), group: 'advanced', widget: 'json', help: text('config.ssl.help') },
+    charset: { label: text('config.charset'), group: 'advanced', placeholder: 'UTF8MB4_UNICODE_CI' },
+    timezone: { label: text('config.timezone'), group: 'advanced', placeholder: 'local' },
+    dateStrings: { label: text('config.dateStrings'), group: 'advanced', widget: 'json' },
+    insecureAuth: { label: text('config.insecureAuth'), group: 'advanced', help: text('config.insecureAuth.help') },
+    flags: { label: text('config.flags'), group: 'advanced' },
+    debug: { label: text('label.debug'), group: 'advanced' },
+    csvOptions: { label: text('label.csvOptions'), group: 'advanced', widget: 'json' }
   }
-};
+});

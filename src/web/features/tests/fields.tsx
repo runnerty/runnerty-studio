@@ -8,6 +8,15 @@ import { Plus, X } from 'lucide-react';
 import type { TestLevel } from '../../../shared/model/index.ts';
 import { Button, IconButton, Input, SegmentedControl, Select, Textarea, Tooltip, cn } from '../../ui/index.ts';
 import { JsonWidget } from '../forms/index.ts';
+import { useT } from '../../i18n/index.ts';
+
+const TYPE_KEY = {
+  text: 'type.text',
+  list: 'type.list',
+  number: 'type.number',
+  boolean: 'type.boolean',
+  object: 'type.object'
+} as const;
 
 /** A text committed on blur or Enter (a name, a path): typing does not rewrite the file at every key. */
 export function CommitInput({
@@ -94,6 +103,7 @@ export function ValueInput({
   disabled?: boolean;
   placeholder?: string;
 }) {
+  const t = useT('tests');
   const typeId = useId();
   const shown = valueText(value);
   const parsed =
@@ -115,7 +125,11 @@ export function ValueInput({
           id={typeId}
           className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-fg-3"
         >
-          {parsed === 'object' && value === null ? 'null' : parsed}
+          {parsed === 'object' && value === null
+            ? 'null'
+            : Object.hasOwn(TYPE_KEY, parsed)
+              ? t(TYPE_KEY[parsed as keyof typeof TYPE_KEY])
+              : parsed}
         </span>
       )}
     </div>
@@ -128,7 +142,7 @@ export function KvEditor({
   onChange,
   onSet,
   disabled,
-  addLabel = 'Add',
+  addLabel,
   newKey = 'NAME',
   empty
 }: {
@@ -142,6 +156,8 @@ export function KvEditor({
   newKey?: string;
   empty?: ReactNode;
 }) {
+  const t = useT('tests');
+  const common = useT('common');
   const entries = Object.entries(value ?? {});
   const keys = entries.map(([key]) => key);
   const unique = (base: string) => {
@@ -155,7 +171,7 @@ export function KvEditor({
         <div key={key} className="grid grid-cols-[minmax(0,38%)_minmax(0,1fr)_auto] items-center gap-1.5">
           <CommitInput
             value={key}
-            label={`Name of ${key}`}
+            label={t('kv.name', { key })}
             mono
             disabled={disabled}
             onCommit={next => {
@@ -164,11 +180,16 @@ export function KvEditor({
               onChange(Object.fromEntries(entries.map(([k, v]) => [k === key ? clean : k, v])));
             }}
           />
-          <ValueInput value={item} label={`Value of ${key}`} disabled={disabled} onCommit={next => onSet(key, next)} />
+          <ValueInput
+            value={item}
+            label={t('kv.value', { key })}
+            disabled={disabled}
+            onCommit={next => onSet(key, next)}
+          />
           <IconButton
             size="sm"
             variant="ghost"
-            label={`Remove ${key}`}
+            label={t('word.remove', { key })}
             icon={<X />}
             disabled={disabled}
             onClick={() => {
@@ -186,7 +207,7 @@ export function KvEditor({
         className="self-start"
         onClick={() => onChange({ ...(value ?? {}), [unique(newKey)]: '' })}
       >
-        {addLabel}
+        {addLabel ?? common('action.add')}
       </Button>
     </div>
   );
@@ -272,23 +293,18 @@ export function LevelToggle({
   /** Whether the value comes from the shared part now. */
   shared: boolean;
 }) {
+  const t = useT('tests');
   return (
-    <Tooltip
-      content={
-        shared
-          ? 'This value comes from the part of the file every case shares (outside tests). Edit it there, for every case, or give this case its own.'
-          : 'Write the change in this case, or in the part every case shares.'
-      }
-    >
+    <Tooltip content={shared ? t('level.sharedHelp') : t('level.caseHelp')}>
       <span className="inline-flex">
         <SegmentedControl<TestLevel>
           size="sm"
-          label="Where to write it"
+          label={t('level.label')}
           value={value}
           onValueChange={onChange}
           options={[
-            { value: 'shared', label: 'Every case' },
-            { value: 'case', label: 'Only this case' }
+            { value: 'shared', label: t('level.shared') },
+            { value: 'case', label: t('level.case') }
           ]}
         />
       </span>
@@ -332,6 +348,7 @@ export function AtField({
   onChange: (value: string | undefined) => void;
   disabled?: boolean;
 }) {
+  const t = useT('tests');
   const id = useId();
   const text = typeof value === 'string' ? value : value === undefined ? '' : JSON.stringify(value);
   const match = ISO.exec(text);
@@ -339,7 +356,7 @@ export function AtField({
   if (value === undefined)
     return (
       <div className="flex items-center gap-2">
-        <span className="text-2xs text-fg-3">Not set: @SCHEDULED_AT is the moment the case runs.</span>
+        <span className="text-2xs text-fg-3">{t('at.notSet')}</span>
         <Button
           size="sm"
           variant="subtle"
@@ -352,7 +369,7 @@ export function AtField({
             onChange(`${day}T06:00:00${localOffset(now)}`);
           }}
         >
-          Set a date
+          {t('at.set')}
         </Button>
       </div>
     );
@@ -372,28 +389,28 @@ export function AtField({
           />
           <IconButton
             size="sm"
-            label="Remove at"
+            label={t('word.remove', { key: 'at' })}
             icon={<X />}
             disabled={disabled}
             onClick={() => onChange(undefined)}
           />
         </div>
         <p id={`${id}-note`} className={cn('text-2xs', invalid ? 'text-error' : 'text-fg-3')}>
-          {invalid ? 'Not a date in ISO 8601: the case fails.' : 'Without an offset the zone of the machine applies.'}
+          {invalid ? t('at.invalid') : t('at.noOffset')}
         </p>
       </div>
     );
   const [, day, clock, offset] = match;
   const offsets = OFFSETS.includes(offset) ? OFFSETS : [...OFFSETS, offset];
   const seconds = clock.length === 5 ? `${clock}:00` : clock;
-  const compose = (d: string, t: string, o: string) => `${d}T${t.length === 5 ? `${t}:00` : t}${o}`;
+  const compose = (d: string, time: string, o: string) => `${d}T${time.length === 5 ? `${time}:00` : time}${o}`;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5">
         <input
           id={id}
           type="date"
-          aria-label="Day of at"
+          aria-label={t('at.day')}
           disabled={disabled}
           value={day}
           onChange={event => event.target.value && onChange(compose(event.target.value, seconds, offset))}
@@ -402,7 +419,7 @@ export function AtField({
         <input
           type="time"
           step={1}
-          aria-label="Time of at"
+          aria-label={t('at.time')}
           disabled={disabled}
           value={seconds}
           onChange={event => event.target.value && onChange(compose(day, event.target.value, offset))}
@@ -410,14 +427,20 @@ export function AtField({
         />
         <Select
           size="sm"
-          label="Offset of at"
+          label={t('at.offset')}
           value={offset}
           disabled={disabled}
           onValueChange={next => onChange(compose(day, seconds, next))}
           options={offsets.map(o => ({ value: o, label: o === 'Z' ? 'UTC' : o }))}
           className="w-[86px] font-mono"
         />
-        <IconButton size="sm" label="Remove at" icon={<X />} disabled={disabled} onClick={() => onChange(undefined)} />
+        <IconButton
+          size="sm"
+          label={t('word.remove', { key: 'at' })}
+          icon={<X />}
+          disabled={disabled}
+          onClick={() => onChange(undefined)}
+        />
       </div>
       <p className="font-mono text-2xs text-fg-3">{text}</p>
     </div>

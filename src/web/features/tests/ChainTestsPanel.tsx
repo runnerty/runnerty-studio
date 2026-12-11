@@ -11,6 +11,7 @@ import { caseKey } from './model.ts';
 import { CaseStatusBadge } from './parts.tsx';
 import { useTestResults } from './store.ts';
 import { useTests } from './useTests.ts';
+import { useT } from '../../i18n/index.ts';
 
 /** How many cases run a chain (the tab's count): only the test files are read. */
 export function useChainCaseCount(chainId: string): number {
@@ -28,6 +29,8 @@ export function useChainCaseCount(chainId: string): number {
 }
 
 export function ChainTestsPanel({ chainId }: { chainId: string }) {
+  const t = useT('tests');
+  const common = useT('common');
   const { project, files, states } = useTests();
   const running = useTestResults(s => s.running);
   const [creating, setCreating] = useState(false);
@@ -48,11 +51,11 @@ export function ChainTestsPanel({ chainId }: { chainId: string }) {
         <EmptyState
           compact
           icon={<FlaskConical />}
-          title="No tests"
-          description="No case runs this chain: a change to its plan is proven by nothing."
+          title={t('panel.noTests')}
+          description={t('panel.noTests.description')}
           actions={
             <Button variant="primary" icon={<FilePlus />} onClick={() => setCreating(true)}>
-              New test for this chain
+              {t('panel.newForChain')}
             </Button>
           }
         />
@@ -70,10 +73,10 @@ export function ChainTestsPanel({ chainId }: { chainId: string }) {
             loading={running === `chain:${chainId}`}
             onClick={() => void useTestResults.getState().run({ kind: 'chain', chain: chainId }, project)}
           >
-            Run
+            {common('action.run')}
           </Button>
           <Button size="sm" variant="subtle" icon={<FilePlus />} onClick={() => setCreating(true)}>
-            New test
+            {t('word.newTest')}
           </Button>
           <div className="flex-1" />
           <Button
@@ -82,10 +85,13 @@ export function ChainTestsPanel({ chainId }: { chainId: string }) {
             trailing={<ArrowUpRight />}
             onClick={() => navigate(paths.tests({ chain: chainId }))}
           >
-            Open in Tests
+            {t('panel.openInTests')}
           </Button>
         </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto border-t border-line" aria-label={`Cases of ${chainId}`}>
+        <ul
+          className="min-h-0 flex-1 overflow-y-auto border-t border-line"
+          aria-label={t('panel.cases', { chain: chainId })}
+        >
           {cases.map(({ file, info }) => {
             const state = states.get(caseKey(file.fileId, info.name)) ?? { status: 'not-run' as const };
             return (
