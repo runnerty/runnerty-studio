@@ -4,7 +4,7 @@ A local, visual development tool for [Runnerty](https://runnerty.io) 4 projects.
 build, understand and run its chains in the browser: processes are blocks on a canvas, dependencies are the links
 between them, and the files of the project stay the source of truth.
 
-> Status: phase 1 (see [Roadmap](#roadmap)). Not published to npm yet.
+> Status: phases 1 to 4 (see [Roadmap](#roadmap)). Not published to npm yet.
 
 ## Start
 
@@ -28,6 +28,8 @@ node dist/cli.js ../my-runnerty-project
 | `--port <n>`          | Port (default 4400; the next free one when it is busy) |
 | `--env-file <path>`   | Env file for runnerty (default: `.env` of the project) |
 | `--no-open`           | Do not open the browser                                |
+| `--offline`           | Do not read the official list of modules from GitHub   |
+| `--catalog <url       | path>`                                                 | Another list of modules (an https URL or a file) |
 
 The Studio uses **the project's own runnerty** (`node_modules/runnerty`), so what you see and run is what that
 version does. The first version it was tested with is `4.0.0-alpha.0`; older versions (3.x) are refused and newer
@@ -50,11 +52,27 @@ ones work with a notice. It needs Node `^24.15.0 || >=26.0.0`.
 - **Live diagnostics.** Every change is checked with the project's `runnerty validate` (on a shadow copy of the
   draft). Saving something that validate rejects asks first. Several files are saved as one transaction: all of
   them or none, also if the Studio dies midway.
-- **Next occurrences.** For every scheduled chain, what `runnerty explain` computes from now, with the limit of
-  the CLI in sight (at most 100 occurrences per chain).
-- **Manual runs.** Preview what a forced run would execute, give it custom values, run it and follow it on the same
-  graph: states per process and per row of a `for_each`, the log, outputs and files; stop it. A state is only ever
-  one the engine reported: when the Studio cannot know, it says `unknown`.
+- **Building.** Create, duplicate, rename and delete chains; rename a process or a chain everywhere it is named
+  (other chains and tests), with a preview of every change first; wrap processes in a `for_each` or take them out,
+  move them along a `sequence`, by dragging or from a menu; a data-flow layer shows what each process reads with
+  `@OUT` / `@FILE`; quick fixes for the diagnostics that have a safe rewrite (a value moved from a command into
+  `env`, a `?` parameter, a condition wrapped in `$and`…). A map shows every chain and what starts it.
+- **Config and modules.** `config.json` with forms: executors, notifiers and triggers from their module's schema
+  (renamed everywhere, kept while in use), global values, defaults, queues, the durable scheduler, servers, the
+  API, calendars. Modules are added from the [official list](https://github.com/runnerty/modules) with the
+  project's `runnerty add`, then declared from the module's sample (secrets as `@ENV(...)`).
+- **Schedules.** Day, week and month views of every occurrence of a period, computed by the project's own engine,
+  with calendars and deadlines; the next occurrences from `runnerty explain`; a schedule builder (presets or cron
+  fields, time zone, the next occurrences of the draft). With the durable scheduler, its registry: firings,
+  interrupted and missed runs with recover and backfill previewed first, the steps of a firing on the graph.
+- **Runs.** Preview what a forced run would execute, give it custom values or input values, run the whole chain,
+  until a process, only one process or with the chains that depend on it, and follow it on the same graph: states
+  per process and per row of a `for_each`, the log, outputs and files; stop it. Runs are kept between sessions.
+  An instance of the project that is already running can be watched read-only through its local API. A state is
+  only ever one the engine reported: when the Studio cannot know, it says `unknown`.
+- **Tests.** `runnerty test` on the draft, each case painted on the chain's graph with the failures as the CLI
+  words them; cases written with forms (simulations, expectations), new tests scaffolded from the chain,
+  expectations recorded from a run, and what each case covers.
 
 ## Safety
 
@@ -62,7 +80,9 @@ The Studio can write files and run the project's commands, so:
 
 - it listens on `127.0.0.1` only, with a random token per start (exchanged for an `HttpOnly`, `SameSite=Strict`
   cookie); every request checks the `Host` header, and changing requests also the origin;
-- it reads and writes inside the project only, and writes only the config, the plan and the chain files;
+- it reads and writes inside the project only, and writes only the config, the plan, chain files and test files;
+- it reaches no other host: the official list of modules is read from GitHub with a plain GET (nothing about the
+  project is sent; `--offline` turns it off), and a watched engine must be on this machine;
 - values of the env file never leave the server: the browser sees the names and whether each is set;
 - it runs nothing but the project's `runnerty`, without a shell and with fixed argument forms.
 
@@ -98,13 +118,14 @@ npm run build                           # dist/: the server (tsc) and the web ap
 
 ## Roadmap
 
-1. **Phase 1 (this)** — open a project, chains as graphs, edit processes and dependencies, save with validation,
+1. **Phase 1 (done)** — open a project, chains as graphs, edit processes and dependencies, save with validation,
    next occurrences, manual runs followed live.
-2. **Build** — rename a process across files, config screens with forms and `runnerty add`, new chains, structural
-   editing of `for_each` and `sequence`, schedule builder, data-flow layer, quick fixes.
-3. **Schedules and runs** — day/week views and calendars once a period can be covered in full, the durable
-   registry (firings, missed, interrupted, recovery), run history.
-4. **Tests** — run `runnerty test`, show each case on the graph, write `*.test.json` from a run.
-5. **Polish** — light theme, accessibility, docs.
+2. **Build (done)** — renames across files, config screens with forms and modules from the official list, chains
+   created, duplicated and deleted, structural editing of `for_each` and `sequence`, schedule builder, data-flow
+   layer, quick fixes, the map of chains.
+3. **Schedules and runs (done)** — day/week/month views computed by the engine, the durable registry (firings,
+   missed, interrupted, recover, backfill), run history and options, watching a running instance.
+4. **Tests (done)** — run `runnerty test`, each case on the graph, test files written with forms, coverage.
+5. **Polish** — light theme, accessibility, docs, publishing.
 
 What the engine does not expose today, and what the Studio does meanwhile: [docs/engine-proposals.md](docs/engine-proposals.md).
