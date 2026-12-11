@@ -21,7 +21,7 @@ export interface Studio {
   pid: number;
   /** What the server printed (stdout and stderr). */
   output(): string;
-  stop(): Promise<void>;
+  stop(options?: { keepDir?: boolean }): Promise<void>;
 }
 
 /** A copy of the demo fixture (without its `.runnerty` state) with `.env` made from `.env.example`. */
@@ -48,13 +48,13 @@ function portIsFree(port: number): Promise<boolean> {
   });
 }
 
-/** A free port in 4500–5499. */
+/** A free port in 4600–5599 (the ones below are for other Studios of the machine). */
 export async function freePort(): Promise<number> {
   for (let i = 0; i < 200; i++) {
-    const port = 4500 + Math.floor(Math.random() * 1000);
+    const port = 4600 + Math.floor(Math.random() * 1000);
     if (await portIsFree(port)) return port;
   }
-  throw new Error('No free port in 4500-5499');
+  throw new Error('No free port in 4600-5599');
 }
 
 export function portIsOpen(port: number, host = '127.0.0.1'): Promise<boolean> {
@@ -91,14 +91,20 @@ function childEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/** Starts `node dist/cli.js <copy> --port=N --no-open` with a random token and waits until it answers. */
-export async function startStudio(dir = createProjectCopy()): Promise<Studio> {
+/**
+ * Starts `node dist/cli.js <copy> --port=N --no-open [args]` with a random token and waits until it answers.
+ * `stop()` removes the copy (the folder above it); `stop({ keepDir: true })` leaves it for another Studio.
+ */
+export async function startStudio(dir = createProjectCopy(), args: string[] = []): Promise<Studio> {
   const token = randomBytes(16).toString('hex');
   const port = await freePort();
   let output = '';
-  const child = spawn(process.execPath, [CLI, dir, `--port=${port}`, '--no-open'], {
+  const env: NodeJS.ProcessEnv = { ...childEnv(), STUDIO_TOKEN: token };
+  // Offline, a cache folder of its own: the list of modules is then the one shipped with the Studio.
+  if (args.includes('--offline')) env.XDG_CACHE_HOME = path.join(path.dirname(dir), 'cache');
+  const child = spawn(process.execPath, [CLI, dir, `--port=${port}`, '--no-open', ...args], {
     cwd: REPO,
-    env: { ...childEnv(), STUDIO_TOKEN: token },
+    env,
     stdio: ['ignore', 'pipe', 'pipe']
   });
   child.stdout?.on('data', chunk => (output += String(chunk)));
@@ -106,7 +112,7 @@ export async function startStudio(dir = createProjectCopy()): Promise<Studio> {
   if (!child.pid) throw new Error('The Studio server did not start');
   const pid = child.pid;
 
-  const stop = async (): Promise<void> => {
+  const stop = async (options: { keepDir?: boolean } = {}): Promise<void> => {
     if (child.exitCode === null && child.signalCode === null) {
       process.kill(pid, 'SIGTERM');
       if (!(await exited(child, 30_000))) {
@@ -114,7 +120,7 @@ export async function startStudio(dir = createProjectCopy()): Promise<Studio> {
         await exited(child, 5000);
       }
     }
-    rmSync(path.dirname(dir), { recursive: true, force: true });
+    if (!options.keepDir) rmSync(path.dirname(dir), { recursive: true, force: true });
   };
 
   // The CLI takes the next free port if the one asked is busy: read the one it prints.
@@ -162,7 +168,7 @@ export function runnerty(dir: string, args: string[], timeout = 120_000): Promis
   });
 }
 
-async function runnertyJson<T>(dir: string, args: string[]): Promise<T> {
+export async function runnertyJson<T>(dir: string, args: string[]): Promise<T> {
   const result = await runnerty(dir, [...args, '--json']);
   try {
     return JSON.parse(result.stdout) as T;

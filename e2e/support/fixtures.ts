@@ -1,7 +1,10 @@
-// The test fixtures: a Studio server on a fresh copy of the demo project for every test, and a check that no
-// test leaves an error in the browser console or an uncaught page error.
+// The test fixtures: a Studio server on a fresh copy of a fixture project for every test (the demo unless the test
+// asks for another with `test.use({ project })`), engines started by a test and stopped after it, and a check that
+// no test leaves an error in the browser console or an uncaught page error.
 import { test as base, expect } from '@playwright/test';
-import { startStudio } from './studio.ts';
+import { copyFixture, startEngine } from './engine.ts';
+import type { Engine, FixtureName } from './engine.ts';
+import { createProjectCopy, processesMentioning, startStudio } from './studio.ts';
 import type { Studio } from './studio.ts';
 
 export interface ConsoleErrors {
@@ -10,15 +13,52 @@ export interface ConsoleErrors {
   allow(pattern: RegExp): void;
 }
 
-export const test = base.extend<{ studio: Studio; consoleErrors: ConsoleErrors }>({
-  studio: async ({}, use, testInfo) => {
-    const studio = await startStudio();
+export interface Engines {
+  /** `runnerty run` in a project copy; stopped (its whole process tree) after the test. */
+  start(dir: string, args?: string[]): Engine;
+}
+
+export const test = base.extend<{
+  project: FixtureName;
+  studioArgs: string[];
+  studio: Studio;
+  engines: Engines;
+  consoleErrors: ConsoleErrors;
+}>({
+  project: ['demo', { option: true }],
+  studioArgs: [[], { option: true }],
+  studio: async ({ project, studioArgs }, use, testInfo) => {
+    const studio = await startStudio(project === 'demo' ? createProjectCopy() : copyFixture(project), studioArgs);
     try {
       await use(studio);
     } finally {
       if (testInfo.status !== testInfo.expectedStatus)
         await testInfo.attach('studio-output.txt', { body: studio.output(), contentType: 'text/plain' });
       await studio.stop();
+    }
+  },
+  // Depends on the Studio so that the engines stop before its copy is removed.
+  engines: async ({ studio }, use, testInfo) => {
+    const started: Engine[] = [];
+    try {
+      await use({
+        start: (dir, args) => {
+          const engine = startEngine(dir, args);
+          started.push(engine);
+          return engine;
+        }
+      });
+    } finally {
+      for (const engine of started) {
+        if (testInfo.status !== testInfo.expectedStatus)
+          await testInfo.attach(`engine-${engine.pid}.txt`, { body: engine.output(), contentType: 'text/plain' });
+        await engine.stop(15_000);
+      }
+      // Nothing of them is left: no process but the Studio names the copies.
+      for (const dir of new Set(started.map(engine => engine.dir))) {
+        const left = (await processesMentioning(dir)).filter(p => p.pid !== studio.pid);
+        expect(left, `processes of ${dir}`).toEqual([]);
+      }
     }
   },
   context: async ({ context }, use) => {

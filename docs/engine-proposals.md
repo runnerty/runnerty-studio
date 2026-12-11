@@ -128,6 +128,12 @@ instead of an unknown key, and unknown keys of a simulated answer are ignored si
 `rows`); a `CHAIN/PROCESS` or iterable run has no `processes` at all; `received` holds absolute paths of the
 machine when `general.files.path` is relative, so an expectation copied from it only passes on that machine.
 
+**P30. A recovery with `--assume-ended` does not finish.** On an interrupted firing, `scheduler recover --firing N
+--assume-ended NAP` makes the next engine start attempt 2 with NAP `kept`, but the chain never ends: the firing
+stays running until the engine stops and then becomes `interrupted (shutdown_timeout)`. A recovered firing also
+stayed `pending (manual)` for a whole start while live firings of the same chain held it. Seen on
+`test/fixtures/scheduler-project` (4.0.0-alpha.0).
+
 **P29. `inspect --json` gives `starts: []`** for a chain with no trigger (the text output says "on demand").
 
 ## Small things found on the way
