@@ -61,6 +61,7 @@ import { ChainBottomPanel, ChainPageLayout } from './ChainPageLayout.tsx';
 import type { BottomTab } from './ChainPageLayout.tsx';
 import { StartsCell } from './ChainsTable.tsx';
 import { useChainRows } from './model.ts';
+import { ChainTestsPanel, useChainCaseCount } from '../tests/index.ts';
 
 /** The node of the graph a focus (`?process=`) names: `SAVE`, `PER_ORDER › SAVE` or `PER_ORDER/SAVE`. */
 function nodeOfProcess(graph: ChainGraph, process: string): string | undefined {
@@ -105,6 +106,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
   const panelRequest = useRunPanelRequest();
   const adder = useAddProcess(editor);
   const [dataFlow, setDataFlow] = useDataFlow(id);
+  const testCount = useChainCaseCount(id);
 
   const parseError = chain?.parseError;
   const showJson = view === 'json' || Boolean(parseError) || !editor?.chain.value;
@@ -398,7 +400,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
           <ChainBottomPanel
             tab={tab}
             onTabChange={setTab}
-            height={tab === 'run' ? 280 : 170}
+            height={tab === 'run' || tab === 'tests' ? 280 : 170}
             openSignal={panelRequest?.chainId === id ? panelRequest.tick : 0}
             defaultOpen={chainDiagnostics.length > 0 || Boolean(overlay)}
             problemCount={chainDiagnostics.length}
@@ -415,6 +417,8 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
               )
             }
             run={<RunPanel chainId={id} />}
+            tests={<ChainTestsPanel chainId={id} />}
+            testCount={testCount}
             next={
               scheduled ? (
                 occurrences.length ? (

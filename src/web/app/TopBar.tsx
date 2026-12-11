@@ -10,6 +10,7 @@ import { ConflictBanner } from './ConflictBanner.tsx';
 import { PendingFileList, pendingSummary } from './SaveReviewDialog.tsx';
 import { paths, useRoute } from './router.ts';
 import type { Route } from './router.ts';
+import { useTestCrumb } from '../features/tests/index.ts';
 
 const titles: Partial<Record<Route['name'], string>> = {
   overview: 'Overview',
@@ -18,6 +19,7 @@ const titles: Partial<Record<Route['name'], string>> = {
   schedules: 'Schedules',
   scheduler: 'Scheduler',
   watch: 'Watch',
+  tests: 'Tests',
   runs: 'Runs',
   config: 'Config',
   modules: 'Modules',
@@ -27,8 +29,15 @@ const titles: Partial<Record<Route['name'], string>> = {
   'not-found': 'Not found'
 };
 
-function crumbs(route: Route, project: string): Crumb[] {
+function crumbs(route: Route, project: string, testCase?: string): Crumb[] {
   const root: Crumb = { label: project, href: paths.overview() };
+  if (route.name === 'tests' && route.file)
+    return [
+      root,
+      { label: 'Tests', href: paths.tests() },
+      { label: route.file, mono: true, href: paths.tests({ file: route.file, case: route.case }) },
+      ...(testCase ? [{ label: testCase }] : [])
+    ];
   if (route.name === 'chain') return [root, { label: 'Chains', href: paths.chains() }, { label: route.id }];
   if (route.name === 'firing')
     return [root, { label: 'Scheduler', href: paths.scheduler() }, { label: `#${route.id}`, mono: true }];
@@ -182,9 +191,13 @@ function tooltip(created: number, removed: number): string {
 export function TopBar() {
   const route = useRoute();
   const project = useProject();
+  const testCase = useTestCrumb(
+    route.name === 'tests' ? route.file : undefined,
+    route.name === 'tests' ? route.case : undefined
+  );
   return (
     <div className={cn('flex h-(--rs-topbar-height) shrink-0 items-center gap-4 border-b border-line px-5')}>
-      <Breadcrumbs items={crumbs(route, project.data?.name ?? 'Project')} className="flex-1" />
+      <Breadcrumbs items={crumbs(route, project.data?.name ?? 'Project', testCase)} className="flex-1" />
       <ConnectionState />
       <SaveState />
     </div>

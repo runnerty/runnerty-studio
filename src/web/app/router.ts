@@ -21,6 +21,11 @@ export type Route =
   | { name: 'run'; id: string }
   /** Read-only watch of a running instance; `chain` is the watched chain shown. */
   | { name: 'watch'; chain?: string }
+  /**
+   * The tests: `file` and `case` (its index in `tests`, -1 for a single-case file) open a case; else the list,
+   * with `tab` (cases or coverage), `chain` and `failed` (only failed cases) as filters.
+   */
+  | { name: 'tests'; file?: string; case?: string; tab?: string; chain?: string; failed?: string }
   | { name: 'config'; path?: string }
   | { name: 'modules' }
   | { name: 'environment' }
@@ -69,6 +74,17 @@ export function parseLocation(pathname: string, search: string): Route {
     case 'watch':
       if (parts.length === 1) return { name: 'watch', chain: opt('chain') };
       break;
+    case 'tests':
+      if (parts.length === 1)
+        return {
+          name: 'tests',
+          file: opt('file'),
+          case: opt('case'),
+          tab: opt('tab'),
+          chain: opt('chain'),
+          failed: opt('failed')
+        };
+      break;
     case 'config':
       if (parts.length === 1) return { name: 'config', path: opt('path') };
       break;
@@ -108,6 +124,14 @@ export const paths = {
   runs: () => '/runs',
   run: (id: string) => `/runs/${encodeURIComponent(id)}`,
   watch: (chain?: string) => withQuery('/watch', { chain }),
+  tests: (query?: { file?: string; case?: string | number; tab?: string; chain?: string; failed?: boolean }) =>
+    withQuery('/tests', {
+      file: query?.file,
+      case: query?.case === undefined ? undefined : String(query.case),
+      tab: query?.tab,
+      chain: query?.chain,
+      failed: query?.failed ? '1' : undefined
+    }),
   config: (path?: string) => withQuery('/config', { path }),
   modules: () => '/modules',
   environment: () => '/environment',

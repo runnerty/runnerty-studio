@@ -397,7 +397,7 @@ export function JsonWidget({
     <div className={cn('flex flex-col gap-1', className)}>
       <div
         className={cn(
-          'overflow-hidden rounded-control border bg-tile [&_.cm-gutters]:hidden [&_.cm-line]:pl-2.5',
+          'overflow-hidden rounded-control border bg-tile [&_.cm-gutters]:hidden! [&_.cm-line]:pl-2.5',
           error ? 'border-error' : 'border-line hover:border-line-strong focus-within:border-line-focus'
         )}
         style={{ height }}

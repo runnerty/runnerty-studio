@@ -24,6 +24,7 @@ import { ModulesPage } from '../features/project/ModulesPage.tsx';
 import { EnvironmentPage } from '../features/project/EnvironmentPage.tsx';
 import { RunsPage, RunDetailPage } from '../features/run/index.ts';
 import { WatchPage } from '../features/watch/index.ts';
+import { TestsPage } from '../features/tests/index.ts';
 import { NotFoundPage } from '../features/project/NotFoundPage.tsx';
 
 const KitPage = lazy(() => import('../features/kit/KitPage.tsx'));
@@ -50,6 +51,10 @@ function Page({ route }: { route: Route }) {
       return <RunDetailPage key={route.id} id={route.id} />;
     case 'watch':
       return <WatchPage chain={route.chain} />;
+    case 'tests':
+      return (
+        <TestsPage file={route.file} case={route.case} tab={route.tab} chain={route.chain} failed={route.failed} />
+      );
     case 'config':
       return <ConfigPage path={route.path} />;
     case 'modules':

@@ -20,7 +20,6 @@ import {
   Workflow
 } from 'lucide-react';
 import {
-  Badge,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -44,6 +43,7 @@ import type { ChainListItem } from '../features/chains/model.ts';
 import { paths, useRoute } from './router.ts';
 import type { Route } from './router.ts';
 import { useCommandPalette } from './CommandPalette.tsx';
+import { useFailedCount } from '../features/tests/index.ts';
 
 function NavItem({
   href,
@@ -379,6 +379,7 @@ export function Sidebar() {
   const diagnostics = useDiagnostics();
   const errors = diagnostics.filter(d => d.level === 'error').length;
   const total = diagnostics.length;
+  const failedTests = useFailedCount();
   return (
     <aside aria-label="Studio" className="flex h-full w-(--rs-sidebar-width) shrink-0 flex-col gap-3 py-2 pl-2 pr-1.5">
       <Workspace />
@@ -398,15 +399,22 @@ export function Sidebar() {
           <NavItem href={paths.runs()} icon={<Play />} label="Runs" active={section === 'runs'} />
           <NavItem href={paths.watch()} icon={<Binoculars />} label="Watch" active={section === 'watch'} />
           <NavItem
-            href="#"
+            href={paths.tests()}
             icon={<FlaskConical />}
             label="Tests"
-            active={false}
-            disabled
+            active={section === 'tests'}
             trailing={
-              <Badge tone="outline" className="h-4 px-1 text-[10px]">
-                soon
-              </Badge>
+              failedTests > 0 ? (
+                <span
+                  className={cn(
+                    'tabular min-w-5 rounded-full px-1.5 text-center text-[10.5px] font-semibold leading-[18px]',
+                    section === 'tests' ? 'bg-on-light/10 text-on-light' : 'bg-error-soft text-error'
+                  )}
+                  aria-label={`${failedTests} failed tests`}
+                >
+                  {failedTests}
+                </span>
+              ) : undefined
             }
           />
         </ul>

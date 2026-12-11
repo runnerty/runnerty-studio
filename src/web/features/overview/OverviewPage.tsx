@@ -29,6 +29,7 @@ import { openCreateChain } from '../chain-actions/index.ts';
 import { MapPreview } from '../map/MapPreview.tsx';
 import { UnsavedChains } from './UnsavedChains.tsx';
 import { SchedulerOverviewCard } from '../scheduler/index.ts';
+import { TestsOverviewCard } from '../tests/index.ts';
 
 function mapDescription(chains: number, after: number): string {
   if (!chains) return 'No chains yet.';
@@ -269,6 +270,7 @@ export function OverviewPage() {
       </div>
 
       {ready && <SchedulerOverviewCard />}
+      {ready && <TestsOverviewCard />}
 
       <Card>
         <CardHeader

@@ -1,0 +1,1199 @@
+{
+  "tests": [
+    {
+      "file": "/projects/demo/tests/customer-segments.test.json",
+      "name": "the rows of MySQL reach the script, and its result the CSV",
+      "result": {
+        "chain": "CUSTOMER_SEGMENTS",
+        "status": "end",
+        "processes": {
+          "GET_CUSTOMERS": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT c.id, c.name, c.country, COUNT(o.id) AS orders, COALESCE(SUM(o.amount), 0) AS spent FROM customers c LEFT JOIN orders o ON o.customer_id = c.id AND o.status <> 'rejected' GROUP BY c.id, c.name, c.country ORDER BY spent DESC"
+              }
+            ],
+            "outputs": {
+              "rows": [
+                {
+                  "id": 1,
+                  "name": "Ana García",
+                  "country": "ES",
+                  "orders": 1,
+                  "spent": "89.90"
+                }
+              ]
+            }
+          },
+          "SEGMENT": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "script": "./js/segments.js",
+                "function": "segment",
+                "parameters": [
+                  {
+                    "id": 1,
+                    "name": "Ana García",
+                    "country": "ES",
+                    "orders": 1,
+                    "spent": "89.90"
+                  }
+                ]
+              }
+            ],
+            "outputs": {
+              "customers": [
+                {
+                  "id": 1,
+                  "name": "Ana García",
+                  "country": "ES",
+                  "orders": 1,
+                  "spent": "89.90",
+                  "segment": "bronze"
+                }
+              ]
+            }
+          },
+          "TO_CSV": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "input": [
+                  {
+                    "id": 1,
+                    "name": "Ana García",
+                    "country": "ES",
+                    "orders": 1,
+                    "spent": "89.90",
+                    "segment": "bronze"
+                  }
+                ],
+                "outputPath": "/projects/demo/.runnerty/files/CUSTOMER_SEGMENTS/test/TO_CSV/customer_segments_2026-12-10.csv",
+                "options": {
+                  "fields": ["id", "name", "country", "orders", "spent", "segment"]
+                }
+              }
+            ]
+          },
+          "SHOW": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "{ cat \"$CSV\"; echo; } | tr -d '\"' | column -s, -t",
+                "env": {
+                  "CSV": "/projects/demo/.runnerty/files/CUSTOMER_SEGMENTS/test/TO_CSV/customer_segments_2026-12-10.csv"
+                }
+              }
+            ]
+          }
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "CUSTOMER_SEGMENTS",
+            "notifier": "console_default",
+            "message": "▶ CUSTOMER_SEGMENTS started"
+          },
+          {
+            "event": "on_end",
+            "chain": "CUSTOMER_SEGMENTS",
+            "process": "SHOW",
+            "notifier": "console_default",
+            "message": "/projects/demo/.runnerty/files/CUSTOMER_SEGMENTS/test/TO_CSV/customer_segments_2026-12-10.csv\n"
+          },
+          {
+            "event": "on_end",
+            "chain": "CUSTOMER_SEGMENTS",
+            "notifier": "console_default",
+            "message": "✔ CUSTOMER_SEGMENTS ended"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "file": "/projects/demo/tests/customer-segments.test.json",
+      "name": "no customers: the expect of GET_CUSTOMERS fails the chain and the next steps do not run",
+      "result": {
+        "chain": "CUSTOMER_SEGMENTS",
+        "status": "error",
+        "processes": {
+          "GET_CUSTOMERS": {
+            "status": "error",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT c.id, c.name, c.country, COUNT(o.id) AS orders, COALESCE(SUM(o.amount), 0) AS spent FROM customers c LEFT JOIN orders o ON o.customer_id = c.id AND o.status <> 'rejected' GROUP BY c.id, c.name, c.country ORDER BY spent DESC"
+              }
+            ],
+            "err_output": "Expectation not met: @GV(PROCESS_EXEC_DB_COUNTROWS) > 0. Observed: @GV(PROCESS_EXEC_DB_COUNTROWS) is 0.",
+            "outputs": {
+              "rows": []
+            }
+          },
+          "SEGMENT": {
+            "status": "not run"
+          },
+          "TO_CSV": {
+            "status": "not run"
+          },
+          "SHOW": {
+            "status": "not run"
+          }
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "CUSTOMER_SEGMENTS",
+            "notifier": "console_default",
+            "message": "▶ CUSTOMER_SEGMENTS started"
+          },
+          {
+            "event": "on_fail",
+            "chain": "CUSTOMER_SEGMENTS",
+            "process": "GET_CUSTOMERS",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ CUSTOMER_SEGMENTS › GET_CUSTOMERS failed: Expectation not met: @GV(PROCESS_EXEC_DB_COUNTROWS) > 0. Observed: @GV(PROCESS_EXEC_DB_COUNTROWS) is 0."
+          },
+          {
+            "event": "on_fail",
+            "chain": "CUSTOMER_SEGMENTS",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "✖ CUSTOMER_SEGMENTS failed"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "file": "/projects/demo/tests/orders-pipeline.test.json",
+      "name": "two orders: one approved, one rejected and alerted",
+      "result": {
+        "chain": "ORDERS_PIPELINE",
+        "status": "end",
+        "processes": {
+          "GET_PENDING": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT o.id, o.customer_id, c.name AS customer, c.country AS customer_country, c.created_at AS customer_since, o.sku, o.quantity, o.amount, o.shipping_country FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = ? ORDER BY o.id",
+                "values": ["pending"]
+              }
+            ],
+            "outputs": {
+              "count": 2
+            }
+          },
+          "NOTHING_TO_DO": {
+            "status": "ignored",
+            "ignored_by": "when"
+          },
+          "REPORT": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT o.id, c.name AS customer, o.sku, o.quantity, o.amount, o.shipping_country, o.status, o.risk_score, o.processed_at FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.processed_at IS NOT NULL ORDER BY o.risk_score DESC, o.id",
+                "csvFileExport": "/projects/demo/.runnerty/files/ORDERS_PIPELINE/test/REPORT/orders_report.csv"
+              }
+            ]
+          },
+          "RECORD_RUN": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "INSERT INTO pipeline_runs (chain, scheduled_for, orders, approved, review, rejected) SELECT ?, ?, ?, COALESCE(SUM(status = 'approved'), 0), COALESCE(SUM(status = 'review'), 0), COALESCE(SUM(status = 'rejected'), 0) FROM orders WHERE DATE(processed_at) = ?",
+                "values": ["ORDERS_PIPELINE", "2026-12-10", 2, "2026-12-10"]
+              }
+            ]
+          }
+        },
+        "rows": {
+          "PER_ORDER": [
+            {
+              "status": "end",
+              "processes": {
+                "SCORE": {
+                  "status": "end",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "script": "./js/risk.js",
+                      "function": "score",
+                      "parameters": {
+                        "id": 1001,
+                        "amount": 89.9,
+                        "quantity": 1,
+                        "shipping_country": "",
+                        "customer_country": "",
+                        "customer_since": "",
+                        "max_auto_amount": "1000"
+                      }
+                    }
+                  ],
+                  "outputs": {
+                    "score": 0,
+                    "decision": "approved",
+                    "reasons": "none"
+                  }
+                },
+                "SAVE": {
+                  "status": "end",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "command": "UPDATE orders SET status = ?, risk_score = ?, processed_at = NOW() WHERE id = ? AND status = 'pending'",
+                      "values": ["approved", 0, 1001]
+                    }
+                  ]
+                },
+                "ALERT": {
+                  "status": "ignored",
+                  "ignored_by": "when"
+                }
+              },
+              "input": {
+                "ITEM_id": 1001,
+                "ITEM_amount": 89.9,
+                "ITEM_quantity": 1,
+                "ITEM_customer": "Ana García"
+              }
+            },
+            {
+              "status": "end",
+              "processes": {
+                "SCORE": {
+                  "status": "end",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "script": "./js/risk.js",
+                      "function": "score",
+                      "parameters": {
+                        "id": 1003,
+                        "amount": 1674,
+                        "quantity": 6,
+                        "shipping_country": "",
+                        "customer_country": "",
+                        "customer_since": "",
+                        "max_auto_amount": "1000"
+                      }
+                    }
+                  ],
+                  "outputs": {
+                    "score": 75,
+                    "decision": "rejected",
+                    "reasons": "amount over 1000, 5 units or more"
+                  }
+                },
+                "SAVE": {
+                  "status": "end",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "command": "UPDATE orders SET status = ?, risk_score = ?, processed_at = NOW() WHERE id = ? AND status = 'pending'",
+                      "values": ["rejected", 75, 1003]
+                    }
+                  ]
+                },
+                "ALERT": {
+                  "status": "end",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "command": "printf '⚠ order %s of %s is %s: %s\\n' \"$ORDER_ID\" \"$CUSTOMER\" \"$DECISION\" \"$REASONS\"",
+                      "env": {
+                        "ORDER_ID": 1003,
+                        "CUSTOMER": "O'Brien & Co; rm -rf ~",
+                        "DECISION": "rejected",
+                        "REASONS": "amount over 1000, 5 units or more"
+                      }
+                    }
+                  ],
+                  "msg_output": "⚠ order 1003 is rejected"
+                }
+              },
+              "input": {
+                "ITEM_id": 1003,
+                "ITEM_amount": 1674,
+                "ITEM_quantity": 6,
+                "ITEM_customer": "O'Brien & Co; rm -rf ~"
+              }
+            }
+          ]
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "ORDERS_PIPELINE",
+            "notifier": "console_default",
+            "message": "▶ ORDERS_PIPELINE started"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "GET_PENDING",
+            "notifier": "console_default",
+            "message": "  2 pending orders"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "process": "SAVE",
+            "notifier": "console_default",
+            "message": "  order 1001: approved (score 0)"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "process": "SAVE",
+            "notifier": "console_default",
+            "message": "  order 1003: rejected (score 75)"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "process": "ALERT",
+            "notifier": "console_default",
+            "mode": "warn",
+            "message": "  ⚠ order 1003 is rejected"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "REPORT",
+            "notifier": "console_default",
+            "message": "  report of 2 orders: /projects/demo/.runnerty/files/ORDERS_PIPELINE/test/REPORT/orders_report.csv"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "notifier": "console_default",
+            "message": "✔ ORDERS_PIPELINE ended"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "file": "/projects/demo/tests/orders-pipeline.test.json",
+      "name": "no pending orders: only NOTHING_TO_DO runs",
+      "result": {
+        "chain": "ORDERS_PIPELINE",
+        "status": "end",
+        "processes": {
+          "GET_PENDING": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT o.id, o.customer_id, c.name AS customer, c.country AS customer_country, c.created_at AS customer_since, o.sku, o.quantity, o.amount, o.shipping_country FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = ? ORDER BY o.id",
+                "values": ["pending"]
+              }
+            ],
+            "outputs": {
+              "count": 0
+            }
+          },
+          "NOTHING_TO_DO": {
+            "status": "end",
+            "attempts": 2,
+            "received": [
+              {
+                "command": "echo 'No pending orders: run npm run reset to have them again'"
+              },
+              {
+                "command": "echo 'No pending orders: run npm run reset to have them again'"
+              }
+            ],
+            "msg_output": "No pending orders"
+          },
+          "REPORT": {
+            "status": "ignored",
+            "ignored_by": "when"
+          },
+          "RECORD_RUN": {
+            "status": "ignored"
+          }
+        },
+        "rows": {
+          "PER_ORDER": []
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "ORDERS_PIPELINE",
+            "notifier": "console_default",
+            "message": "▶ ORDERS_PIPELINE started"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "GET_PENDING",
+            "notifier": "console_default",
+            "message": "  0 pending orders"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "NOTHING_TO_DO",
+            "notifier": "console_default",
+            "message": "  No pending orders"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "NOTHING_TO_DO",
+            "notifier": "console_default",
+            "message": "  No pending orders"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "notifier": "console_default",
+            "message": "✔ ORDERS_PIPELINE ended"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "file": "/projects/demo/tests/orders-pipeline.test.json",
+      "name": "the score of one order fails: the other rows go on, the report is made and the chain fails",
+      "result": {
+        "chain": "ORDERS_PIPELINE",
+        "status": "error",
+        "processes": {
+          "GET_PENDING": {
+            "status": "error",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT o.id, o.customer_id, c.name AS customer, c.country AS customer_country, c.created_at AS customer_since, o.sku, o.quantity, o.amount, o.shipping_country FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = ? ORDER BY o.id",
+                "values": ["pending"]
+              }
+            ],
+            "outputs": {
+              "count": 2
+            }
+          },
+          "NOTHING_TO_DO": {
+            "status": "ignored"
+          },
+          "REPORT": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT o.id, c.name AS customer, o.sku, o.quantity, o.amount, o.shipping_country, o.status, o.risk_score, o.processed_at FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.processed_at IS NOT NULL ORDER BY o.risk_score DESC, o.id",
+                "csvFileExport": "/projects/demo/.runnerty/files/ORDERS_PIPELINE/test/REPORT/orders_report.csv"
+              }
+            ]
+          },
+          "RECORD_RUN": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "INSERT INTO pipeline_runs (chain, scheduled_for, orders, approved, review, rejected) SELECT ?, ?, ?, COALESCE(SUM(status = 'approved'), 0), COALESCE(SUM(status = 'review'), 0), COALESCE(SUM(status = 'rejected'), 0) FROM orders WHERE DATE(processed_at) = ?",
+                "values": ["ORDERS_PIPELINE", "2026-12-10", 2, "2026-12-10"]
+              }
+            ]
+          }
+        },
+        "rows": {
+          "PER_ORDER": [
+            {
+              "status": "end",
+              "processes": {
+                "SCORE": {
+                  "status": "end",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "script": "./js/risk.js",
+                      "function": "score",
+                      "parameters": {
+                        "id": 1001,
+                        "amount": 89.9,
+                        "quantity": 1,
+                        "shipping_country": "",
+                        "customer_country": "",
+                        "customer_since": "",
+                        "max_auto_amount": "1000"
+                      }
+                    }
+                  ],
+                  "outputs": {
+                    "score": 0,
+                    "decision": "approved",
+                    "reasons": "none"
+                  }
+                },
+                "SAVE": {
+                  "status": "end",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "command": "UPDATE orders SET status = ?, risk_score = ?, processed_at = NOW() WHERE id = ? AND status = 'pending'",
+                      "values": ["approved", 0, 1001]
+                    }
+                  ]
+                },
+                "ALERT": {
+                  "status": "ignored",
+                  "ignored_by": "when"
+                }
+              },
+              "input": {
+                "ITEM_id": 1001,
+                "ITEM_amount": 89.9,
+                "ITEM_quantity": 1,
+                "ITEM_customer": "Ana García"
+              }
+            },
+            {
+              "status": "error",
+              "processes": {
+                "SCORE": {
+                  "status": "error",
+                  "attempts": 2,
+                  "received": [
+                    {
+                      "script": "./js/risk.js",
+                      "function": "score",
+                      "parameters": {
+                        "id": 1003,
+                        "amount": 1674,
+                        "quantity": 6,
+                        "shipping_country": "",
+                        "customer_country": "",
+                        "customer_since": "",
+                        "max_auto_amount": "1000"
+                      }
+                    },
+                    {
+                      "script": "./js/risk.js",
+                      "function": "score",
+                      "parameters": {
+                        "id": 1003,
+                        "amount": 1674,
+                        "quantity": 6,
+                        "shipping_country": "",
+                        "customer_country": "",
+                        "customer_since": "",
+                        "max_auto_amount": "1000"
+                      }
+                    }
+                  ],
+                  "err_output": "order 1003: amount and quantity must be numbers",
+                  "outputs": {
+                    "score": "",
+                    "decision": "",
+                    "reasons": ""
+                  }
+                },
+                "SAVE": {
+                  "status": "ignored"
+                },
+                "ALERT": {
+                  "status": "ignored"
+                }
+              },
+              "input": {
+                "ITEM_id": 1003,
+                "ITEM_amount": 1674,
+                "ITEM_quantity": 6,
+                "ITEM_customer": "O'Brien & Co; rm -rf ~"
+              }
+            }
+          ]
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "ORDERS_PIPELINE",
+            "notifier": "console_default",
+            "message": "▶ ORDERS_PIPELINE started"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "GET_PENDING",
+            "notifier": "console_default",
+            "message": "  2 pending orders"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "process": "SAVE",
+            "notifier": "console_default",
+            "message": "  order 1001: approved (score 0)"
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "process": "SCORE",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ ORDERS_PIPELINE__PER_ORDER › SCORE failed: order 1003: amount and quantity must be numbers"
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "process": "SCORE",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ ORDERS_PIPELINE__PER_ORDER › SCORE failed: order 1003: amount and quantity must be numbers"
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "✖ ORDERS_PIPELINE__PER_ORDER failed"
+          },
+          {
+            "event": "on_fail_childs",
+            "chain": "ORDERS_PIPELINE",
+            "process": "GET_PENDING",
+            "notifier": "console_default",
+            "mode": "warn",
+            "message": "  some orders could not be processed: see above"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "REPORT",
+            "notifier": "console_default",
+            "message": "  report of 2 orders: /projects/demo/.runnerty/files/ORDERS_PIPELINE/test/REPORT/orders_report.csv"
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "✖ ORDERS_PIPELINE failed"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "file": "/projects/demo/tests/orders-pipeline.test.json",
+      "name": "a score outside the three decisions fails its row by its expect, without retries",
+      "result": {
+        "chain": "ORDERS_PIPELINE",
+        "status": "error",
+        "processes": {
+          "GET_PENDING": {
+            "status": "error",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT o.id, o.customer_id, c.name AS customer, c.country AS customer_country, c.created_at AS customer_since, o.sku, o.quantity, o.amount, o.shipping_country FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = ? ORDER BY o.id",
+                "values": ["pending"]
+              }
+            ],
+            "outputs": {
+              "count": 2
+            }
+          },
+          "NOTHING_TO_DO": {
+            "status": "ignored"
+          },
+          "REPORT": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "SELECT o.id, c.name AS customer, o.sku, o.quantity, o.amount, o.shipping_country, o.status, o.risk_score, o.processed_at FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.processed_at IS NOT NULL ORDER BY o.risk_score DESC, o.id",
+                "csvFileExport": "/projects/demo/.runnerty/files/ORDERS_PIPELINE/test/REPORT/orders_report.csv"
+              }
+            ]
+          },
+          "RECORD_RUN": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "INSERT INTO pipeline_runs (chain, scheduled_for, orders, approved, review, rejected) SELECT ?, ?, ?, COALESCE(SUM(status = 'approved'), 0), COALESCE(SUM(status = 'review'), 0), COALESCE(SUM(status = 'rejected'), 0) FROM orders WHERE DATE(processed_at) = ?",
+                "values": ["ORDERS_PIPELINE", "2026-12-10", 2, "2026-12-10"]
+              }
+            ]
+          }
+        },
+        "rows": {
+          "PER_ORDER": [
+            {
+              "status": "error",
+              "processes": {
+                "SCORE": {
+                  "status": "error",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "script": "./js/risk.js",
+                      "function": "score",
+                      "parameters": {
+                        "id": 1001,
+                        "amount": 89.9,
+                        "quantity": 1,
+                        "shipping_country": "",
+                        "customer_country": "",
+                        "customer_since": "",
+                        "max_auto_amount": "1000"
+                      }
+                    }
+                  ],
+                  "err_output": "Expectation not met: @GV(PROCESS_EXEC_DECISION) in [\"approved\",\"review\",\"rejected\"]. Observed: @GV(PROCESS_EXEC_DECISION) is \"maybe\".",
+                  "outputs": {
+                    "score": 10,
+                    "decision": "maybe",
+                    "reasons": "none"
+                  }
+                },
+                "SAVE": {
+                  "status": "ignored"
+                },
+                "ALERT": {
+                  "status": "ignored"
+                }
+              },
+              "input": {
+                "ITEM_id": 1001,
+                "ITEM_amount": 89.9,
+                "ITEM_quantity": 1,
+                "ITEM_customer": "Ana García"
+              }
+            },
+            {
+              "status": "error",
+              "processes": {
+                "SCORE": {
+                  "status": "error",
+                  "attempts": 1,
+                  "received": [
+                    {
+                      "script": "./js/risk.js",
+                      "function": "score",
+                      "parameters": {
+                        "id": 1003,
+                        "amount": 1674,
+                        "quantity": 6,
+                        "shipping_country": "",
+                        "customer_country": "",
+                        "customer_since": "",
+                        "max_auto_amount": "1000"
+                      }
+                    }
+                  ],
+                  "err_output": "Expectation not met: @GV(PROCESS_EXEC_DECISION) in [\"approved\",\"review\",\"rejected\"]. Observed: @GV(PROCESS_EXEC_DECISION) is \"maybe\".",
+                  "outputs": {
+                    "score": 10,
+                    "decision": "maybe",
+                    "reasons": "none"
+                  }
+                },
+                "SAVE": {
+                  "status": "ignored"
+                },
+                "ALERT": {
+                  "status": "ignored"
+                }
+              },
+              "input": {
+                "ITEM_id": 1003,
+                "ITEM_amount": 1674,
+                "ITEM_quantity": 6,
+                "ITEM_customer": "O'Brien & Co; rm -rf ~"
+              }
+            }
+          ]
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "ORDERS_PIPELINE",
+            "notifier": "console_default",
+            "message": "▶ ORDERS_PIPELINE started"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "GET_PENDING",
+            "notifier": "console_default",
+            "message": "  2 pending orders"
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "process": "SCORE",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ ORDERS_PIPELINE__PER_ORDER › SCORE failed: Expectation not met: @GV(PROCESS_EXEC_DECISION) in [\"approved\",\"review\",\"rejected\"]. Observed: @GV(PROCESS_EXEC_DECISION) is \"maybe\"."
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "✖ ORDERS_PIPELINE__PER_ORDER failed"
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "process": "SCORE",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ ORDERS_PIPELINE__PER_ORDER › SCORE failed: Expectation not met: @GV(PROCESS_EXEC_DECISION) in [\"approved\",\"review\",\"rejected\"]. Observed: @GV(PROCESS_EXEC_DECISION) is \"maybe\"."
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE__PER_ORDER",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "✖ ORDERS_PIPELINE__PER_ORDER failed"
+          },
+          {
+            "event": "on_fail_childs",
+            "chain": "ORDERS_PIPELINE",
+            "process": "GET_PENDING",
+            "notifier": "console_default",
+            "mode": "warn",
+            "message": "  some orders could not be processed: see above"
+          },
+          {
+            "event": "on_end",
+            "chain": "ORDERS_PIPELINE",
+            "process": "REPORT",
+            "notifier": "console_default",
+            "message": "  report of 2 orders: /projects/demo/.runnerty/files/ORDERS_PIPELINE/test/REPORT/orders_report.csv"
+          },
+          {
+            "event": "on_fail",
+            "chain": "ORDERS_PIPELINE",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "✖ ORDERS_PIPELINE failed"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "file": "/projects/demo/tests/retries-and-timeouts.test.json",
+      "name": "FLAKY works in its first retry; SLOW times out and FALLBACK runs instead",
+      "result": {
+        "chain": "RETRIES_AND_TIMEOUTS",
+        "status": "end",
+        "processes": {
+          "FLAKY": {
+            "status": "end",
+            "attempts": 2,
+            "received": [
+              {
+                "command": "if [ \"${ATTEMPT:-0}\" -lt 1 ]; then echo 'the service is not ready yet' >&2; exit 1; fi; echo \"worked in retry $ATTEMPT\"",
+                "env": {
+                  "ATTEMPT": ""
+                }
+              },
+              {
+                "command": "if [ \"${ATTEMPT:-0}\" -lt 1 ]; then echo 'the service is not ready yet' >&2; exit 1; fi; echo \"worked in retry $ATTEMPT\"",
+                "env": {
+                  "ATTEMPT": 1
+                }
+              }
+            ],
+            "msg_output": "worked in retry 1"
+          },
+          "SLOW": {
+            "status": "error",
+            "attempts": 1,
+            "received": [
+              {
+                "time": "8s"
+              }
+            ],
+            "err_output": "Timeout"
+          },
+          "FALLBACK": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "echo 'SLOW failed: using the data of yesterday'"
+              }
+            ],
+            "msg_output": "SLOW failed: using the data of yesterday"
+          },
+          "CLOSE": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "echo closed"
+              }
+            ]
+          }
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "notifier": "console_default",
+            "message": "▶ RETRIES_AND_TIMEOUTS started"
+          },
+          {
+            "event": "on_fail",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ RETRIES_AND_TIMEOUTS › FLAKY failed: the service is not ready yet"
+          },
+          {
+            "event": "on_end",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FALLBACK",
+            "notifier": "console_default",
+            "message": "  FALLBACK: SLOW failed: using the data of yesterday"
+          },
+          {
+            "event": "on_retry",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "mode": "warn",
+            "message": "  ↻ FLAKY: retry 1"
+          },
+          {
+            "event": "on_end",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "message": "  FLAKY: worked in retry 1"
+          },
+          {
+            "event": "on_end",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "notifier": "console_default",
+            "message": "✔ RETRIES_AND_TIMEOUTS ended"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "file": "/projects/demo/tests/retries-and-timeouts.test.json",
+      "name": "SLOW ends in time: FALLBACK is left out and CLOSE still runs",
+      "result": {
+        "chain": "RETRIES_AND_TIMEOUTS",
+        "status": "end",
+        "processes": {
+          "FLAKY": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "if [ \"${ATTEMPT:-0}\" -lt 1 ]; then echo 'the service is not ready yet' >&2; exit 1; fi; echo \"worked in retry $ATTEMPT\"",
+                "env": {
+                  "ATTEMPT": ""
+                }
+              }
+            ]
+          },
+          "SLOW": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "time": "8s"
+              }
+            ]
+          },
+          "FALLBACK": {
+            "status": "ignored"
+          },
+          "CLOSE": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "command": "echo closed"
+              }
+            ]
+          }
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "notifier": "console_default",
+            "message": "▶ RETRIES_AND_TIMEOUTS started"
+          },
+          {
+            "event": "on_end",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "message": "  FLAKY: "
+          },
+          {
+            "event": "on_end",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "notifier": "console_default",
+            "message": "✔ RETRIES_AND_TIMEOUTS ended"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "file": "/projects/demo/tests/retries-and-timeouts.test.json",
+      "name": "FLAKY fails its three attempts: the chain fails",
+      "result": {
+        "chain": "RETRIES_AND_TIMEOUTS",
+        "status": "error",
+        "processes": {
+          "FLAKY": {
+            "status": "error",
+            "attempts": 3,
+            "received": [
+              {
+                "command": "if [ \"${ATTEMPT:-0}\" -lt 1 ]; then echo 'the service is not ready yet' >&2; exit 1; fi; echo \"worked in retry $ATTEMPT\"",
+                "env": {
+                  "ATTEMPT": ""
+                }
+              },
+              {
+                "command": "if [ \"${ATTEMPT:-0}\" -lt 1 ]; then echo 'the service is not ready yet' >&2; exit 1; fi; echo \"worked in retry $ATTEMPT\"",
+                "env": {
+                  "ATTEMPT": 1
+                }
+              },
+              {
+                "command": "if [ \"${ATTEMPT:-0}\" -lt 1 ]; then echo 'the service is not ready yet' >&2; exit 1; fi; echo \"worked in retry $ATTEMPT\"",
+                "env": {
+                  "ATTEMPT": 2
+                }
+              }
+            ],
+            "err_output": "the service is down"
+          },
+          "SLOW": {
+            "status": "end",
+            "attempts": 1,
+            "received": [
+              {
+                "time": "8s"
+              }
+            ]
+          },
+          "FALLBACK": {
+            "status": "ignored"
+          },
+          "CLOSE": {
+            "status": "not run"
+          }
+        },
+        "notifications": [
+          {
+            "event": "on_start",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "notifier": "console_default",
+            "message": "▶ RETRIES_AND_TIMEOUTS started"
+          },
+          {
+            "event": "on_fail",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ RETRIES_AND_TIMEOUTS › FLAKY failed: the service is down"
+          },
+          {
+            "event": "on_retry",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "mode": "warn",
+            "message": "  ↻ FLAKY: retry 1"
+          },
+          {
+            "event": "on_fail",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ RETRIES_AND_TIMEOUTS › FLAKY failed: the service is down"
+          },
+          {
+            "event": "on_retry",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "mode": "warn",
+            "message": "  ↻ FLAKY: retry 2"
+          },
+          {
+            "event": "on_fail",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "process": "FLAKY",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "  ✖ RETRIES_AND_TIMEOUTS › FLAKY failed: the service is down"
+          },
+          {
+            "event": "on_fail",
+            "chain": "RETRIES_AND_TIMEOUTS",
+            "notifier": "console_default",
+            "mode": "error",
+            "message": "✖ RETRIES_AND_TIMEOUTS failed"
+          }
+        ],
+        "not_simulated": [],
+        "unknown_simulations": []
+      },
+      "failures": [],
+      "passed": true
+    }
+  ],
+  "passed": 9,
+  "failed": 0,
+  "skipped": 0
+}

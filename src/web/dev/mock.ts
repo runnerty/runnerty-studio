@@ -48,6 +48,7 @@ import { nextOccurrences } from './cron.ts';
 import { installMockRuns } from './mock-runs.ts';
 import { installMockWatch } from './mock-watch.ts';
 import { installMockSchedules } from './mock-schedules.ts';
+import { installMockTests } from './mock-tests.ts';
 import { useDocuments } from '../store/documents.ts';
 
 const ROOT = '/projects/demo';
@@ -795,4 +796,5 @@ const controls = {
 installMockRuns(emit);
 installMockWatch(emit);
 installMockSchedules(emit, view, ready);
+installMockTests(view, ready);
 console.info('[studio] mock API active');

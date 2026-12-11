@@ -7,7 +7,7 @@
  *   outline      left column (processes, Start), 232 px
  *   canvas       the middle: today the chain's JSON; the graph replaces it
  *   inspector    right column, 340 px
- *   bottomPanel  tabs Problems / Run / Next runs, collapsible (see ChainBottomPanel)
+ *   bottomPanel  tabs Problems / Run / Next runs / Tests, collapsible (see ChainBottomPanel)
  *
  * Every region but `canvas` is optional; missing columns give their width to the canvas.
  */
@@ -72,12 +72,15 @@ export function ChainPageLayout({
   );
 }
 
-export type BottomTab = 'problems' | 'run' | 'next';
+export type BottomTab = 'problems' | 'run' | 'next' | 'tests';
 
 export interface ChainBottomPanelProps {
   problems: ReactNode;
   run: ReactNode;
   next: ReactNode;
+  /** The chain's test cases (optional tab). */
+  tests?: ReactNode;
+  testCount?: number;
   problemCount?: number;
   /** Controlled tab (the next wave opens "Run" when a run starts). */
   tab?: BottomTab;
@@ -89,11 +92,13 @@ export interface ChainBottomPanelProps {
   openSignal?: number;
 }
 
-/** The bottom panel of the chain page: Problems · Run · Next runs, collapsible. */
+/** The bottom panel of the chain page: Problems · Run · Next runs · Tests, collapsible. */
 export function ChainBottomPanel({
   problems,
   run,
   next,
+  tests,
+  testCount,
   problemCount,
   tab,
   onTabChange,
@@ -121,6 +126,11 @@ export function ChainBottomPanel({
           </TabsTrigger>
           <TabsTrigger value="run">Run</TabsTrigger>
           <TabsTrigger value="next">Next runs</TabsTrigger>
+          {tests !== undefined && (
+            <TabsTrigger value="tests" count={testCount}>
+              Tests
+            </TabsTrigger>
+          )}
         </TabsList>
         <div className="flex-1" />
         <IconButton
@@ -142,6 +152,11 @@ export function ChainBottomPanel({
           <TabsContent value="next" className="h-full">
             {next}
           </TabsContent>
+          {tests !== undefined && (
+            <TabsContent value="tests" className="h-full">
+              {tests}
+            </TabsContent>
+          )}
         </div>
       )}
     </Tabs>
