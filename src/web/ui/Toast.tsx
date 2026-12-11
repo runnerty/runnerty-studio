@@ -3,6 +3,7 @@ import { Toast as RToast } from 'radix-ui';
 import { create } from 'zustand';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { cn } from './cn.ts';
+import { useT } from '../i18n/index.ts';
 
 export type ToastTone = 'neutral' | 'success' | 'warning' | 'error';
 
@@ -53,8 +54,9 @@ const icons: Record<ToastTone, ReactNode> = {
 export function Toaster() {
   const items = useToasts(s => s.items);
   const dismiss = useToasts(s => s.dismiss);
+  const t = useT('ui');
   return (
-    <RToast.Provider swipeDirection="right" label="Notifications">
+    <RToast.Provider swipeDirection="right" label={t('toast.region')}>
       {items.map(item => {
         const tone = item.tone ?? 'neutral';
         return (
@@ -87,7 +89,7 @@ export function Toaster() {
               )}
             </div>
             <RToast.Close
-              aria-label="Dismiss"
+              aria-label={t('toast.dismiss')}
               className="flex size-5 items-center justify-center rounded-[5px] text-fg-3 hover:bg-tile hover:text-fg"
             >
               <X className="size-3.5" />
@@ -95,7 +97,10 @@ export function Toaster() {
           </RToast.Root>
         );
       })}
-      <RToast.Viewport className="fixed bottom-4 right-4 z-[60] flex max-h-screen flex-col gap-2 outline-none" />
+      <RToast.Viewport
+        label={t('toast.viewport', { hotkey: '{hotkey}' })}
+        className="fixed bottom-4 right-4 z-[60] flex max-h-screen flex-col gap-2 outline-none"
+      />
     </RToast.Provider>
   );
 }

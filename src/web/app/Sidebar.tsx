@@ -47,9 +47,12 @@ import type { ChainListItem } from '../features/chains/model.ts';
 import { paths, useRoute } from './router.ts';
 import type { Route } from './router.ts';
 import { useCommandPalette } from './CommandPalette.tsx';
-import { THEME_LABEL, useTheme } from '../lib/theme.ts';
+import { themeLabel, useTheme } from '../lib/theme.ts';
 import type { ThemeSetting } from '../lib/theme.ts';
+import { languageSettingLabel, useLanguageSetting } from '../lib/language.ts';
+import type { LanguageSetting } from '../lib/language.ts';
 import { useFailedCount } from '../features/tests/index.ts';
+import { LANGUAGE_CODES, useT } from '../i18n/index.ts';
 
 function NavItem({
   href,
@@ -121,6 +124,7 @@ function sectionOf(route: Route): string {
 function Workspace() {
   const project = useProject();
   const data = project.data;
+  const t = useT('app');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -151,7 +155,7 @@ function Workspace() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-[228px]">
-        <DropdownMenuLabel>Project folder</DropdownMenuLabel>
+        <DropdownMenuLabel>{t('workspace.projectFolder')}</DropdownMenuLabel>
         <p className="break-all px-2 pb-2 font-mono text-[11px] text-fg-2">{data?.root}</p>
         <DropdownMenuItem
           icon={<Copy />}
@@ -159,10 +163,10 @@ function Workspace() {
             if (data)
               void navigator.clipboard
                 ?.writeText(data.root)
-                .then(() => toast({ title: 'Path copied', duration: 1500 }));
+                .then(() => toast({ title: t('workspace.pathCopied'), duration: 1500 }));
           }}
         >
-          Copy path
+          {t('workspace.copyPath')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -171,6 +175,7 @@ function Workspace() {
 
 function SearchButton() {
   const open = useCommandPalette(s => s.setOpen);
+  const common = useT('common');
   return (
     <button
       type="button"
@@ -178,7 +183,7 @@ function SearchButton() {
       className="flex h-8 w-full items-center gap-2 rounded-control border border-line bg-tile px-2.5 text-[13px] text-fg-3 transition-colors hover:border-line-strong hover:text-fg-2"
     >
       <Search className="size-3.5" />
-      <span className="flex-1 text-left">Search</span>
+      <span className="flex-1 text-left">{common('action.search')}</span>
       <Kbd keys="mod+k" />
     </button>
   );
@@ -201,12 +206,14 @@ const FILTER_FROM = 8;
 function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
   const { chain, problems: p, fileState: state } = item;
   const dot = chainStatus(state, p, Boolean(chain.parseError));
+  const t = useT('app');
+  const common = useT('common');
   const label = [
-    state === 'new' && 'new, not saved yet',
-    state === 'modified' && 'unsaved changes',
-    p?.error && `${p.error} errors`,
-    p?.warning && `${p.warning} warnings`,
-    chain.parseError && 'invalid JSON'
+    state === 'new' && t('chainList.state.new'),
+    state === 'modified' && t('chainList.state.modified'),
+    p?.error && common('count.errors', { count: p.error }),
+    p?.warning && common('count.warnings', { count: p.warning }),
+    chain.parseError && t('chainList.state.invalidJson')
   ]
     .filter(Boolean)
     .join(', ');
@@ -242,7 +249,7 @@ function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
                 active ? 'bg-on-light/10 text-on-light/70' : 'bg-accent-soft text-accent-text'
               )}
             >
-              new
+              {t('chainList.new')}
             </span>
           ) : (
             <span
@@ -276,6 +283,7 @@ function ChainList({ route }: { route: Route }) {
   const items = useChainList();
   const status = useDocuments(s => s.status);
   const [query, setQuery] = useState('');
+  const t = useT('app');
   if (status !== 'ready') {
     return (
       <div className="flex flex-col gap-2 px-2.5 py-1" aria-hidden="true">
@@ -288,9 +296,9 @@ function ChainList({ route }: { route: Route }) {
   if (!items.length)
     return (
       <p className="px-2.5 text-2xs text-fg-3">
-        No chains in the plan.{' '}
+        {t('chainList.empty')}{' '}
         <button type="button" className="text-fg-2 underline underline-offset-2" onClick={() => void openCreateChain()}>
-          Create one
+          {t('chainList.createOne')}
         </button>
       </p>
     );
@@ -311,24 +319,33 @@ function ChainList({ route }: { route: Route }) {
         <Input
           size="sm"
           icon={<Search />}
-          placeholder="Filter chains"
-          aria-label="Filter the chains of the sidebar"
+          placeholder={t('chainList.filter')}
+          aria-label={t('chainList.filterLabel')}
           value={query}
           onChange={e => setQuery(e.target.value)}
           onKeyDown={e => e.key === 'Escape' && setQuery('')}
           className="mx-0.5 mb-0.5"
         />
       )}
-      {shown.length === 0 && <p className="px-2.5 text-2xs text-fg-3">No chain matches “{query}”.</p>}
+      {shown.length === 0 && <p className="px-2.5 text-2xs text-fg-3">{t('chainList.noMatch', { query })}</p>}
       {groups.map(group => (
         <div key={group.name || '-'} className="flex flex-col gap-px">
           {grouped && (
             <h3 className="flex items-center gap-1.5 px-2.5 pt-1 pb-0.5 text-[10.5px] font-medium text-fg-3">
               <FolderTree className="size-3" aria-hidden="true" />
-              {group.name || 'No namespace'}
+              {group.name || t('chainList.noNamespace')}
             </h3>
           )}
-          <ul className="flex flex-col gap-px" aria-label={grouped ? `Namespace ${group.name || 'none'}` : undefined}>
+          <ul
+            className="flex flex-col gap-px"
+            aria-label={
+              grouped
+                ? group.name
+                  ? t('chainList.namespace', { name: group.name })
+                  : t('chainList.namespaceNone')
+                : undefined
+            }
+          >
             {group.items.map(item => (
               <ChainLink key={`${item.chain.fileId}:${item.chain.id}`} item={item} active={isActive(item.chain.id)} />
             ))}
@@ -341,25 +358,79 @@ function ChainList({ route }: { route: Route }) {
 
 const THEME_ICON: Record<ThemeSetting, ReactNode> = { system: <Monitor />, light: <Sun />, dark: <Moon /> };
 
+/** A setting of the foot of the sidebar: its name, then a compact radio group. */
+function SettingRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-2xs text-fg-3">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 /** System / Light / Dark, at the foot of the sidebar. */
 function ThemeControl() {
   const setting = useTheme(s => s.setting);
   const setTheme = useTheme(s => s.setTheme);
+  const t = useT('app');
   return (
-    <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
-      <span className="text-2xs text-fg-3">Theme</span>
+    <SettingRow label={t('theme.label')}>
       <SegmentedControl
-        label="Theme"
+        label={t('theme.label')}
         size="sm"
         value={setting}
         onValueChange={setTheme}
         options={(['system', 'light', 'dark'] as const).map(value => ({
           value,
           label: THEME_ICON[value],
-          ariaLabel: THEME_LABEL[value]
+          ariaLabel: themeLabel(value)
         }))}
         className="[&>button]:h-5 [&>button]:px-2"
       />
+    </SettingRow>
+  );
+}
+
+/**
+ * System / English / Español, under the theme: the same kind of radio group. The languages show their code and are
+ * named in their own language (with its `lang`, so a screen reader says them right).
+ */
+function LanguageControl() {
+  const setting = useLanguageSetting(s => s.setting);
+  const setLanguage = useLanguageSetting(s => s.setLanguage);
+  const t = useT('app');
+  const options: LanguageSetting[] = ['system', ...LANGUAGE_CODES];
+  return (
+    <SettingRow label={t('language.label')}>
+      <SegmentedControl
+        label={t('language.label')}
+        size="sm"
+        value={setting}
+        onValueChange={setLanguage}
+        options={options.map(value => ({
+          value,
+          label:
+            value === 'system' ? (
+              <Monitor />
+            ) : (
+              <span lang={value} className="font-mono text-[10px] uppercase tracking-[0.02em]">
+                {value}
+              </span>
+            ),
+          ariaLabel: languageSettingLabel(value),
+          lang: value === 'system' ? undefined : value
+        }))}
+        className="[&>button]:h-5 [&>button]:px-2"
+      />
+    </SettingRow>
+  );
+}
+
+function Settings() {
+  return (
+    <div className="mt-2 flex flex-col gap-1.5 border-t border-line pt-2">
+      <ThemeControl />
+      <LanguageControl />
     </div>
   );
 }
@@ -367,40 +438,40 @@ function ThemeControl() {
 function EngineBlock() {
   const project = useProject();
   const data = project.data;
+  const t = useT('app');
   return (
     <div className="rounded-card border border-line bg-tile px-3 py-2.5">
       {data ? (
         <>
           <div className="flex items-center gap-2">
             <StatusDot status={data.engine.tested ? 'end' : 'warning'} label={null} />
-            <span className="flex-1 truncate text-xs font-medium text-fg">Engine {data.engine.version}</span>
+            <span className="flex-1 truncate text-xs font-medium text-fg">
+              {t('engine.version', { version: data.engine.version })}
+            </span>
           </div>
           <p className="mt-0.5 pl-[15px] text-2xs text-fg-3">
             Node {data.node} · Studio {data.studio}
           </p>
           {!data.engine.tested && (
-            <Tooltip
-              content={`The Studio was tested with runnerty ${data.engine.testedVersion}. Newer versions should work; report anything odd.`}
-              side="right"
-            >
+            <Tooltip content={t('engine.newerHint', { tested: data.engine.testedVersion })} side="right">
               <p
                 tabIndex={0}
                 className="mt-1.5 rounded-[5px] bg-warning-soft px-1.5 py-1 text-2xs leading-4 text-warning"
               >
-                Newer than the tested {data.engine.testedVersion}
+                {t('engine.newer', { tested: data.engine.testedVersion })}
               </p>
             </Tooltip>
           )}
         </>
       ) : project.isError ? (
-        <p className="text-2xs text-fg-3">Engine information is not available.</p>
+        <p className="text-2xs text-fg-3">{t('engine.unavailable')}</p>
       ) : (
         <>
           <Skeleton className="h-3 w-32" />
           <Skeleton className="mt-1.5 h-2.5 w-24" />
         </>
       )}
-      <ThemeControl />
+      <Settings />
     </div>
   );
 }
@@ -412,28 +483,40 @@ export function Sidebar() {
   const errors = diagnostics.filter(d => d.level === 'error').length;
   const total = diagnostics.length;
   const failedTests = useFailedCount();
+  const t = useT('app');
+  const common = useT('common');
   return (
     <aside aria-label="Studio" className="flex h-full w-(--rs-sidebar-width) shrink-0 flex-col gap-3 py-2 pl-2 pr-1.5">
       <Workspace />
       <SearchButton />
-      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pt-1">
+      <nav aria-label={t('sidebar.main')} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pt-1">
         <ul className="flex flex-col gap-0.5">
-          <NavItem href={paths.overview()} icon={<LayoutGrid />} label="Overview" active={section === 'overview'} />
-          <NavItem href={paths.chains()} icon={<Workflow />} label="Chains" active={section === 'chains'} />
-          <NavItem href={paths.map()} icon={<Network />} label="Map" active={section === 'map'} />
+          <NavItem
+            href={paths.overview()}
+            icon={<LayoutGrid />}
+            label={t('page.overview')}
+            active={section === 'overview'}
+          />
+          <NavItem href={paths.chains()} icon={<Workflow />} label={t('page.chains')} active={section === 'chains'} />
+          <NavItem href={paths.map()} icon={<Network />} label={t('page.map')} active={section === 'map'} />
           <NavItem
             href={paths.schedules()}
             icon={<CalendarClock />}
-            label="Schedules"
+            label={t('page.schedules')}
             active={section === 'schedules'}
           />
-          <NavItem href={paths.scheduler()} icon={<DatabaseZap />} label="Scheduler" active={section === 'scheduler'} />
-          <NavItem href={paths.runs()} icon={<Play />} label="Runs" active={section === 'runs'} />
-          <NavItem href={paths.watch()} icon={<Binoculars />} label="Watch" active={section === 'watch'} />
+          <NavItem
+            href={paths.scheduler()}
+            icon={<DatabaseZap />}
+            label={t('page.scheduler')}
+            active={section === 'scheduler'}
+          />
+          <NavItem href={paths.runs()} icon={<Play />} label={t('page.runs')} active={section === 'runs'} />
+          <NavItem href={paths.watch()} icon={<Binoculars />} label={t('page.watch')} active={section === 'watch'} />
           <NavItem
             href={paths.tests()}
             icon={<FlaskConical />}
-            label="Tests"
+            label={t('page.tests')}
             active={section === 'tests'}
             trailing={
               failedTests > 0 ? (
@@ -442,7 +525,7 @@ export function Sidebar() {
                     'tabular min-w-5 rounded-full px-1.5 text-center text-[10.5px] font-semibold leading-[18px]',
                     section === 'tests' ? 'bg-on-light/10 text-on-light' : 'bg-error-soft text-error'
                   )}
-                  aria-label={`${failedTests} failed tests`}
+                  aria-label={t('sidebar.failedTests', { count: failedTests })}
                 >
                   {failedTests}
                 </span>
@@ -455,8 +538,8 @@ export function Sidebar() {
             action={
               <button
                 type="button"
-                aria-label="New chain"
-                title="New chain"
+                aria-label={t('sidebar.newChain')}
+                title={t('sidebar.newChain')}
                 onClick={() => void openCreateChain()}
                 className="flex size-[24px] items-center justify-center rounded-[5px] text-fg-3 transition-colors hover:bg-tile-hover hover:text-fg"
               >
@@ -464,25 +547,35 @@ export function Sidebar() {
               </button>
             }
           >
-            Chains
+            {t('sidebar.chains')}
           </SectionHeading>
           <ChainList route={route} />
         </div>
         <div>
-          <SectionHeading>Project</SectionHeading>
+          <SectionHeading>{t('sidebar.project')}</SectionHeading>
           <ul className="flex flex-col gap-0.5">
-            <NavItem href={paths.config()} icon={<Settings2 />} label="Config" active={section === 'config'} />
-            <NavItem href={paths.modules()} icon={<Package />} label="Modules" active={section === 'modules'} />
+            <NavItem
+              href={paths.config()}
+              icon={<Settings2 />}
+              label={t('page.config')}
+              active={section === 'config'}
+            />
+            <NavItem
+              href={paths.modules()}
+              icon={<Package />}
+              label={t('page.modules')}
+              active={section === 'modules'}
+            />
             <NavItem
               href={paths.environment()}
               icon={<KeyRound />}
-              label="Environment"
+              label={t('page.environment')}
               active={section === 'environment'}
             />
             <NavItem
               href={paths.problems()}
               icon={<TriangleAlert />}
-              label="Problems"
+              label={t('page.problems')}
               active={section === 'problems'}
               trailing={
                 total > 0 ? (
@@ -495,7 +588,7 @@ export function Sidebar() {
                           ? 'bg-error-soft text-error'
                           : 'bg-tile-hover text-fg-2'
                     )}
-                    aria-label={`${total} problems`}
+                    aria-label={common('count.problems', { count: total })}
                   >
                     {total}
                   </span>

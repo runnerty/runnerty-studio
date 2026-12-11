@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from './cn.ts';
+import { getT } from '../i18n/index.ts';
 
 export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'error' | 'info' | 'outline';
 
@@ -77,23 +78,28 @@ const dotColor: Record<DotStatus, string> = {
   neutral: 'bg-fg-4'
 };
 
-export const statusLabel: Record<DotStatus, string> = {
-  running: 'Running',
-  retrying: 'Retrying',
-  queued: 'Queued',
-  waiting: 'Waiting',
-  end: 'Ended',
-  error: 'Error',
-  warning: 'Warning',
-  info: 'Info',
-  ignored: 'Ignored',
-  skipped: 'Skipped',
-  stopped: 'Stopped',
-  unknown: 'Unknown',
-  dirty: 'Unsaved changes',
-  accent: 'Selected',
-  neutral: 'None'
-};
+const STATUS_MESSAGE = {
+  running: 'state.running',
+  retrying: 'state.retrying',
+  queued: 'state.queued',
+  waiting: 'state.waiting',
+  end: 'state.ended',
+  error: 'state.error',
+  warning: 'level.warning',
+  info: 'level.info',
+  ignored: 'state.ignored',
+  skipped: 'state.skipped',
+  stopped: 'state.stopped',
+  unknown: 'state.unknown',
+  dirty: 'file.unsavedChanges',
+  accent: 'word.selected',
+  neutral: 'word.none'
+} as const satisfies Record<DotStatus, string>;
+
+/** The name of a status in the active language (`Running` / `En ejecución`): the default label of a dot. */
+export function statusLabel(status: DotStatus): string {
+  return getT('common')(STATUS_MESSAGE[status]);
+}
 
 export interface StatusDotProps {
   status: DotStatus;
@@ -105,7 +111,7 @@ export interface StatusDotProps {
 
 /** A coloured dot for a state. `running` pulses; `unknown` is a ring with a question mark. */
 export function StatusDot({ status, label, size = 'sm', className }: StatusDotProps) {
-  const name = label === undefined ? statusLabel[status] : label;
+  const name = label === undefined ? statusLabel(status) : label;
   const a11y = name ? { role: 'img', 'aria-label': name } : { 'aria-hidden': true as const };
   if (status === 'unknown') {
     return (

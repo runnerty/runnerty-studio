@@ -11,42 +11,48 @@ import { PendingFileList, pendingSummary } from './SaveReviewDialog.tsx';
 import { paths, useRoute } from './router.ts';
 import type { Route } from './router.ts';
 import { useTestCrumb } from '../features/tests/index.ts';
+import { formatList, getT, useT } from '../i18n/index.ts';
 
-const titles: Partial<Record<Route['name'], string>> = {
-  overview: 'Overview',
-  chains: 'Chains',
-  map: 'Map',
-  schedules: 'Schedules',
-  scheduler: 'Scheduler',
-  watch: 'Watch',
-  tests: 'Tests',
-  runs: 'Runs',
-  config: 'Config',
-  modules: 'Modules',
-  environment: 'Environment',
-  problems: 'Problems',
-  kit: 'Component kit',
-  'not-found': 'Not found'
-};
+const titles = {
+  overview: 'page.overview',
+  chains: 'page.chains',
+  map: 'page.map',
+  schedules: 'page.schedules',
+  scheduler: 'page.scheduler',
+  watch: 'page.watch',
+  tests: 'page.tests',
+  runs: 'page.runs',
+  config: 'page.config',
+  modules: 'page.modules',
+  environment: 'page.environment',
+  problems: 'page.problems',
+  kit: 'page.kit',
+  'not-found': 'page.notFound'
+} as const satisfies Partial<Record<Route['name'], string>>;
 
 function crumbs(route: Route, project: string, testCase?: string): Crumb[] {
+  const t = getT('app');
   const root: Crumb = { label: project, href: paths.overview() };
   if (route.name === 'tests' && route.file)
     return [
       root,
-      { label: 'Tests', href: paths.tests() },
+      { label: t('page.tests'), href: paths.tests() },
       { label: route.file, mono: true, href: paths.tests({ file: route.file, case: route.case }) },
       ...(testCase ? [{ label: testCase }] : [])
     ];
-  if (route.name === 'chain') return [root, { label: 'Chains', href: paths.chains() }, { label: route.id }];
+  if (route.name === 'chain') return [root, { label: t('page.chains'), href: paths.chains() }, { label: route.id }];
   if (route.name === 'firing')
-    return [root, { label: 'Scheduler', href: paths.scheduler() }, { label: `#${route.id}`, mono: true }];
-  if (route.name === 'run') return [root, { label: 'Runs', href: paths.runs() }, { label: route.id, mono: true }];
-  return [root, { label: titles[route.name] ?? '' }];
+    return [root, { label: t('page.scheduler'), href: paths.scheduler() }, { label: `#${route.id}`, mono: true }];
+  if (route.name === 'run')
+    return [root, { label: t('page.runs'), href: paths.runs() }, { label: route.id, mono: true }];
+  const title = route.name in titles ? titles[route.name as keyof typeof titles] : undefined;
+  return [root, { label: title ? t(title) : '' }];
 }
 
 function ConnectionState() {
   const events = useConnection(s => s.events);
+  const t = useT('app');
+  const common = useT('common');
   if (events !== 'disconnected') return null;
   return (
     <div
@@ -54,14 +60,14 @@ function ConnectionState() {
       className="flex items-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--rs-warning)_35%,transparent)] bg-warning-soft py-0.5 pl-2 pr-1 text-2xs font-medium text-warning"
     >
       <WifiOff className="size-3" aria-hidden="true" />
-      Disconnected: changes on disk are not seen
+      {t('topbar.disconnected')}
       <button
         type="button"
         onClick={reconnectNow}
         className="flex h-5 items-center gap-1 rounded-full px-1.5 text-warning hover:bg-warning-soft"
       >
         <RefreshCw className="size-3" aria-hidden="true" />
-        Retry
+        {common('action.retry')}
       </button>
     </div>
   );
@@ -75,6 +81,7 @@ function UnsavedPopover() {
   const pending = usePendingFiles();
   const conflicts = useDocuments(s => s.conflicts);
   const conflictIds = Object.keys(conflicts);
+  const t = useT('app');
   return (
     <Popover.Portal>
       <Popover.Content
@@ -84,9 +91,9 @@ function UnsavedPopover() {
         className="rs-pop z-50 flex max-h-[min(70vh,560px)] w-[420px] flex-col gap-3 overflow-y-auto rounded-card border border-line-strong bg-raised p-3 shadow-float"
       >
         {conflictIds.length > 0 && (
-          <section className="flex flex-col gap-2" aria-label="Conflicts">
+          <section className="flex flex-col gap-2" aria-label={t('topbar.conflictsRegion')}>
             <h2 className="text-2xs font-medium text-warning">
-              {conflictIds.length === 1 ? '1 conflict' : `${conflictIds.length} conflicts`} · resolve before saving
+              {t('topbar.resolveFirst', { conflicts: t('topbar.conflicts', { count: conflictIds.length }) })}
             </h2>
             {conflictIds.map(id => (
               <ConflictBanner key={id} fileId={id} compact />
@@ -94,12 +101,12 @@ function UnsavedPopover() {
           </section>
         )}
         {pending.length > 0 ? (
-          <section className="flex flex-col gap-1.5" aria-label="Unsaved files">
+          <section className="flex flex-col gap-1.5" aria-label={t('pending.label')}>
             <h2 className="text-2xs font-medium text-fg-3">{pendingSummary(pending)}</h2>
             <PendingFileList files={pending} revertable />
           </section>
         ) : (
-          <p className="text-xs text-fg-3">Nothing unsaved.</p>
+          <p className="text-xs text-fg-3">{t('topbar.nothingUnsaved')}</p>
         )}
       </Popover.Content>
     </Popover.Portal>
@@ -114,6 +121,8 @@ function SaveState() {
   const validating = useDocuments(s => s.validation.status === 'pending');
   const ready = useDocuments(s => s.status === 'ready');
   const save = useDocuments(s => s.save);
+  const t = useT('app');
+  const common = useT('common');
   if (!ready) return null;
   const created = pending.filter(f => f.state === 'new').length;
   const removed = pending.filter(f => f.state === 'removed').length;
@@ -122,13 +131,13 @@ function SaveState() {
       {validating && (
         <span className="flex items-center gap-1.5 text-2xs text-fg-3" role="status">
           <Spinner className="size-3" />
-          Checking
+          {t('topbar.checking')}
         </span>
       )}
       {dirty === 0 && conflicts === 0 ? (
         <span className="flex items-center gap-1.5 text-xs text-fg-3" role="status">
           <Check className="size-3.5" aria-hidden="true" />
-          All saved
+          {t('topbar.allSaved')}
         </span>
       ) : (
         <Popover.Root>
@@ -136,28 +145,30 @@ function SaveState() {
             <button
               type="button"
               aria-label={[
-                conflicts > 0 && (conflicts === 1 ? '1 conflict' : `${conflicts} conflicts`),
-                dirty > 0 && (dirty === 1 ? '1 unsaved file' : `${dirty} unsaved files`),
-                created > 0 && `${created} new`,
-                removed > 0 && `${removed} removed`
+                conflicts > 0 && t('topbar.conflicts', { count: conflicts }),
+                dirty > 0 && t('topbar.unsavedFiles', { count: dirty }),
+                created > 0 && t('topbar.newFiles', { count: created }),
+                removed > 0 && t('topbar.removedFiles', { count: removed })
               ]
                 .filter(Boolean)
                 .join(', ')}
               className="flex h-7 items-center gap-2 rounded-control px-2 text-xs text-fg-2 hover:bg-tile hover:text-fg data-[state=open]:bg-tile data-[state=open]:text-fg"
             >
               {conflicts > 0 && (
-                <span className="text-2xs font-medium text-warning">
-                  {conflicts === 1 ? '1 conflict' : `${conflicts} conflicts`}
-                </span>
+                <span className="text-2xs font-medium text-warning">{t('topbar.conflicts', { count: conflicts })}</span>
               )}
               {dirty > 0 && (
                 <span className="flex items-center gap-2" role="status">
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-fg" />
-                  {dirty === 1 ? '1 unsaved file' : `${dirty} unsaved files`}
+                  {t('topbar.unsavedFiles', { count: dirty })}
                 </span>
               )}
-              {created > 0 && <span className="text-2xs font-medium text-end">+{created} new</span>}
-              {removed > 0 && <span className="text-2xs font-medium text-error">−{removed} removed</span>}
+              {created > 0 && (
+                <span className="text-2xs font-medium text-end">+{t('topbar.newFiles', { count: created })}</span>
+              )}
+              {removed > 0 && (
+                <span className="text-2xs font-medium text-error">−{t('topbar.removedFiles', { count: removed })}</span>
+              )}
               <ChevronDown className="size-3 text-fg-3" aria-hidden="true" />
             </button>
           </Popover.Trigger>
@@ -172,7 +183,7 @@ function SaveState() {
             loading={saving}
             trailing={<Kbd keys="mod+s" className="ml-0.5" />}
           >
-            Save
+            {common('action.save')}
           </Button>
         </Tooltip>
       )}
@@ -181,23 +192,26 @@ function SaveState() {
 }
 
 function tooltip(created: number, removed: number): string {
+  const t = getT('app');
+  const files = getT('common');
   const parts = [
-    created && `create ${created === 1 ? '1 file' : `${created} files`}`,
-    removed && `remove ${removed === 1 ? '1 file' : `${removed} files`}`
+    created ? t('topbar.saveHintCreate', { files: files('count.files', { count: created }) }) : '',
+    removed ? t('topbar.saveHintRemove', { files: files('count.files', { count: removed }) }) : ''
   ].filter(Boolean);
-  return parts.length ? `Save every changed file, ${parts.join(' and ')}` : 'Save every changed file';
+  return parts.length ? t('topbar.saveHintWith', { parts: formatList(parts) }) : t('topbar.saveHint');
 }
 
 export function TopBar() {
   const route = useRoute();
   const project = useProject();
+  const t = useT('app');
   const testCase = useTestCrumb(
     route.name === 'tests' ? route.file : undefined,
     route.name === 'tests' ? route.case : undefined
   );
   return (
     <div className={cn('flex h-(--rs-topbar-height) shrink-0 items-center gap-4 border-b border-line px-5')}>
-      <Breadcrumbs items={crumbs(route, project.data?.name ?? 'Project', testCase)} className="flex-1" />
+      <Breadcrumbs items={crumbs(route, project.data?.name ?? t('topbar.project'), testCase)} className="flex-1" />
       <ConnectionState />
       <SaveState />
     </div>

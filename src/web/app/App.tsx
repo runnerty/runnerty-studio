@@ -30,6 +30,7 @@ import { RunsPage, RunDetailPage } from '../features/run/index.ts';
 import { WatchPage } from '../features/watch/index.ts';
 import { TestsPage } from '../features/tests/index.ts';
 import { NotFoundPage } from '../features/project/NotFoundPage.tsx';
+import { useLanguage } from '../i18n/index.ts';
 
 const KitPage = lazy(() => import('../features/kit/KitPage.tsx'));
 
@@ -123,6 +124,10 @@ function Gate() {
 }
 
 export function App() {
+  // A change of language renders the whole tree again (what is not memoised), so text that reads the language
+  // while rendering (lib/format.ts, getT, pages not translated yet) follows it at once. Memoised components use
+  // `useT` / `useLanguage` themselves.
+  useLanguage();
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={350}>

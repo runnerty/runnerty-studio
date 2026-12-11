@@ -4,8 +4,10 @@
  *
  * A key is written `mod+shift+z` (`mod` is ⌘ on Apple, Ctrl elsewhere), with the key as `KeyboardEvent.key` in
  * lower case (`arrowup`, `f10`, `contextmenu`, `?`). Single-key shortcuts only work where they are listed (the
- * canvas has the focus) and never while typing in a field.
+ * canvas has the focus) and never while typing in a field. What each one does is the message `shortcut.<id>` of the
+ * `app` namespace (`shortcutLabel`): a shortcut without its message fails `tsc`.
  */
+import { getT } from '../i18n/index.ts';
 
 export type ShortcutScope = 'Everywhere' | 'Canvas' | 'Text editors';
 
@@ -13,80 +15,53 @@ export interface Shortcut {
   id: string;
   /** Alternatives: any of them does it. */
   keys: string[];
-  label: string;
   scope: ShortcutScope;
 }
 
 export const SHORTCUTS = [
-  { id: 'palette', keys: ['mod+k'], label: 'Search chains, processes, pages and commands', scope: 'Everywhere' },
-  { id: 'save', keys: ['mod+s'], label: 'Save every changed file', scope: 'Everywhere' },
-  { id: 'undo', keys: ['mod+z'], label: 'Undo (outside text fields)', scope: 'Everywhere' },
-  { id: 'redo', keys: ['mod+shift+z', 'mod+y'], label: 'Redo (outside text fields)', scope: 'Everywhere' },
-  { id: 'shortcuts', keys: ['?'], label: 'Show the keyboard shortcuts', scope: 'Everywhere' },
-  { id: 'canvas.next', keys: ['arrowright'], label: 'Next block: one that waits for this one', scope: 'Canvas' },
-  { id: 'canvas.previous', keys: ['arrowleft'], label: 'Previous block: one this one waits for', scope: 'Canvas' },
-  {
-    id: 'canvas.sibling-down',
-    keys: ['arrowdown'],
-    label: 'Next sibling (same dependencies), or the next block in the list',
-    scope: 'Canvas'
-  },
-  {
-    id: 'canvas.sibling-up',
-    keys: ['arrowup'],
-    label: 'Previous sibling, or the previous block in the list',
-    scope: 'Canvas'
-  },
-  { id: 'canvas.start', keys: ['home'], label: 'Go to Start', scope: 'Canvas' },
-  { id: 'canvas.last', keys: ['end'], label: 'Go to the last block', scope: 'Canvas' },
+  { id: 'palette', keys: ['mod+k'], scope: 'Everywhere' },
+  { id: 'save', keys: ['mod+s'], scope: 'Everywhere' },
+  { id: 'undo', keys: ['mod+z'], scope: 'Everywhere' },
+  { id: 'redo', keys: ['mod+shift+z', 'mod+y'], scope: 'Everywhere' },
+  { id: 'shortcuts', keys: ['?'], scope: 'Everywhere' },
+  { id: 'canvas.next', keys: ['arrowright'], scope: 'Canvas' },
+  { id: 'canvas.previous', keys: ['arrowleft'], scope: 'Canvas' },
+  { id: 'canvas.sibling-down', keys: ['arrowdown'], scope: 'Canvas' },
+  { id: 'canvas.sibling-up', keys: ['arrowup'], scope: 'Canvas' },
+  { id: 'canvas.start', keys: ['home'], scope: 'Canvas' },
+  { id: 'canvas.last', keys: ['end'], scope: 'Canvas' },
   {
     id: 'canvas.extend',
     keys: ['shift+arrowright', 'shift+arrowleft', 'shift+arrowdown', 'shift+arrowup'],
-    label: 'Add the next block to the selection',
     scope: 'Canvas'
   },
-  { id: 'canvas.inspect', keys: ['enter'], label: 'Edit the block or link in the inspector', scope: 'Canvas' },
-  {
-    id: 'canvas.menu',
-    keys: ['shift+f10', 'contextmenu'],
-    label: 'Actions of the block or link: add after, link to, conditions, wrap, move, delete',
-    scope: 'Canvas'
-  },
-  { id: 'canvas.add', keys: ['a'], label: 'Add a process after the block', scope: 'Canvas' },
-  { id: 'canvas.link', keys: ['l'], label: 'Link the block to another one (choose the target)', scope: 'Canvas' },
-  {
-    id: 'canvas.move-up',
-    keys: ['alt+arrowup'],
-    label: 'Move the step earlier (sequence) or the process up in the file',
-    scope: 'Canvas'
-  },
-  {
-    id: 'canvas.move-down',
-    keys: ['alt+arrowdown'],
-    label: 'Move the step later (sequence) or the process down in the file',
-    scope: 'Canvas'
-  },
-  {
-    id: 'canvas.delete',
-    keys: ['delete', 'backspace'],
-    label: 'Delete the block or link (asks first)',
-    scope: 'Canvas'
-  },
-  { id: 'canvas.escape', keys: ['escape'], label: 'Clear the selection; leave the link picker', scope: 'Canvas' },
-  { id: 'canvas.fit', keys: ['f'], label: 'Fit the graph in view', scope: 'Canvas' },
-  { id: 'canvas.dataflow', keys: ['d'], label: 'Show or hide the data flow', scope: 'Canvas' },
-  {
-    id: 'editor.leave',
-    keys: ['escape', 'tab'],
-    label: 'Leave a code editor: Escape, then Tab (Tab alone indents)',
-    scope: 'Text editors'
-  },
-  { id: 'editor.inspector-back', keys: ['escape'], label: 'From the inspector, back to the block', scope: 'Canvas' }
+  { id: 'canvas.inspect', keys: ['enter'], scope: 'Canvas' },
+  { id: 'canvas.menu', keys: ['shift+f10', 'contextmenu'], scope: 'Canvas' },
+  { id: 'canvas.add', keys: ['a'], scope: 'Canvas' },
+  { id: 'canvas.link', keys: ['l'], scope: 'Canvas' },
+  { id: 'canvas.move-up', keys: ['alt+arrowup'], scope: 'Canvas' },
+  { id: 'canvas.move-down', keys: ['alt+arrowdown'], scope: 'Canvas' },
+  { id: 'canvas.delete', keys: ['delete', 'backspace'], scope: 'Canvas' },
+  { id: 'canvas.escape', keys: ['escape'], scope: 'Canvas' },
+  { id: 'canvas.fit', keys: ['f'], scope: 'Canvas' },
+  { id: 'canvas.dataflow', keys: ['d'], scope: 'Canvas' },
+  { id: 'editor.leave', keys: ['escape', 'tab'], scope: 'Text editors' },
+  { id: 'editor.inspector-back', keys: ['escape'], scope: 'Canvas' }
 ] as const satisfies readonly Shortcut[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
 
 const byId = new Map<string, Shortcut>(SHORTCUTS.map(s => [s.id, s]));
+
+/** What a shortcut does, in the active language. */
+export function shortcutLabel(id: ShortcutId): string {
+  return getT('app')(`shortcut.${id}`);
+}
+
+/** The heading of a scope in the shortcuts dialog. */
+export function shortcutScopeLabel(scope: ShortcutScope): string {
+  return getT('app')(`shortcuts.scope.${scope}`);
+}
 
 /** The keys of a shortcut, for a hint (`<Kbd keys={keysOf('save')} />`): the first alternative. */
 export function keysOf(id: ShortcutId): string {

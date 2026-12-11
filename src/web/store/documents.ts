@@ -13,6 +13,9 @@ import { create } from 'zustand';
 import type { Diagnostic, DraftFile, FileDoc, FileKind, SaveFile, SaveResult } from '../../shared/api.ts';
 import { api, ApiError, errorMessage } from '../client/client.ts';
 import { toast } from '../ui/Toast.tsx';
+import { formatList, getT } from '../i18n/index.ts';
+
+const t = getT('store');
 
 // ───────────────────────────── Types ─────────────────────────────
 
@@ -244,10 +247,6 @@ function shortName(fileId: string): string {
   return fileId.split('/').pop() ?? fileId;
 }
 
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 // ───────────────────────────── The store ─────────────────────────────
 
 export const useDocuments = create<DocumentsState>((set, get) => {
@@ -422,10 +421,20 @@ export const useDocuments = create<DocumentsState>((set, get) => {
     }
     commitFiles(f, {}, true);
     if (reloaded.length === 1)
-      toast({ title: `${shortName(reloaded[0])} reloaded from disk`, description: 'It changed outside the Studio.' });
+      toast({
+        title: t('reloaded.one', { file: shortName(reloaded[0]) }),
+        description: t('reloaded.oneDescription')
+      });
     else if (reloaded.length > 1)
-      toast({ title: `${reloaded.length} files reloaded from disk`, description: 'They changed outside the Studio.' });
-    if (gone.length) toast({ title: `${gone.map(shortName).join(', ')} removed from disk`, tone: 'warning' });
+      toast({
+        title: t('reloaded.many', { count: reloaded.length }),
+        description: t('reloaded.manyDescription')
+      });
+    if (gone.length)
+      toast({
+        title: t('removedFromDisk', { count: gone.length, files: formatList(gone.map(shortName)) }),
+        tone: 'warning'
+      });
     scheduleValidation(50);
   }
 
@@ -443,8 +452,11 @@ export const useDocuments = create<DocumentsState>((set, get) => {
     const unresolved = pending.filter(p => p.conflict);
     if (unresolved.length) {
       toast({
-        title: 'Resolve the conflict first',
-        description: `${unresolved.map(p => shortName(p.id)).join(', ')} changed on disk while you edited it.`,
+        title: t('resolveFirst.title'),
+        description: t('resolveFirst.description', {
+          count: unresolved.length,
+          files: formatList(unresolved.map(p => shortName(p.id)))
+        }),
         tone: 'warning'
       });
       return 'blocked';
@@ -460,7 +472,7 @@ export const useDocuments = create<DocumentsState>((set, get) => {
     } catch (error) {
       set({ saving: false });
       if (!(error instanceof ApiError && error.status === 401)) {
-        toast({ title: 'Could not save', description: errorMessage(error), tone: 'error' });
+        toast({ title: t('saveError.title'), description: errorMessage(error), tone: 'error' });
       }
       flushQueuedEvents();
       return 'error';
@@ -513,16 +525,16 @@ export const useDocuments = create<DocumentsState>((set, get) => {
       const createdCount = files.filter(x => x.baseHash === null).length;
       const total = files.length + removedIds.length;
       const details = [
-        createdCount ? `${plural(createdCount, 'file')} created` : '',
-        removedIds.length ? `${plural(removedIds.length, 'file')} removed` : ''
+        createdCount ? t('saved.created', { count: createdCount }) : '',
+        removedIds.length ? t('saved.removed', { count: removedIds.length }) : ''
       ].filter(Boolean);
       toast({
         title:
           total === 1
             ? files.length
-              ? `Saved ${shortName(files[0].id)}`
-              : `Removed ${shortName(removedIds[0])}`
-            : `Saved ${total} files`,
+              ? t('saved.file', { file: shortName(files[0].id) })
+              : t('saved.removedFile', { file: shortName(removedIds[0]) })
+            : t('saved.files', { count: total }),
         description: details.length && total > 1 ? details.join(', ') : undefined,
         tone: 'success'
       });
@@ -578,8 +590,11 @@ export const useDocuments = create<DocumentsState>((set, get) => {
         return doSave(force); // only removals of files that were gone already: save the rest
       }
       toast({
-        title: 'Nothing was saved',
-        description: `${result.conflicts.map(c => shortName(c.id)).join(', ')} changed on disk since you started editing.`,
+        title: t('conflictOnSave.title'),
+        description: t('conflictOnSave.description', {
+          count: result.conflicts.length,
+          files: formatList(result.conflicts.map(c => shortName(c.id)))
+        }),
         tone: 'warning'
       });
       flushQueuedEvents();
@@ -588,10 +603,10 @@ export const useDocuments = create<DocumentsState>((set, get) => {
 
     set({ saving: false });
     toast({
-      title: 'Save failed',
+      title: t('saveFailed.title'),
       description: result.restored
-        ? `${result.error} Every file was restored as it was before saving.`
-        : `${result.error} The project could not be restored: check the files on disk.`,
+        ? t('saveFailed.restored', { error: result.error })
+        : t('saveFailed.notRestored', { error: result.error }),
       tone: 'error'
     });
     flushQueuedEvents();
@@ -695,7 +710,7 @@ export const useDocuments = create<DocumentsState>((set, get) => {
             after: current === 'new' ? null : state.docs[fileId].text
           }
         ],
-        { label: `Revert ${shortName(fileId)}` }
+        { label: t('history.revert', { file: shortName(fileId) }) }
       );
     },
 

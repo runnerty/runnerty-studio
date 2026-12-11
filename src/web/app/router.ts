@@ -4,6 +4,7 @@
  * use plain anchors (and keep open-in-new-tab, middle click and modifiers working as the browser does them).
  */
 import { useSyncExternalStore } from 'react';
+import { getT } from '../i18n/index.ts';
 
 export type Route =
   | { name: 'overview' }
@@ -232,15 +233,16 @@ export function pageKey(route: Route): string {
 
 /** The area of a detail page, for the document title (`ORDERS_PIPELINE · Chain · Runnerty Studio`). */
 export function pageArea(route: Route): string | null {
+  const t = getT('app');
   switch (route.name) {
     case 'chain':
-      return 'Chain';
+      return t('area.chain');
     case 'run':
-      return 'Run';
+      return t('area.run');
     case 'firing':
-      return 'Scheduler';
+      return t('area.scheduler');
     case 'tests':
-      return route.file ? 'Test case' : null;
+      return route.file ? t('area.testCase') : null;
     default:
       return null;
   }

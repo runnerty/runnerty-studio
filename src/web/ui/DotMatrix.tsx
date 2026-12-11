@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { cn } from './cn.ts';
 import { seriesFill } from './Stats.tsx';
 import type { SeriesTone } from './Stats.tsx';
+import { useT } from '../i18n/index.ts';
 
 export interface DotMatrixDatum {
   label: string;
@@ -191,6 +192,7 @@ export function DotGrid({
   cellTitle?: (column: number, row: number, value: number | null) => string;
 }) {
   const id = useId();
+  const t = useT('ui');
   const rows = Math.max(0, ...columns.map(c => c.cells.length));
   const max = Math.max(1, ...columns.flatMap(c => c.cells.map(v => v ?? 0)));
   const step = dot + gap;
@@ -258,12 +260,12 @@ export function DotGrid({
       <ul className="sr-only">
         {columns.map((column, c) => (
           <li key={c}>
-            {column.label || `Column ${c + 1}`}:{' '}
+            {column.label || t('matrix.column', { number: c + 1 })}:{' '}
             {column.cells
               .map((v, r) =>
                 cellTitle
                   ? cellTitle(c, r, v)
-                  : `${rowLabels?.[r] || `row ${r + 1}`} ${v === null ? 'no data' : String(v)}`
+                  : `${rowLabels?.[r] || t('matrix.row', { number: r + 1 })} ${v === null ? t('matrix.noData') : String(v)}`
               )
               .join('; ')}
           </li>

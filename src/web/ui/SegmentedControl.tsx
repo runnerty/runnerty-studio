@@ -8,6 +8,8 @@ export interface SegmentOption<T extends string> {
   disabled?: boolean;
   /** Accessible name when the label is only an icon. */
   ariaLabel?: string;
+  /** The language of the option's name, when it is not the page's (a language named in its own: `es`). */
+  lang?: string;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -52,6 +54,7 @@ export function SegmentedControl<T extends string>({
           value={option.value}
           disabled={option.disabled}
           aria-label={option.ariaLabel}
+          lang={option.lang}
           className={cn(
             'inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium text-fg-2 transition-colors duration-(--rs-fast)',
             'hover:text-fg disabled:opacity-40 [&_svg]:size-3.5',

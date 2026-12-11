@@ -4,20 +4,24 @@ import type { Tone } from '../ui/index.ts';
 import { useDocuments, usePendingFiles } from '../store/documents.ts';
 import type { PendingFile } from '../store/documents.ts';
 import { LevelIcon, diagnosticWhere } from './diagnostics.tsx';
+import { getT, useT } from '../i18n/index.ts';
 
-const stateLook: Record<PendingFile['state'], { label: string; tone: Tone; icon: typeof FilePen; className: string }> =
-  {
-    modified: { label: 'modified', tone: 'neutral', icon: FilePen, className: 'text-fg-3' },
-    new: { label: 'new', tone: 'success', icon: FilePlus, className: 'text-end' },
-    removed: { label: 'removed', tone: 'error', icon: FileMinus, className: 'text-error' }
-  };
+const stateLook = {
+  modified: { label: 'file.modified', tone: 'neutral', icon: FilePen, className: 'text-fg-3' },
+  new: { label: 'file.new', tone: 'success', icon: FilePlus, className: 'text-end' },
+  removed: { label: 'file.removed', tone: 'error', icon: FileMinus, className: 'text-error' }
+} as const satisfies Record<
+  PendingFile['state'],
+  { label: string; tone: Tone; icon: typeof FilePen; className: string }
+>;
 
-/** "2 modified, 1 new, 1 removed" of a list of pending files. */
+/** "2 modified, 1 new, 1 removed" of a list of pending files, in the active language. */
 export function pendingSummary(files: PendingFile[]): string {
+  const t = getT('app');
   const count = (state: PendingFile['state']) => files.filter(f => f.state === state).length;
   return (['modified', 'new', 'removed'] as const)
     .filter(state => count(state) > 0)
-    .map(state => `${count(state)} ${state}`)
+    .map(state => t(`pending.${state}`, { count: count(state) }))
     .join(', ');
 }
 
@@ -35,9 +39,11 @@ export function PendingFileList({
   className?: string;
 }) {
   const revert = useDocuments(s => s.revert);
+  const t = useT('app');
+  const common = useT('common');
   return (
     <ul
-      aria-label="Unsaved files"
+      aria-label={t('pending.label')}
       className={cn('flex flex-col divide-y divide-line rounded-control border border-line bg-tile', className)}
     >
       {files.map(file => {
@@ -55,12 +61,14 @@ export function PendingFileList({
             >
               {file.id}
             </span>
-            {file.conflict && <Badge tone="warning">conflict</Badge>}
-            <Badge tone={look.tone}>{look.label}</Badge>
+            {file.conflict && <Badge tone="warning">{t('pending.conflict')}</Badge>}
+            <Badge tone={look.tone}>{common(look.label)}</Badge>
             {revertable && (
               <IconButton
                 size="sm"
-                label={file.state === 'new' ? `Drop ${file.id}` : `Revert ${file.id}`}
+                label={
+                  file.state === 'new' ? t('pending.drop', { file: file.id }) : t('pending.revert', { file: file.id })
+                }
                 icon={<Undo2 />}
                 onClick={() => revert(file.id)}
               />
@@ -84,21 +92,22 @@ export function SaveReviewDialog() {
   const pending = usePendingFiles();
   const errors = review?.newErrors ?? [];
   const structural = pending.some(f => f.state !== 'modified');
+  const t = useT('app');
   return (
     <Dialog
       open={Boolean(review)}
       onOpenChange={open => !open && dismiss()}
       icon={<TriangleAlert />}
       tone="warning"
-      title={errors.length === 1 ? 'This change brings a new error' : `This change brings ${errors.length} new errors`}
-      description="runnerty validate rejects what you are about to save. Runnerty may refuse to start with it."
+      title={t('review.title', { count: errors.length })}
+      description={t('review.description')}
       footer={
         <>
           <Button onClick={dismiss} autoFocus>
-            Keep editing
+            {t('review.keepEditing')}
           </Button>
           <Button variant="danger" loading={saving} onClick={() => void saveAnyway()}>
-            Save anyway
+            {t('review.saveAnyway')}
           </Button>
         </>
       }
@@ -123,7 +132,7 @@ export function SaveReviewDialog() {
       {pending.length > 0 && (
         <div className="mt-4 flex flex-col gap-1.5">
           <p className="text-2xs font-medium text-fg-3">
-            {structural ? 'Saving anyway writes, creates and removes' : 'Saving anyway writes'}
+            {structural ? t('review.writesCreatesRemoves') : t('review.writes')}
             {' · '}
             {pendingSummary(pending)}
           </p>

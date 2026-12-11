@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { getT } from '../i18n/index.ts';
 
 /**
  * The colour theme: System (the default: follows `prefers-color-scheme`, live), Light or Dark. The choice is kept in
@@ -14,7 +15,10 @@ export type ResolvedTheme = 'light' | 'dark';
 /** Also read by public/theme.js: keep the two in step. */
 export const THEME_KEY = 'studio.theme';
 
-export const THEME_LABEL: Record<ThemeSetting, string> = { system: 'System', light: 'Light', dark: 'Dark' };
+/** The name of a setting in the active language: System, Light, Dark. */
+export function themeLabel(setting: ThemeSetting): string {
+  return getT('app')(`theme.${setting}`);
+}
 
 function readSetting(): ThemeSetting {
   try {

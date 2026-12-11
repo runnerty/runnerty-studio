@@ -1,6 +1,7 @@
 import { useDocuments, hasUnsavedChanges } from './documents.ts';
 import { toast } from '../ui/Toast.tsx';
 import { inTextField, matches } from '../app/keymap.ts';
+import { getT } from '../i18n/index.ts';
 
 /**
  * ⌘S saves (everywhere, also inside fields: the browser's "save page" is never wanted). ⌘Z / ⇧⌘Z / ⌘Y undo and
@@ -19,11 +20,11 @@ export function installEditorShortcuts(): () => void {
     if (matches('undo', event)) {
       event.preventDefault();
       const entry = useDocuments.getState().undo();
-      if (entry) toast({ title: `Undo: ${entry.label}`, duration: 1800 });
+      if (entry) toast({ title: getT('store')('history.undo', { action: entry.label }), duration: 1800 });
     } else if (matches('redo', event)) {
       event.preventDefault();
       const entry = useDocuments.getState().redo();
-      if (entry) toast({ title: `Redo: ${entry.label}`, duration: 1800 });
+      if (entry) toast({ title: getT('store')('history.redo', { action: entry.label }), duration: 1800 });
     }
   };
   const onBeforeUnload = (event: BeforeUnloadEvent) => {

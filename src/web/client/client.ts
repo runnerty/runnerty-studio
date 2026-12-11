@@ -24,16 +24,42 @@ import type {
   ValidateResult
 } from '../../shared/api.ts';
 import { useConnection } from './connection.ts';
+import { getLanguage, getT, translate } from '../i18n/index.ts';
 
-/** An answer of the server that is not 2xx: `{ error, code? }` of the contract, with the HTTP status. */
+/** The client's own errors (no answer, an answer that is not JSON…): a message of the `client` namespace. */
+type ClientMessage =
+  { key: 'error.network' | 'error.session' } | { key: 'error.badAnswer' | 'error.failed'; status: number };
+
+/**
+ * An answer of the server that is not 2xx: `{ error, code? }` of the contract, with the HTTP status.
+ *
+ * `message` is in the active language, read when it is read: the client's own errors are messages of the `client`
+ * namespace; a server error with a known `code` is its translation (`code.<code>`), and in English, or with a code
+ * the client does not know, it is the server's own text. `serverMessage` is always the server's text.
+ */
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
-  constructor(status: number, message: string, code?: string) {
+  readonly serverMessage: string;
+  readonly #own?: ClientMessage;
+  constructor(status: number, message: string, code?: string, own?: ClientMessage) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.serverMessage = message;
+    this.#own = own;
+    Object.defineProperty(this, 'message', { get: () => this.#localized(), configurable: true });
+  }
+
+  #localized(): string {
+    const t = getT('client');
+    const own = this.#own;
+    if (own) return 'status' in own ? t(own.key, { status: own.status }) : t(own.key);
+    const key = `code.${this.code}`;
+    const language = getLanguage();
+    if (language === 'en' || !this.code || !t.has(key)) return this.serverMessage;
+    return translate(language, 'client', key, { detail: this.serverMessage });
   }
 }
 
@@ -58,11 +84,11 @@ export async function request<T>(method: Method, path: string, body?: unknown, s
     });
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error;
-    throw new ApiError(0, 'The Studio server cannot be reached.');
+    throw new ApiError(0, 'The Studio server cannot be reached.', undefined, { key: 'error.network' });
   }
   if (response.status === 401) {
     useConnection.getState().setSession('expired');
-    throw new ApiError(401, 'Session expired', 'session');
+    throw new ApiError(401, 'Session expired', 'session', { key: 'error.session' });
   }
   if (response.status === 204) return undefined as T;
   const text = await response.text();
@@ -71,12 +97,20 @@ export async function request<T>(method: Method, path: string, body?: unknown, s
     try {
       data = JSON.parse(text);
     } catch {
-      throw new ApiError(response.status, `Unexpected answer from the server (${response.status}).`);
+      throw new ApiError(response.status, `Unexpected answer from the server (${response.status}).`, undefined, {
+        key: 'error.badAnswer',
+        status: response.status
+      });
     }
   }
   if (!response.ok) {
     const err = (data ?? {}) as { error?: string; code?: string };
-    throw new ApiError(response.status, err.error ?? `Request failed (${response.status}).`, err.code);
+    throw err.error
+      ? new ApiError(response.status, err.error, err.code)
+      : new ApiError(response.status, `Request failed (${response.status}).`, err.code, {
+          key: 'error.failed',
+          status: response.status
+        });
   }
   return data as T;
 }

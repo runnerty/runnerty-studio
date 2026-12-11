@@ -29,6 +29,7 @@ import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { tags as t } from '@lezer/highlight';
 import { useTheme } from '../lib/theme.ts';
 import { cn } from './cn.ts';
+import { useT } from '../i18n/index.ts';
 
 /** A mark in the text: a diagnostic of `runnerty validate` located in this file. Offsets are UTF-16 positions. */
 export interface EditorMarker {
@@ -276,6 +277,7 @@ export function CodeEditor({
   const editable = useRef(new Compartment());
   const attributes = useRef(new Compartment());
   const hintId = `${useId()}-keys`;
+  const t = useT('ui');
   const describedByAll = [describedBy, hintId].filter(Boolean).join(' ');
   const attrs = useRef({ label, describedBy: describedByAll, invalid, readOnly });
   attrs.current = { label, describedBy: describedByAll, invalid, readOnly };
@@ -412,9 +414,7 @@ export function CodeEditor({
         className={cn('h-full min-h-0 overflow-hidden', readOnly && '[&_.cm-content]:opacity-80', className)}
       />
       <span id={hintId} hidden>
-        {readOnly
-          ? 'Read only.'
-          : 'Tab indents. To leave the editor with the keyboard, press Escape, then Tab or Shift+Tab.'}
+        {readOnly ? t('editor.readOnly') : t('editor.hint')}
       </span>
     </>
   );

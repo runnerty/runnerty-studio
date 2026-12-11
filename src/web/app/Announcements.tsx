@@ -7,6 +7,26 @@
 import { useEffect } from 'react';
 import { announce } from '../ui/announce.tsx';
 import { useDocuments } from '../store/documents.ts';
+import { getT } from '../i18n/index.ts';
+
+const t = getT('app');
+const common = getT('common');
+
+/** `Validation: 3 problems (1 error, 2 other)`, in the active language. */
+export function validationSummary(total: number, errors: number): string {
+  if (total === 0) return t('validation.clean');
+  const problems = common('count.problems', { count: total });
+  if (!errors) return t('validation.result', { problems });
+  const others = total - errors;
+  const errorText = common('count.errors', { count: errors });
+  return others
+    ? t('validation.resultWithErrorsAndOthers', {
+        problems,
+        errors: errorText,
+        others: t('validation.others', { count: others })
+      })
+    : t('validation.resultWithErrors', { problems, errors: errorText });
+}
 
 export function Announcements() {
   useEffect(() => {
@@ -15,26 +35,22 @@ export function Announcements() {
       const v = state.validation;
       if (v.status === previous.validation.status && v.diagnostics === previous.validation.diagnostics) return;
       if (v.status === 'failed' && previous.validation.status !== 'failed') {
-        announce('Validation could not run');
+        announce(t('validation.failed'));
         said = null;
         return;
       }
       if (v.status !== 'ok') return;
       const errors = v.diagnostics.filter(d => d.level === 'error').length;
-      const others = v.diagnostics.length - errors;
-      const text =
-        v.diagnostics.length === 0
-          ? 'Validation: no problems'
-          : `Validation: ${v.diagnostics.length} problem${v.diagnostics.length === 1 ? '' : 's'}` +
-            (errors ? ` (${errors} error${errors === 1 ? '' : 's'}${others ? `, ${others} other` : ''})` : '');
+      // The counts, not the text: a change of language is no news.
+      const counts = `${v.diagnostics.length}|${errors}`;
       // The first result after loading is not news; later, only a change of the count is.
       if (said === null) {
-        said = text;
+        said = counts;
         return;
       }
-      if (text === said) return;
-      said = text;
-      announce(text);
+      if (counts === said) return;
+      said = counts;
+      announce(validationSummary(v.diagnostics.length, errors));
     });
   }, []);
   return null;

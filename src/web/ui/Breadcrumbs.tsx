@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from './cn.ts';
+import { useT } from '../i18n/index.ts';
 
 export interface Crumb {
   label: ReactNode;
@@ -11,8 +12,9 @@ export interface Crumb {
 }
 
 export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: string }) {
+  const t = useT('ui');
   return (
-    <nav aria-label="Breadcrumb" className={cn('min-w-0', className)}>
+    <nav aria-label={t('breadcrumbs.label')} className={cn('min-w-0', className)}>
       <ol className="flex min-w-0 items-center gap-1.5 text-xs">
         {items.map((item, i) => {
           const last = i === items.length - 1;

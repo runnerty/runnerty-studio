@@ -1,12 +1,17 @@
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
 import type { Diagnostic, DiagnosticLevel } from '../../shared/api.ts';
 import { cn } from '../ui/index.ts';
+import { getT, useLanguage } from '../i18n/index.ts';
 
-export const levelLabel: Record<DiagnosticLevel, string> = { error: 'Error', warning: 'Warning', info: 'Info' };
+/** The name of a diagnostic level in the active language: Error, Warning, Info / Error, Aviso, Info. */
+export function levelLabel(level: DiagnosticLevel): string {
+  return getT('common')(`level.${level}`);
+}
 
 /** The icon of a diagnostic level, coloured, with its accessible name. */
 export function LevelIcon({ level, className }: { level: DiagnosticLevel; className?: string }) {
-  const props = { role: 'img', 'aria-label': levelLabel[level], className: cn('size-3.5 shrink-0', className) };
+  useLanguage();
+  const props = { role: 'img', 'aria-label': levelLabel(level), className: cn('size-3.5 shrink-0', className) };
   if (level === 'error') return <CircleAlert {...props} className={cn(props.className, 'text-error')} />;
   if (level === 'warning') return <TriangleAlert {...props} className={cn(props.className, 'text-warning')} />;
   return <Info {...props} className={cn(props.className, 'text-info')} />;

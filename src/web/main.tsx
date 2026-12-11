@@ -2,8 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 import { startTheme } from './lib/theme.ts';
+import { startLanguage } from './lib/language.ts';
 
 startTheme();
+startLanguage();
 
 async function boot(): Promise<void> {
   // The mock API answers /api in development and for screenshots; a production build drops this import.

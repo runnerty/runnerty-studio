@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { pageArea, pageKey, useRoute } from './router.ts';
+import { useLanguage } from '../i18n/index.ts';
 
 const APP = 'Runnerty Studio';
 
@@ -15,7 +16,11 @@ function heading(): HTMLElement | null {
 export function PageFocus() {
   const route = useRoute();
   const key = pageKey(route);
+  const language = useLanguage();
   const area = pageArea(route);
+  // Read by the title: a change of language renames the area without moving the focus.
+  const areaRef = useRef(area);
+  areaRef.current = area;
   const first = useRef(true);
 
   useEffect(() => {
@@ -26,7 +31,7 @@ export function PageFocus() {
     let observer: MutationObserver | undefined;
     const setTitle = () => {
       const text = heading()?.textContent?.trim();
-      document.title = text ? [text, area, APP].filter(Boolean).join(' · ') : APP;
+      document.title = text ? [text, areaRef.current, APP].filter(Boolean).join(' · ') : APP;
     };
     const place = () => {
       const h1 = heading();
@@ -57,7 +62,13 @@ export function PageFocus() {
       clearTimeout(timer);
       observer?.disconnect();
     };
-  }, [key, area]);
+  }, [key]);
+
+  // The language changed: the title again (the h1's own text change is seen by the observer above).
+  useEffect(() => {
+    const text = heading()?.textContent?.trim();
+    if (text) document.title = [text, areaRef.current, APP].filter(Boolean).join(' · ');
+  }, [language]);
 
   return null;
 }

@@ -4,6 +4,7 @@ import { Dialog as RDialog } from 'radix-ui';
 import { X } from 'lucide-react';
 import { EditorView } from '@codemirror/view';
 import { cn } from './cn.ts';
+import { useT } from '../i18n/index.ts';
 
 export interface DialogProps {
   open: boolean;
@@ -18,6 +19,11 @@ export interface DialogProps {
   hideClose?: boolean;
   icon?: ReactNode;
   tone?: 'neutral' | 'error' | 'warning';
+  /**
+   * The body has only text (no control) and may be taller than the dialog: it takes a Tab stop, so the keyboard can
+   * scroll it.
+   */
+  readOnlyBody?: boolean;
 }
 
 const widths = { sm: 'w-[400px]', md: 'w-[520px]', lg: 'w-[720px]' };
@@ -35,10 +41,12 @@ export function Dialog({
   children,
   size = 'md',
   hideClose,
+  readOnlyBody,
   icon,
   tone = 'neutral'
 }: DialogProps) {
   const opener = useRef<HTMLElement | null>(null);
+  const t = useT('ui');
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
@@ -92,14 +100,18 @@ export function Dialog({
             </div>
             {!hideClose && (
               <RDialog.Close
-                aria-label="Close"
+                aria-label={t('dialog.close')}
                 className="-mr-1.5 flex size-7 items-center justify-center rounded-control text-fg-3 hover:bg-tile hover:text-fg"
               >
                 <X className="size-4" />
               </RDialog.Close>
             )}
           </div>
-          {children && <div className="min-h-0 overflow-auto px-5 pb-4">{children}</div>}
+          {children && (
+            <div className="min-h-0 overflow-auto px-5 pb-4" tabIndex={readOnlyBody ? 0 : undefined}>
+              {children}
+            </div>
+          )}
           {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
         </RDialog.Content>
       </RDialog.Portal>
