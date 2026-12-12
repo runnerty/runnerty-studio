@@ -3,7 +3,7 @@
  * (20, up to the CLI's 100 with Show more), with what the list covers. It is a list from now, not a period.
  */
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, CalendarClock, Info, TriangleAlert } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, TriangleAlert } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -11,9 +11,9 @@ import {
   CardFooter,
   CardHeader,
   EmptyState,
+  InfoTip,
   SectionLabel,
-  Skeleton,
-  StatTile
+  Skeleton
 } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { useExplain } from '../../client/queries.ts';
@@ -48,12 +48,25 @@ function ScheduleCard({ chain, zone, highlighted }: { chain: ChainInfo; zone: Zo
   const atLimit = count >= limit;
   const fewer = data && occurrences.length < (data.requested ?? count) && scheduleTriggers.length === 1;
 
+  const explained = scheduleTriggers[0];
+  const about = (
+    <span className="flex flex-col gap-1.5">
+      {chain.name && <span className="font-medium text-fg">{chain.name}</span>}
+      {explained?.description && (
+        <span>
+          {t('list.explained')}: {explained.description}
+        </span>
+      )}
+      {explained?.durable_recovery && <span>{t('list.missedRecovered', { policy: explained.missed ?? '' })}</span>}
+    </span>
+  );
+
   return (
     <Card id={`schedule-${chain.id}`} className={highlighted ? 'border-accent-line' : undefined}>
       <CardHeader
         marker="accent"
         title={chain.id}
-        description={chain.name}
+        description={chain.name || explained ? about : undefined}
         actions={
           <>
             {chain.disabled && <Badge tone="warning">{t('list.disabled')}</Badge>}
@@ -68,30 +81,16 @@ function ScheduleCard({ chain, zone, highlighted }: { chain: ChainInfo; zone: Zo
           </>
         }
       />
-      <div className="grid grid-cols-2 gap-1.5 px-4 pb-3 lg:grid-cols-4">
-        <StatTile
-          label={t('list.rule')}
-          value={<span className="font-mono text-[12px]">{trigger?.rule ?? '—'}</span>}
-        />
-        <StatTile
-          label={t('list.timeZone')}
-          value={chainTz ?? t('list.serverTime')}
-          hint={chainTz ? zoneName(new Date(), chainTz) : undefined}
-        />
-        <StatTile
-          label={t('list.explained')}
-          value={
-            <span className="text-xs font-medium">
-              {scheduleTriggers[0]?.description ?? (explain.isLoading ? '…' : '—')}
-            </span>
-          }
-        />
-        <StatTile
-          label={t('list.missed')}
-          value={scheduleTriggers[0]?.missed ?? '—'}
-          hint={scheduleTriggers[0]?.durable_recovery ? t('list.recovered') : undefined}
-        />
-      </div>
+      <p className="-mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 pb-3 text-xs text-fg-3">
+        <span className="font-mono text-[12px] text-fg-2" title={t('list.rule')}>
+          {trigger?.rule ?? '—'}
+        </span>
+        <span title={t('list.timeZone')}>
+          {chainTz ?? t('list.serverTime')}
+          {chainTz && <span className="ml-1 text-2xs">{zoneName(new Date(), chainTz)}</span>}
+        </span>
+        {explained?.missed && <span>{t('list.missedPolicy', { policy: explained.missed })}</span>}
+      </p>
       {explain.isLoading && !data ? (
         <div className="flex flex-col gap-2 px-4 pb-4">
           {[0, 1, 2, 3, 4, 5].map(i => (
@@ -132,43 +131,28 @@ function ScheduleCard({ chain, zone, highlighted }: { chain: ChainInfo; zone: Zo
             />
           </div>
           <div className="flex flex-col gap-3 p-4">
-            {last && (
-              <p className="text-xs text-fg-2">
-                {t.rich('list.next', {
-                  shown: occurrences.length,
-                  until: dateTime(last.at, tz),
-                  b: text => <span className="font-semibold text-fg">{text}</span>,
-                  t: text => <span className="tabular font-medium text-fg">{text}</span>
-                })}
-              </p>
-            )}
-            <SectionLabel className="mb-0">{t('list.covers', { zone: tz ?? localTimeZone })}</SectionLabel>
+            <SectionLabel className="mb-0 flex items-center gap-1.5">
+              {t('list.covers', { zone: tz ?? localTimeZone })}
+              <InfoTip>{t('list.coversNote')}</InfoTip>
+            </SectionLabel>
             <CoverageGrid occurrences={occurrences} tz={tz} />
-            <p className="text-2xs leading-relaxed text-fg-3">{t('list.coversNote')}</p>
-            <div className="grid grid-cols-3 gap-1.5">
-              <StatTile label={t('list.shown')} value={occurrences.length} tone="accent" />
-              <StatTile label={t('list.skipped')} value={skipped} tone={skipped ? 'white' : 'muted'} />
-              <StatTile label={t('list.limit')} value={limit} tone="muted" />
-            </div>
           </div>
         </div>
       )}
       {last && (
         <CardFooter>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <Info className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">
-              {t.rich('list.next', {
-                shown: occurrences.length,
-                until: dateTime(last.at, tz),
-                b: text => <span className="font-medium text-fg-2">{text}</span>,
-                t: text => <span className="tabular font-medium text-fg-2">{text}</span>
-              })}
-              {tz && tz !== localTimeZone
-                ? ` ${t('list.untilLocal', { zone: zoneName(last.at, tz), local: dateTime(last.at) })}`
-                : ''}
-              {atLimit ? ` · ${t('list.atLimit')}` : fewer ? ` · ${t('list.every')}` : ''}
-            </span>
+          <span className="min-w-0 flex-1 truncate">
+            {t.rich('list.next', {
+              shown: occurrences.length,
+              until: dateTime(last.at, tz),
+              b: text => <span className="font-medium text-fg-2">{text}</span>,
+              t: text => <span className="tabular font-medium text-fg-2">{text}</span>
+            })}
+            {tz && tz !== localTimeZone
+              ? ` ${t('list.untilLocal', { zone: zoneName(last.at, tz), local: dateTime(last.at) })}`
+              : ''}
+            {skipped ? ` · ${t('list.skippedCount', { count: skipped })}` : ''}
+            {atLimit ? ` · ${t('list.atLimit')}` : fewer ? ` · ${t('list.every')}` : ''}
           </span>
           {!atLimit && !fewer && (
             <Button

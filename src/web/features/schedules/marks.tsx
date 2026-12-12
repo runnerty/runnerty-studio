@@ -54,9 +54,9 @@ export function OccurrenceMark({ tone, runs, size = 8 }: { tone: SeriesTone; run
   );
 }
 
-export function Legend({ items }: { items: { mark: ReactNode; label: string }[] }) {
+export function Legend({ items, className }: { items: { mark: ReactNode; label: string }[]; className?: string }) {
   return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-fg-3">
+    <ul className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-fg-3', className)}>
       {items.map(item => (
         <li key={item.label} className="flex items-center gap-1.5">
           {item.mark}

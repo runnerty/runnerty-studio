@@ -94,14 +94,9 @@ export function NotificationsEditor({
       },
       { label: t('rename.to', { from: event, to }) }
     );
-  const effective = shown.filter(event => events.includes(event) && effectiveList(own[event], inherited[event]) > 0);
 
   return (
-    <Section
-      title={heading}
-      path={path.join('.')}
-      description={shown.length > 0 ? t('notify.effective', { count: effective.length }) : undefined}
-    >
+    <Section title={heading} path={path.join('.')}>
       {notifications !== undefined && !isObject(notifications) && (
         <JsonWidget value={notifications} label={heading} onChange={next => set(path, next)} />
       )}
@@ -143,12 +138,6 @@ export function NotificationsEditor({
       )}
     </Section>
   );
-}
-
-/** How many notifications an event sends in the end. */
-function effectiveList(own: unknown, inherited: InheritedNotifications | undefined): number {
-  const list = own !== undefined ? own : inherited?.list;
-  return Array.isArray(list) ? list.length : list === undefined ? 0 : 1;
 }
 
 function valueIn(value: Record<string, unknown>, path: JsonPath): unknown {
@@ -211,11 +200,10 @@ function EventBlock({
           </span>
         ) : (
           known &&
-          own !== undefined && (
+          own !== undefined &&
+          inherited && (
             <span className="truncate text-2xs text-fg-3">
-              {inherited
-                ? t(inherited.from === 'chain' ? 'event.overridesChain' : 'event.overridesConfig')
-                : t('event.setHere')}
+              {t(inherited.from === 'chain' ? 'event.overridesChain' : 'event.overridesConfig')}
             </span>
           )
         )}

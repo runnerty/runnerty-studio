@@ -68,11 +68,14 @@ export function EnvValueField({
   autoFocus,
   onSaved,
   onCancel,
+  note,
   className
 }: {
   name: string;
   /** The env file, for the field's description. */
   file: string;
+  /** Show what saving does (written at once, never shown again) under the field, not only to screen readers. */
+  note?: boolean;
   autoFocus?: boolean;
   onSaved?: () => void;
   onCancel?: () => void;
@@ -148,7 +151,7 @@ export function EnvValueField({
       </div>
       <p
         id={`${id}-note`}
-        className={cn('text-2xs', error ? 'text-error' : 'sr-only')}
+        className={cn('text-2xs', error ? 'text-error' : note ? 'text-fg-3' : 'sr-only')}
         role={error ? 'alert' : undefined}
       >
         {error ?? t('env.field.description', { file })}
@@ -165,13 +168,16 @@ export function EnvValueCell({
   name,
   state,
   file,
-  autoFocus
+  autoFocus,
+  explain
 }: {
   name: string;
   state: EnvState;
   file: string;
   /** Focus the field when it shows first. */
   autoFocus?: boolean;
+  /** Say what saving does under the field when a value is being changed. */
+  explain?: boolean;
 }) {
   const t = useT('project');
   const [editing, setEditing] = useState(false);
@@ -190,6 +196,7 @@ export function EnvValueCell({
         name={name}
         file={file}
         autoFocus={editing || autoFocus}
+        note={explain && editing}
         onSaved={() => {
           focusChange.current = true;
           setEditing(false);

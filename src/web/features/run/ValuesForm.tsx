@@ -11,7 +11,17 @@ import { FolderLock, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ChainRead, ChainReads, ValueSet, ValueSetList } from '../../../shared/api.ts';
 import { api, errorMessage } from '../../client/client.ts';
 import { useDocuments } from '../../store/documents.ts';
-import { Button, CodeEditor, IconButton, Input, SegmentedControl, Select, Skeleton, cn } from '../../ui/index.ts';
+import {
+  Button,
+  CodeEditor,
+  IconButton,
+  InfoTip,
+  Input,
+  SegmentedControl,
+  Select,
+  Skeleton,
+  cn
+} from '../../ui/index.ts';
 import { announce } from '../../ui/announce.tsx';
 import { useT } from '../../i18n/index.ts';
 import {
@@ -175,11 +185,25 @@ function JsonBox({
 }
 
 /** The heading of an editor of values: its label, the Form / JSON switch. */
-function EditorHeader({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+function EditorHeader({
+  id,
+  label,
+  info,
+  children
+}: {
+  id: string;
+  label: string;
+  /** What the values are, behind an ⓘ next to the label. */
+  info?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span id={id} className="text-xs font-medium text-fg-2">
-        {label}
+      <span className="flex items-center gap-1.5">
+        <span id={id} className="text-xs font-medium text-fg-2">
+          {label}
+        </span>
+        {info && <InfoTip label={label}>{info}</InfoTip>}
       </span>
       {children}
     </div>
@@ -254,7 +278,7 @@ export function CustomValuesEditor({
   const missing = values ? missingRequired(values, list) : [];
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2">
-      <EditorHeader id={titleId} label={t('dialog.values')}>
+      <EditorHeader id={titleId} label={t('dialog.values')} info={t('dialog.values.hint')}>
         <ViewToggle label={t('values.view.custom')} view={view} onView={onView} formDisabled={values === null} />
       </EditorHeader>
       {view === 'json' ? (
@@ -266,7 +290,8 @@ export function CustomValuesEditor({
             invalid={Boolean(error)}
             describedBy={hintId}
           />
-          <p id={hintId} className={cn('text-2xs', error ? 'text-error' : 'text-fg-3')}>
+          {/* The hint is behind the ⓘ of the header; a screen reader still hears it with the editor. */}
+          <p id={hintId} className={error ? 'text-2xs text-error' : 'sr-only'}>
             {error ?? t('dialog.values.hint')}
           </p>
         </>
@@ -306,7 +331,6 @@ export function CustomValuesEditor({
               {t('values.missingRequired', { count: missing.length, names: missing.join(', ') })}
             </p>
           )}
-          <p className="text-2xs text-fg-3">{t('values.dataNote')}</p>
           <details className="group" open={Object.keys(otherValues(values, list)).length > 0 || undefined}>
             <summary className="cursor-pointer list-none text-2xs text-fg-3 hover:text-fg-2">
               {t('values.others')}
@@ -592,12 +616,7 @@ export function ValueSets({
   };
 
   return (
-    <section
-      ref={sectionRef}
-      aria-label={t('sets.title')}
-      aria-describedby={noteId}
-      className="flex flex-col gap-1.5 rounded-control border border-line bg-tile/40 px-3 py-2.5"
-    >
+    <section ref={sectionRef} aria-label={t('sets.title')} aria-describedby={noteId} className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <Select
           size="sm"
@@ -715,8 +734,14 @@ export function ValueSets({
             </Button>
           </span>
         )}
+        {naming === null && (
+          <InfoTip label={t('sets.title')}>
+            {t.rich('sets.note', { code: text => <code className="font-mono">{text}</code> })}
+          </InfoTip>
+        )}
       </div>
-      <p id={noteId} className="flex items-start gap-1.5 text-2xs text-fg-3">
+      {/* Where the values go, and that they may hold real data: said when saving, behind an ⓘ otherwise. */}
+      <p id={noteId} className={naming === null ? 'sr-only' : 'flex items-start gap-1.5 text-2xs text-fg-3'}>
         <FolderLock className="mt-px size-3 shrink-0 text-fg-4" aria-hidden="true" />
         <span>{t.rich('sets.note', { code: text => <code className="font-mono">{text}</code> })}</span>
       </p>

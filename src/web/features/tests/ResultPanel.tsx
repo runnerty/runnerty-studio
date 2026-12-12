@@ -329,9 +329,8 @@ export function ResultPanel({
       compact
       icon={<FlaskConical />}
       title={t('word.notRunInSession')}
-      description={t('result.notRun.description')}
       actions={
-        <Button variant="primary" icon={<Play />} loading={running} onClick={onRun}>
+        <Button icon={<Play />} loading={running} onClick={onRun}>
           {t('word.runCase')}
         </Button>
       }
@@ -391,13 +390,10 @@ export function ResultPanel({
                 compact
                 icon={<CircleCheck />}
                 title={t('result.passed')}
-                description={
-                  context.info.effective.expect === undefined ? t('result.passed.noExpect') : t('result.passed.expect')
-                }
+                description={context.info.effective.expect === undefined ? t('result.passed.noExpect') : undefined}
               />
             ) : (
               <div className="px-4 py-3">
-                <p className="mb-2 text-2xs text-fg-3">{t('result.failures.intro')}</p>
                 <FailureLines failures={failures} onSelect={selectFailure} />
               </div>
             )}
@@ -423,12 +419,7 @@ export function ResultPanel({
             {!outcome ? (
               notRun
             ) : notifications.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<ListChecks />}
-                title={t('result.nothingNotified')}
-                description={t('result.nothingNotified.description')}
-              />
+              <EmptyState compact icon={<ListChecks />} title={t('result.nothingNotified')} />
             ) : (
               <Table aria-label={t('result.notificationsSent')}>
                 <THead>
@@ -465,12 +456,7 @@ export function ResultPanel({
           </TabsContent>
           <TabsContent value="problems" className="h-full">
             {problemCount === 0 ? (
-              <EmptyState
-                compact
-                icon={<CircleCheck />}
-                title={t('result.noProblems')}
-                description={t('result.noProblems.description')}
-              />
+              <EmptyState compact icon={<CircleCheck />} title={t('result.noProblems')} />
             ) : (
               <ul className="flex flex-col divide-y divide-line">
                 {state.status !== 'stale' &&

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { START_KEY, deriveChainGraph } from '../../src/shared/model/index.ts';
 import { describeNode, edgeName, moveFrom } from '../../src/web/features/canvas/a11y.ts';
+import { badgeSpecs, nodeDetails, shownBadges } from '../../src/web/features/canvas/badges.tsx';
+import { cardHeight } from '../../src/web/features/canvas/layout.ts';
 import { SHORTCUTS, inTextField, keysOf, matches } from '../../src/web/app/keymap.ts';
 
 const exec = { id: 'shell_default', command: 'echo' };
@@ -65,6 +67,34 @@ describe('what a block and a link say', () => {
   it('a link says who waits for whom and on what', () => {
     const edge = graph.edges.find(e => e.target === key('REPORT'))!;
     expect(edgeName(edge)).toBe('REPORT after PER_ORDER, finalized');
+  });
+});
+
+describe('what a block shows and what it only says', () => {
+  const tuned = deriveChainGraph({
+    id: 'TUNED',
+    processes: [
+      { id: 'PLAIN', exec, output_share: [{ key: 'k', name: 'n', value: 'v' }] },
+      { id: 'OWN', exec, retries: 3, notifications: { on_fail: [{ id: 'mail' }] }, depends_process: ['PLAIN'] }
+    ]
+  });
+  const node = (id: string) => tuned.nodes.find(n => n.kind === 'process' && n.id === id)!;
+  const inherited = { id: 'PLAIN', retries: 1, timeout: { delay: '2m' }, inherited: ['retries', 'timeout'] };
+
+  it('draws a badge only for a setting written on the block, never an inherited default', () => {
+    const plain = node('PLAIN');
+    const own = node('OWN');
+    if (plain.kind !== 'process' || own.kind !== 'process') throw new Error('not a process');
+    expect(shownBadges(badgeSpecs(plain.badges, inherited as never), plain.badges)).toEqual([]);
+    expect(shownBadges(badgeSpecs(own.badges), own.badges).map(spec => spec.key)).toEqual(['retries']);
+    expect(cardHeight(own)).toBeGreaterThan(cardHeight(plain));
+  });
+
+  it('still says the settings it does not draw', () => {
+    const plain = node('PLAIN');
+    const text = describeNode(plain, { graph: tuned, details: nodeDetails(plain, inherited as never) });
+    expect(text).toMatch(/Retries: 1 \(inherited/);
+    expect(text).toMatch(/Timeout 2m/);
   });
 });
 

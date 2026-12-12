@@ -21,6 +21,7 @@ import {
   CodeEditor,
   Dialog,
   Field,
+  InfoTip,
   SegmentedControl,
   Select,
   Skeleton,
@@ -243,9 +244,9 @@ function PreviewSection({ chainId, options }: { chainId: string; options: RunOpt
   }
   return (
     <section aria-label={t('preview.title')} className="flex flex-col gap-2">
-      <div className="flex items-center gap-2 text-xs font-medium text-fg-2">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-fg-2">
         {t('preview.title')}
-        <span className="font-normal text-fg-3">{t('preview.subtitle')}</span>
+        <InfoTip label={t('preview.title')}>{t('preview.subtitle')}</InfoTip>
       </div>
       {preview.isPending ? (
         <div className="flex gap-2">
@@ -270,7 +271,10 @@ function PreviewSection({ chainId, options }: { chainId: string; options: RunOpt
           )}
           <div className={cn('flex gap-2', preview.isFetching && 'opacity-60')}>
             <PreviewList title={t('preview.runs')} items={data.runs} tone="runs" />
-            <PreviewList title={t('preview.skipped')} items={data.skipped} tone="skipped" />
+            {/* An empty "does not run" list says nothing. */}
+            {data.skipped.length > 0 && (
+              <PreviewList title={t('preview.skipped')} items={data.skipped} tone="skipped" />
+            )}
           </div>
           {options.forceChainDependents && <Note>{t('preview.chainDependents', { chain: chainId })}</Note>}
           {options.inputValues?.length ? <Note>{t('preview.inputs')}</Note> : null}
@@ -529,7 +533,6 @@ function RunDialog({ chainId }: { chainId: string }) {
       size="lg"
       icon={<Play />}
       title={t('dialog.title', { chain: chainId })}
-      description={t('dialog.description')}
       footer={footer}
     >
       <div className="flex flex-col gap-4">
@@ -578,7 +581,14 @@ function RunDialog({ chainId }: { chainId: string }) {
             <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-fg-2">{t('dialog.whatRuns')}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-xs font-medium text-fg-2">{t('dialog.whatRuns')}</span>
+                    {mode !== 'only' && (
+                      <InfoTip label={t('dialog.whatRuns')}>
+                        {mode === 'all' ? t('dialog.all.note') : t('dialog.until.note')}
+                      </InfoTip>
+                    )}
+                  </span>
                   {parts.length > 0 && (
                     <span className="flex min-w-0 gap-1">
                       {parts.map(part => (
@@ -600,7 +610,6 @@ function RunDialog({ chainId }: { chainId: string }) {
                     disabled: item.value !== 'all' && targets.length === 0
                   }))}
                 />
-                {mode === 'all' && <Note>{t('dialog.all.note')}</Note>}
                 {mode === 'until' && (
                   <>
                     <Select
@@ -610,7 +619,6 @@ function RunDialog({ chainId }: { chainId: string }) {
                       placeholder={t('dialog.until.placeholder')}
                       options={targets}
                     />
-                    <Note>{t('dialog.until.note')}</Note>
                   </>
                 )}
                 {mode === 'only' && (
@@ -641,44 +649,36 @@ function RunDialog({ chainId }: { chainId: string }) {
                 onView={setValuesView}
               />
             </div>
-            <section
-              aria-label={t('dependents.label')}
-              className="flex flex-col gap-2 rounded-control border border-line bg-tile/40 px-3 py-2.5"
-            >
-              <Checkbox
-                checked={chainDependents}
-                disabled={dependents.length === 0}
-                onCheckedChange={value => setChainDependents(value === true)}
-                label={t('dialog.chainDependents')}
-              />
-              {dependents.length === 0 ? (
-                <Note>{t('dialog.chainDependents.none', { chain: chainId })}</Note>
-              ) : (
-                <>
-                  <ul className="flex flex-wrap gap-1.5" aria-label={t('dependents.short')}>
-                    {dependents.map(item => (
-                      <li
-                        key={item.id}
-                        className={cn(
-                          'flex items-center gap-1.5 rounded-[5px] border border-line bg-tile px-1.5 py-0.5 text-2xs text-fg-3',
-                          !chainDependents && 'opacity-70'
-                        )}
-                      >
-                        <span className="font-mono text-[11px] text-fg">{item.id}</span>
-                        <span>
-                          {item.process
-                            ? t('dialog.chainDependents.afterProcess', { chain: item.after, process: item.process })
-                            : t('dialog.chainDependents.after', { chain: item.after })}
-                        </span>
-                        {item.iterable && <span className="text-fg-3">{t('dialog.chainDependents.perElement')}</span>}
-                        {item.disabled && <span className="text-warning">{t('dialog.chainDependents.disabled')}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                  <Note>{t('dialog.chainDependents.note')}</Note>
-                </>
-              )}
-            </section>
+            {/* Only when some chain depends on this one: otherwise the option would do nothing. */}
+            {dependents.length > 0 && (
+              <section aria-label={t('dependents.label')} className="flex flex-col gap-2">
+                <span className="flex items-center gap-1.5">
+                  <Checkbox
+                    checked={chainDependents}
+                    onCheckedChange={value => setChainDependents(value === true)}
+                    label={t('dialog.chainDependents')}
+                  />
+                  <InfoTip label={t('dependents.label')}>{t('dialog.chainDependents.note')}</InfoTip>
+                </span>
+                <ul className="flex flex-wrap gap-x-3 gap-y-1 pl-6" aria-label={t('dependents.short')}>
+                  {dependents.map(item => (
+                    <li
+                      key={item.id}
+                      className={cn('flex items-center gap-1.5 text-2xs text-fg-3', !chainDependents && 'opacity-70')}
+                    >
+                      <span className="font-mono text-[11px] text-fg">{item.id}</span>
+                      <span>
+                        {item.process
+                          ? t('dialog.chainDependents.afterProcess', { chain: item.after, process: item.process })
+                          : t('dialog.chainDependents.after', { chain: item.after })}
+                      </span>
+                      {item.iterable && <span className="text-fg-3">{t('dialog.chainDependents.perElement')}</span>}
+                      {item.disabled && <span className="text-warning">{t('dialog.chainDependents.disabled')}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {iterable ? (
               <div className="flex flex-col gap-2">
                 {inputEditor}

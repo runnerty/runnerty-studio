@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check, Copy, Lock } from 'lucide-react';
 import { isObject, pathToString, valueAt, type JsonPath } from '../../../shared/jsonedit.ts';
-import { Badge, Card, CardHeader, IconButton, Switch, cn } from '../../ui/index.ts';
+import { Badge, Card, CardHeader, IconButton, InfoTip, Switch, cn } from '../../ui/index.ts';
 import {
   BooleanWidget,
   EnumWidget,
@@ -27,7 +27,7 @@ import { useT } from '../../i18n/index.ts';
 
 // ───────────────────────────── Layout ─────────────────────────────
 
-/** A card of settings: a title, a one-line description, then its fields. */
+/** A card of settings: a title (its description behind an ⓘ), then its fields. */
 export function SettingsCard({
   title,
   description,
@@ -63,21 +63,21 @@ export function FieldGrid({ children, columns = 2 }: { children: ReactNode; colu
   );
 }
 
-/** The header of a section: its title, what it is for, and its actions. */
+/** The header of a section: its title, what it is for (behind an ⓘ), and its actions. */
 export function SectionHeader({
   title,
   description,
   actions
 }: {
   title: string;
-  description: ReactNode;
+  description?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-3">
-      <div className="min-w-0 flex-1">
+    <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
-        <p className="mt-0.5 text-xs text-fg-3">{description}</p>
+        {description && <InfoTip label={title}>{description}</InfoTip>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>

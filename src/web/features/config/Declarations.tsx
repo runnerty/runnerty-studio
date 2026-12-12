@@ -16,8 +16,8 @@ import {
   Dialog,
   EmptyState,
   IconButton,
+  InfoTip,
   Input,
-  StatusDot,
   Tooltip,
   cn,
   toast
@@ -146,17 +146,6 @@ export function DeclarationsSection({
                         active ? 'bg-tile-hover' : 'hover:bg-tile'
                       )}
                     >
-                      <StatusDot
-                        status={!module && modules.length ? 'error' : entry.uses.length ? 'end' : 'neutral'}
-                        size="xs"
-                        label={
-                          !module && modules.length
-                            ? t('decl.moduleNotInstalled')
-                            : entry.uses.length
-                              ? t('decl.used')
-                              : t('decl.notUsed')
-                        }
-                      />
                       <ModuleIcon kind={kind} type={entry.type} id={entry.id} aria-hidden="true" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-mono text-[12px] font-medium text-fg">
@@ -164,7 +153,6 @@ export function DeclarationsSection({
                         </span>
                         <span className="block truncate text-2xs text-fg-3">
                           {shortModuleName(entry.type) || t('decl.noType')}
-                          {module ? ` · ${module.version}` : ''}
                         </span>
                       </span>
                       {!module && modules.length ? (
@@ -256,14 +244,11 @@ function DeclarationDetail({
           <div className="flex min-w-0 items-center gap-2">
             <ModuleIcon kind={kind} type={entry.type} id={entry.id} aria-hidden="true" />
             <h3 className="truncate font-mono text-[15px] font-semibold text-fg">{entry.id || t('decl.noId')}</h3>
-            <Badge mono>{entry.type || t('decl.noType')}</Badge>
           </div>
           <p className="mt-1 truncate text-xs text-fg-3">
-            {module
-              ? `${module.name} ${module.version}`
-              : modules.length
-                ? t('decl.moduleNotInstalled')
-                : t('decl.readingModules')}
+            <span className="font-mono text-[11.5px] text-fg-2">{entry.type || t('decl.noTypeParens')}</span>
+            {' · '}
+            {module ? module.version : modules.length ? t('decl.moduleNotInstalled') : t('decl.readingModules')}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -335,16 +320,23 @@ function DeclarationDetail({
         ))}
 
         <div className="flex flex-col gap-1">
-          <h4 className="text-xs font-semibold text-fg">{t('decl.settings')}</h4>
-          <p className="text-2xs text-fg-3">
-            {!module?.schema.config
-              ? t('decl.settings.noSchema')
-              : settingsCount(module.schema.config, entry.value) === 0
-                ? t('decl.settings.none', { module: module.name })
-                : entry.id
+          <div className="flex items-center gap-1.5">
+            <h4 className="text-xs font-semibold text-fg">{t('decl.settings')}</h4>
+            {module?.schema.config && settingsCount(module.schema.config, entry.value) > 0 && (
+              <InfoTip label={t('decl.settings')}>
+                {entry.id
                   ? t('decl.settings.fromSchema', { module: module.name, kind, id: entry.id })
                   : t('decl.settings.fromSchemaNoId', { module: module.name, kind })}
-          </p>
+              </InfoTip>
+            )}
+          </div>
+          {!module?.schema.config ? (
+            <p className="text-2xs text-fg-3">{t('decl.settings.noSchema')}</p>
+          ) : (
+            settingsCount(module.schema.config, entry.value) === 0 && (
+              <p className="text-2xs text-fg-3">{t('decl.settings.none', { module: module.name })}</p>
+            )
+          )}
         </div>
         <SchemaForm
           schema={module?.schema.config}

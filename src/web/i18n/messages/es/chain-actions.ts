@@ -48,15 +48,12 @@ export default {
   'form.createTitle': 'Nueva cadena',
   'form.duplicateTitle': 'Duplicar {chain}',
   'form.renameTitle': 'Renombrar {chain}',
-  'form.createDescription': 'Una cadena propia, añadida al plan. Verás cada cambio antes de aplicarlo.',
-  'form.duplicateDescription': 'Los mismos procesos con un id nuevo, en un fichero propio.',
   'form.renameDescription': 'Cambia su id y todos los sitios que la nombran: otras cadenas y tests.',
   'form.review': 'Revisar cambios',
   'form.sameId': 'Ese es su id actual: escribe uno nuevo.',
   'form.id': 'Id',
   'form.newId': 'Id nuevo',
   'form.idHint': 'Letras, dígitos, _ y -, como en NIGHTLY_EXPORT. Los tests lo nombran como CADENA/PROCESO.',
-  'form.newIdHint': 'Aparece en depends_chains de otras cadenas y en los tests: cambian con él.',
   'form.name': 'Nombre',
   'form.nameHint': 'Opcional: una línea que diga qué hace.',
   'form.namePlaceholder': 'Exportación nocturna de pedidos',
@@ -76,6 +73,5 @@ export default {
   'form.useDefault': 'Usar la ruta por defecto',
   'form.duplicateNote':
     'No se copian los triggers, los plazos ni depends_chains, así que la copia no arranca sola. A su nombre se le añade «(copy)».',
-  'form.renameNote': 'El fichero conserva su nombre: <code>{file}</code>.',
-  'form.nothingWritten': 'No se escribe nada en disco hasta que guardes.'
+  'form.renameNote': 'El fichero conserva su nombre: <code>{file}</code>.'
 } satisfies Translation<typeof en>;

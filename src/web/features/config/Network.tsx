@@ -1,17 +1,7 @@
 import { Globe, KeyRound, Plus, Server, ShieldAlert, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { isObject, pathToString, valueAt, type JsonPath } from '../../../shared/jsonedit.ts';
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  IconButton,
-  Input,
-  SegmentedControl,
-  Select,
-  Tooltip
-} from '../../ui/index.ts';
+import { Button, Card, EmptyState, IconButton, Input, SegmentedControl, Select, Tooltip } from '../../ui/index.ts';
 import { useEnvNames } from '../expr/index.ts';
 import { AddButton, Disclosure, FieldFrame, Note, PlainInput, useFormEnv } from '../forms/index.ts';
 import { useConfig } from './model.tsx';
@@ -356,15 +346,18 @@ function ServerCard({ index, value }: { index: number; value: Record<string, unk
     <SettingsCard
       path={`general.servers[${index}]`}
       icon={<Server />}
-      title={<span className="font-mono">{id}</span>}
-      description={
-        triggers.length
-          ? t('servers.startedBy', { chains: triggers.map(chain => chain.id).join(', ') })
-          : t('servers.noChain')
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="font-mono">{id}</span>
+          <span className="truncate text-xs font-normal text-fg-3">
+            {triggers.length
+              ? t('servers.startedBy', { chains: triggers.map(chain => chain.id).join(', ') })
+              : t('servers.noChain')}
+          </span>
+        </span>
       }
       actions={
         <>
-          {typeof value.endpoint === 'string' && <Badge mono>{value.endpoint}</Badge>}
           <Tooltip content={t('servers.removeHint')}>
             <IconButton
               size="sm"

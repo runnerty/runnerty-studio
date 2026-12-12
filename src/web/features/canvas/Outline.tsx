@@ -102,7 +102,7 @@ export function ChainOutline({
       </div>
       <ul
         aria-label={t('outline.processesOf', { chain: chainId })}
-        className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-1.5 pb-2"
+        className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-1.5 pt-1 pb-2"
       >
         {graph.nodes.map((node, index) => {
           const descId = `${descBase}-${index}`;

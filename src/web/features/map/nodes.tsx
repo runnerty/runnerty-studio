@@ -26,6 +26,8 @@ export interface ChainNodeData extends Record<string, unknown> {
   chain: MapChain;
   /** Color of its group, when grouped. */
   color?: string;
+  /** Its queue is the group it sits in: the card does not repeat it. */
+  queueShown?: boolean;
 }
 export interface UnknownNodeData extends Record<string, unknown> {
   id: string;
@@ -95,7 +97,7 @@ export function ChainDots({ chain }: { chain: MapChain }) {
 
 function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
   const t = useT('map');
-  const { chain, color } = data;
+  const { chain, color, queueShown } = data;
   const starts = chain.starts.slice(0, MAX_STARTS);
   const more = chain.starts.length - starts.length;
   const label = t('node.chain', { chain: chain.id });
@@ -145,7 +147,7 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
         {more > 0 && <li className="h-4 pl-[18px] text-[10.5px] text-fg-3">{t('node.more', { count: more })}</li>}
       </ul>
       <div className="mt-auto flex min-w-0 items-center gap-1.5 pt-1.5">
-        {chain.queue && (
+        {chain.queue && !queueShown && (
           <span
             className="inline-flex h-[18px] max-w-[110px] items-center gap-1 truncate rounded-[5px] bg-tile-hover px-1.5 font-mono text-[10px] text-fg-2"
             title={t('node.queue', { queue: chain.queue })}
@@ -172,10 +174,12 @@ function ChainNode({ data, selected }: NodeProps<ChainFlowNode>) {
               n: text => <span className="tabular text-fg-2">{text}</span>
             })}
           </span>
-          <span className="flex items-center gap-1" title={chain.tests.join('\n') || t('node.noTests')}>
-            <FlaskConical className="size-3" aria-hidden="true" />
-            <span className={cn('tabular', chain.tests.length ? 'text-fg-2' : 'text-fg-3')}>{chain.tests.length}</span>
-          </span>
+          {chain.tests.length > 0 && (
+            <span className="flex items-center gap-1" title={chain.tests.join('\n')}>
+              <FlaskConical className="size-3" aria-label={t('node.tests')} />
+              <span className="tabular text-fg-2">{chain.tests.length}</span>
+            </span>
+          )}
         </span>
       </div>
     </div>
@@ -205,7 +209,6 @@ function UnknownNode({ data, selected }: NodeProps<UnknownFlowNode>) {
 
 function GroupNode({ data }: NodeProps<GroupFlowNode>) {
   const t = useT('map');
-  const common = useT('common');
   return (
     <div
       className="h-full w-full rounded-[14px] border"
@@ -218,12 +221,14 @@ function GroupNode({ data }: NodeProps<GroupFlowNode>) {
         <span className="size-2 rounded-full" style={{ background: data.color }} aria-hidden="true" />
         <span className="text-fg-3">{t(data.grouping === 'queue' ? 'group.queue' : 'group.namespace')}</span>
         <span className="font-mono font-medium text-fg-2">{data.name}</span>
-        <span className="text-fg-4">·</span>
-        <span className="text-fg-3">
-          {common('count.chains', { count: data.count })}
-          {data.grouping === 'queue' &&
-            ` · ${data.concurrency !== undefined ? t('group.atATime', { count: data.concurrency }) : t('group.oneAtATime')}`}
-        </span>
+        {data.grouping === 'queue' && (
+          <>
+            <span className="text-fg-4">·</span>
+            <span className="text-fg-3">
+              {data.concurrency !== undefined ? t('group.atATime', { count: data.concurrency }) : t('group.oneAtATime')}
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

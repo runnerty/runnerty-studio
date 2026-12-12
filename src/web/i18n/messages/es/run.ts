@@ -201,8 +201,6 @@ export default {
   'forEach.noRows': 'Aún no se ha informado de ninguna fila.',
 
   'dialog.title': 'Ejecutar {chain}',
-  'dialog.description':
-    'Una ejecución forzada de la cadena tal como está guardada en el disco, seguida en directo en el Studio.',
   'dialog.unsupported': 'Este proyecto no se puede ejecutar desde el Studio.',
   'dialog.unsupportedReason': 'El motor no permite aquí una ejecución forzada.',
   'dialog.real':
@@ -231,7 +229,6 @@ export default {
   'dialog.values': 'Valores personalizados',
   'dialog.values.hint': 'Un objeto JSON. Los valores son datos: no se evalúan como expresiones.',
   'dialog.chainDependents': 'Ejecutar también las cadenas que dependen de ella',
-  'dialog.chainDependents.none': 'Ninguna cadena del plan depende de {chain} (depends_chains).',
   'dialog.chainDependents.after': 'después de {chain}',
   'dialog.chainDependents.afterProcess': 'después de {chain} › {process}',
   'dialog.chainDependents.perElement': '· una vez por elemento',
@@ -270,7 +267,7 @@ export default {
   'parse.inputsEmpty': 'La lista está vacía: da al menos un elemento, o vacía el campo.',
   'parse.inputsNotObject': 'El elemento {index} no es un objeto: cada elemento es { "campo": valor }.',
   'preview.title': 'Vista previa',
-  'preview.subtitle': 'lo que ejecutaría runnerty, según los ficheros del disco',
+  'preview.subtitle': 'Lo que ejecutaría runnerty, según los ficheros del disco.',
   'preview.runs': 'Se ejecuta',
   'preview.skipped': 'No se ejecuta',
   'preview.ignored': {
@@ -290,7 +287,6 @@ export default {
     'Cadenas ejecutadas desde el Studio, en esta sesión y en anteriores: estados, filas, log, salidas y ficheros.',
   'runs.runChain': 'Ejecutar una cadena',
   'runs.chains': 'Cadenas',
-  'runs.history': 'Historial',
   'runs.history.description':
     'Solo se muestran los estados que informó el motor: lo que no se pudo saber es desconocido, con el motivo.',
   'runs.shownOf': '{shown} de {total}',
@@ -306,16 +302,10 @@ export default {
   'runs.filter.clear': 'Quitar filtros',
   'runs.earlierFailed': 'No se pudieron cargar las sesiones anteriores: {error}',
   'runs.noAnswer': 'sin respuesta',
-  'runs.earlier': {
-    one: '{count} ejecución de sesiones anteriores',
-    many: '{count} de ejecuciones de sesiones anteriores',
-    other: '{count} ejecuciones de sesiones anteriores'
-  },
   'runs.loadFailed': 'No se pudieron cargar las ejecuciones',
   'runs.tryAgain': 'Reintentar',
   'runs.empty': 'Aún no hay ejecuciones',
-  'runs.empty.description':
-    'Aquí aparecen las ejecuciones iniciadas desde el Studio, con las de sesiones anteriores. Se ejecuta lo que está guardado en el disco.',
+  'runs.empty.description': 'Aquí aparecen las cadenas que ejecutes desde el Studio.',
   'runs.empty.action': 'Elegir una cadena',
   'runs.noMatch': 'Ninguna ejecución coincide con estos filtros',
   'runs.noMatch.description': {
@@ -347,7 +337,7 @@ export default {
     '<strong>De una sesión anterior.</strong> El Studio se ha vuelto a iniciar desde esta ejecución, y no había registrado su fin: lo que se muestra es lo que se registró entonces.',
   'detail.changed':
     'La cadena ha cambiado desde entonces: los procesos que ya no existen se listan bajo el grafo. El grafo es la cadena tal como es ahora.',
-  'detail.customValues': 'valores personalizados <code>{values}</code>',
+  'detail.customValues': 'Valores personalizados: <code>{values}</code>',
   'detail.openChain': 'Abrir cadena',
   'detail.runAgain': 'Volver a ejecutar',
   'detail.missing': 'Ya no están en la cadena',
@@ -370,7 +360,6 @@ export default {
     many: '{count} de valores obligatorios están vacíos ({names}): la cadena falla sin ellos.',
     other: '{count} valores obligatorios están vacíos ({names}): la cadena falla sin ellos.'
   },
-  'values.dataNote': 'Los valores son datos: no se evalúan como expresiones.',
   'values.others': 'Otros valores (JSON)',
   'values.others.hint': 'Un objeto JSON con cualquier otro valor que quieras dar.',
   'values.others.invalid': 'No es un objeto JSON: no se usa hasta que lo sea.',
@@ -404,6 +393,5 @@ export default {
     'Los guarda el Studio en <code>.runnerty/studio/</code> de este proyecto, nunca en sus ficheros. Pueden contener datos reales: mantén <code>.runnerty/</code> en el .gitignore.',
   'detail.processes': 'Procesos',
   'detail.processes.description': 'En el orden del fichero de la cadena. Haz clic en un proceso para ver su salida.',
-  'detail.log': 'Log',
-  'detail.log.description': 'Lo que escribió el motor, y las notas del propio Studio.'
+  'detail.log': 'Log'
 } satisfies Translation<typeof en>;

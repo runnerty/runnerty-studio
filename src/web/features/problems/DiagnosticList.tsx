@@ -33,9 +33,7 @@ export function DiagnosticRow({
           {where && <span className="text-xs font-medium text-fg">{where}</span>}
           {d.path && <span className="font-mono text-[11px] text-fg-2">{d.path}</span>}
           {showFile && d.fileId && <span className="font-mono text-[11px] text-fg-3">{d.fileId}</span>}
-          <span className="ml-auto rounded-[4px] bg-tile-hover px-1.5 font-mono text-[10.5px] leading-4 text-fg-3">
-            {d.code}
-          </span>
+          <span className="ml-auto font-mono text-[10.5px] leading-4 text-fg-3">{d.code}</span>
         </div>
         <p className="mt-0.5 text-xs leading-[17px] text-fg-2">
           <EngineText text={d.message} />

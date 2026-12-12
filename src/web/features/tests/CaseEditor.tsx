@@ -26,7 +26,7 @@ function SharedBadge({ shared }: { shared: boolean }) {
   return (
     <Tooltip content={t('editor.shared')}>
       <span tabIndex={0} className="inline-flex">
-        <Badge tone="outline">{t('word.shared')}</Badge>
+        <span className="text-2xs text-fg-3">{t('word.shared')}</span>
       </span>
     </Tooltip>
   );

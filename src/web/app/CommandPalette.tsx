@@ -155,7 +155,7 @@ function useCommands(): Command[] {
         id: 'action:save',
         section: 'actions',
         label: t('palette.saveAll'),
-        hint: dirty ? t('topbar.unsavedFiles', { count: dirty }) : t('palette.nothingToSave'),
+        hint: dirty ? t('topbar.unsavedFiles', { count: dirty }) : undefined,
         icon: <Save />,
         keys: 'mod+s',
         run: () => void useDocuments.getState().save()
@@ -182,7 +182,7 @@ function useCommands(): Command[] {
         id: 'action:validate',
         section: 'actions',
         label: t('palette.validate'),
-        hint: 'runnerty validate',
+        keywords: 'runnerty validate',
         icon: <RefreshCw />,
         run: () => useDocuments.getState().validateNow()
       },
@@ -560,7 +560,6 @@ export function CommandPalette() {
             <span className="flex items-center gap-1">
               <Kbd>↵</Kbd> {t('palette.open')}
             </span>
-            <span className="ml-auto">{t('palette.footer')}</span>
           </div>
         </RDialog.Content>
       </RDialog.Portal>

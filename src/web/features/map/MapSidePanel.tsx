@@ -1,10 +1,10 @@
 /** The side panel of the map: the selected chain's summary, what it waits for and what waits for it, its actions. */
 import type { ReactNode } from 'react';
-import { ArrowLeftToLine, ArrowRightFromLine, CopyPlus, ExternalLink, PencilLine, Play, Trash2, X } from 'lucide-react';
+import { CopyPlus, ExternalLink, PencilLine, Play, Trash2, X } from 'lucide-react';
 import { LevelIcon } from '../../app/diagnostics.tsx';
 import { navigate, paths } from '../../app/router.ts';
 import { useT } from '../../i18n/index.ts';
-import { Badge, Button, IconButton, cn } from '../../ui/index.ts';
+import { Button, IconButton, cn } from '../../ui/index.ts';
 import { openRunDialog } from '../run/index.ts';
 import { openDeleteChain, openDuplicateChain, openRenameChain } from '../chain-actions/index.ts';
 import { ChainDots, StartIcon } from './nodes.tsx';
@@ -183,56 +183,52 @@ export function MapSidePanel({
         )}
       </Section>
 
-      <Section title={t('panel.startsAfter')}>
-        {after.length ? (
+      {after.length > 0 && (
+        <Section title={t('panel.startsAfter')}>
           <ul className="flex flex-col gap-1.5">
             {after.map(edge => (
               <EdgeRow key={edge.id} chain={edge.from} edge={edge} known={ids.has(edge.from)} onSelect={onSelect} />
             ))}
           </ul>
-        ) : (
-          <p className="flex items-center gap-1.5 text-xs text-fg-3">
-            <ArrowLeftToLine className="size-3.5" aria-hidden="true" /> {t('panel.noDepends')}
-          </p>
-        )}
-      </Section>
+        </Section>
+      )}
 
-      <Section title={t('panel.startsNext')}>
-        {next.length ? (
+      {next.length > 0 && (
+        <Section title={t('panel.startsNext')}>
           <ul className="flex flex-col gap-1.5">
             {next.map(edge => (
               <EdgeRow key={edge.id} chain={edge.to} edge={edge} known onSelect={onSelect} />
             ))}
           </ul>
-        ) : (
-          <p className="flex items-center gap-1.5 text-xs text-fg-3">
-            <ArrowRightFromLine className="size-3.5" aria-hidden="true" /> {t('panel.nothingWaits')}
-          </p>
-        )}
-      </Section>
+        </Section>
+      )}
 
       <Section title={t('panel.details')}>
         <Fact label={t('panel.file')}>
           <span className="font-mono text-[11px]">{chain.fileId}</span>
         </Fact>
-        <Fact label={t('panel.state')}>
-          {chain.fileState === 'new'
-            ? t('panel.stateNew')
-            : chain.fileState === 'modified'
-              ? t('panel.stateUnsaved')
-              : chain.disabled
-                ? t('panel.stateDisabled')
-                : t('panel.stateSaved')}
-        </Fact>
-        <Fact label={t('panel.queue')}>{chain.queue ? <Badge mono>{chain.queue}</Badge> : '—'}</Fact>
+        {(chain.fileState !== 'clean' || chain.disabled) && (
+          <Fact label={t('panel.state')}>
+            {chain.fileState === 'new'
+              ? t('panel.stateNew')
+              : chain.fileState === 'modified'
+                ? t('panel.stateUnsaved')
+                : t('panel.stateDisabled')}
+          </Fact>
+        )}
+        {chain.queue && (
+          <Fact label={t('panel.queue')}>
+            <span className="font-mono text-[11px]">{chain.queue}</span>
+          </Fact>
+        )}
         {chain.namespace && (
           <Fact label={t('panel.namespace')}>
-            <Badge mono>{chain.namespace}</Badge>
+            <span className="font-mono text-[11px]">{chain.namespace}</span>
           </Fact>
         )}
         <Fact label={t('panel.processes')}>{chain.processes}</Fact>
-        <Fact label={t('panel.problems')}>
-          {p && (p.error || p.warning || p.info) ? (
+        {p && (p.error || p.warning || p.info) ? (
+          <Fact label={t('panel.problems')}>
             <a href={paths.problems()} className="inline-flex items-center gap-2 hover:text-fg">
               {p.error > 0 && (
                 <span className="flex items-center gap-1">
@@ -253,14 +249,12 @@ export function MapSidePanel({
                 </span>
               )}
             </a>
-          ) : (
-            t('panel.none')
-          )}
-        </Fact>
+          </Fact>
+        ) : null}
       </Section>
 
-      <Section title={t('panel.tests', { count: chain.tests.length })}>
-        {chain.tests.length ? (
+      {chain.tests.length > 0 && (
+        <Section title={t('panel.tests', { count: chain.tests.length })}>
           <ul className="flex flex-col gap-1">
             {chain.tests.map(test => (
               <li key={test} className="truncate font-mono text-[11px] text-fg-2" title={test}>
@@ -268,10 +262,8 @@ export function MapSidePanel({
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="text-xs text-fg-3">{t('panel.noTests')}</p>
-        )}
-      </Section>
+        </Section>
+      )}
     </aside>
   );
 }

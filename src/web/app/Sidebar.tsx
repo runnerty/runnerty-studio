@@ -28,6 +28,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Input,
   Kbd,
@@ -170,6 +171,14 @@ function Workspace() {
         >
           {t('workspace.copyPath')}
         </DropdownMenuItem>
+        {data && (
+          <>
+            <DropdownMenuSeparator />
+            <p className="px-2 py-1.5 text-2xs text-fg-3">
+              Node {data.node} · Studio {data.studio}
+            </p>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -233,14 +242,9 @@ function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
           )}
         >
           <span className="flex w-4 justify-center">
-            <StatusDot
-              status={dot}
-              label={null}
-              className={cn(
-                dot === 'neutral' && (active ? 'bg-on-light/25' : 'bg-fg-4'),
-                dot === 'dirty' && active && 'bg-on-light'
-              )}
-            />
+            {dot !== 'neutral' && (
+              <StatusDot status={dot} label={null} className={cn(dot === 'dirty' && active && 'bg-on-light')} />
+            )}
           </span>
           <span
             // The actions button shows over the end of the name (hover, focus, its menu open): the name makes room.
@@ -279,7 +283,7 @@ function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
             }
           >
             <span role="img" aria-label={[startTitle, ...startLines].join(': ')} className="flex shrink-0">
-              <StartIcon kind={item.primaryStart} className={active ? 'text-on-light/70' : undefined} />
+              <StartIcon kind={item.primaryStart} className={active ? 'text-on-light/60' : 'text-fg-4'} />
             </span>
           </Tooltip>
         </a>
@@ -435,65 +439,37 @@ function LanguageControl() {
   );
 }
 
-function Settings() {
-  return (
-    <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
-      <ThemeControl />
-      <LanguageControl />
-    </div>
-  );
-}
-
-function EngineBlock() {
+/**
+ * The foot of the sidebar: a warning about the engine when there is one (the versions are in the project menu at
+ * the top), then the theme and language controls.
+ */
+function Footer() {
   const project = useProject();
   const data = project.data;
   const t = useT('app');
+  const warning =
+    'mt-1 block w-full truncate rounded-[5px] px-2.5 py-1 text-left text-2xs leading-4 text-warning hover:bg-warning-soft';
   return (
-    <div className="rounded-card border border-line bg-tile px-3 py-2.5">
-      {data ? (
-        <>
-          <div className="flex items-center gap-2">
-            <StatusDot
-              status={data.engine.tested && data.engine.source !== 'global' ? 'end' : 'warning'}
-              label={null}
-            />
-            <span className="flex-1 truncate text-xs font-medium text-fg">
-              {t('engine.version', { version: data.engine.version })}
-            </span>
-          </div>
-          <p className="mt-0.5 pl-[15px] text-2xs text-fg-3">
-            Node {data.node} · Studio {data.studio}
+    <div className="flex flex-col gap-1">
+      {data?.engine.source === 'global' && (
+        <Tooltip content={t('engine.globalHint', { location: data.engine.location })} side="right">
+          <p tabIndex={0} className={warning}>
+            {t('engine.global')}
           </p>
-          {data.engine.source === 'global' && (
-            <Tooltip content={t('engine.globalHint', { location: data.engine.location })} side="right">
-              <p
-                tabIndex={0}
-                className="mt-1.5 rounded-[5px] bg-warning-soft px-1.5 py-1 text-2xs leading-4 text-warning"
-              >
-                {t('engine.global')}
-              </p>
-            </Tooltip>
-          )}
-          {!data.engine.tested && (
-            <Tooltip content={t('engine.newerHint', { tested: data.engine.testedVersion })} side="right">
-              <p
-                tabIndex={0}
-                className="mt-1.5 rounded-[5px] bg-warning-soft px-1.5 py-1 text-2xs leading-4 text-warning"
-              >
-                {t('engine.newer', { tested: data.engine.testedVersion })}
-              </p>
-            </Tooltip>
-          )}
-        </>
-      ) : project.isError ? (
-        <p className="text-2xs text-fg-3">{t('engine.unavailable')}</p>
-      ) : (
-        <>
-          <Skeleton className="h-3 w-32" />
-          <Skeleton className="mt-1.5 h-2.5 w-24" />
-        </>
+        </Tooltip>
       )}
-      <Settings />
+      {data && !data.engine.tested && (
+        <Tooltip content={t('engine.newerHint', { tested: data.engine.testedVersion })} side="right">
+          <p tabIndex={0} className={warning}>
+            {t('engine.newer', { tested: data.engine.testedVersion })}
+          </p>
+        </Tooltip>
+      )}
+      {project.isError && <p className="px-2.5 text-2xs text-fg-3">{t('engine.unavailable')}</p>}
+      <div className="flex items-center justify-between gap-2 px-1 pt-1">
+        <ThemeControl />
+        <LanguageControl />
+      </div>
     </div>
   );
 }
@@ -631,7 +607,7 @@ export function Sidebar() {
             </ul>
           </div>
         </nav>
-        <EngineBlock />
+        <Footer />
       </aside>
     </div>
   );

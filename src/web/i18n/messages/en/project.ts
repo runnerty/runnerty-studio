@@ -26,7 +26,6 @@ export default {
     other: '{count} names the project reads have no value in {file}.'
   },
   'env.column.name': 'Name',
-  'env.column.state': 'State',
   'env.column.value': 'Value',
   'env.column.readIn': 'Read in',
   'env.variables': 'Variables',

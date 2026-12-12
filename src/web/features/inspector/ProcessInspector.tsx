@@ -3,7 +3,7 @@ import { PenLine, Trash2 } from 'lucide-react';
 import { parsePathString, type JsonPath } from '../../../shared/jsonedit.ts';
 import type { ContainerNode, GraphNode, ProcessNode } from '../../../shared/model/index.ts';
 import { getT, useT } from '../../i18n/index.ts';
-import { Badge, Chip, IconButton, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip } from '../../ui/index.ts';
+import { Badge, Chip, IconButton, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip, cn } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection } from '../chain-editor/selection.ts';
 import { ExprScopeProvider, buildScope, useEnvNames } from '../expr/index.ts';
@@ -49,6 +49,11 @@ export function placementText(node: ElementNode, nodes: GraphNode[]): string {
   }
   if (node.placement.kind === 'sequence') return t('placement.step', { step: node.step ?? '?' });
   return t('placement.main');
+}
+
+/** A plain process of the main chain: nothing to say about where it sits. */
+function isMain(node: ElementNode): boolean {
+  return node.kind === 'process' && !node.perRow && !node.parent && node.placement.kind !== 'sequence';
 }
 
 /** A process, a row process, a for_each with its own exec, or a for_each container. */
@@ -197,17 +202,13 @@ function Header({
           />
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-2xs text-fg-3">
         {executor?.id && (
           <Tooltip content={executor.type ?? t('header.notDeclared')}>
-            <span>
-              <Badge mono tone={executor.type === null ? 'error' : 'neutral'}>
-                {executor.id}
-              </Badge>
-            </span>
+            <span className={cn('font-mono', executor.type === null ? 'text-error' : 'text-fg-2')}>{executor.id}</span>
           </Tooltip>
         )}
-        {node.kind === 'container' && <Badge tone="accent">for_each</Badge>}
+        {node.kind === 'container' && <span className="font-mono text-accent-text">for_each</span>}
         {parent ? (
           <Chip
             className="h-5 pl-2 text-2xs"
@@ -218,9 +219,9 @@ function Header({
             {placementText(node, editor.graph.nodes)}
           </Chip>
         ) : (
-          <span>{placementText(node, editor.graph.nodes)}</span>
+          !isMain(node) && <span>{placementText(node, editor.graph.nodes)}</span>
         )}
-        {node.name && <span className="min-w-0 truncate text-fg-2">· {node.name}</span>}
+        {node.name && <span className="min-w-0 truncate text-fg-2">{node.name}</span>}
       </div>
       <RenameDialog editor={editor} nodeKey={node.key} currentId={node.id} open={renaming} onOpenChange={setRenaming} />
       <DeleteDialog editor={editor} nodeKey={node.key} currentId={node.id} open={deleting} onOpenChange={setDeleting} />
@@ -268,7 +269,7 @@ function GeneralTab({
         </Section>
       )}
       <Section title={t('process.title')}>
-        <FieldFrame label={t('field.name')} path={['name']} help={t('process.nameHelp')}>
+        <FieldFrame label={t('field.name')} path={['name']}>
           {ids => (
             <TextWidget
               label={t('field.name')}
@@ -280,14 +281,6 @@ function GeneralTab({
             />
           )}
         </FieldFrame>
-        <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-y-1.5 text-xs">
-          <span className="text-fg-3">{t('process.id')}</span>
-          <code className="truncate font-mono text-fg">{node.id}</code>
-          <span className="text-fg-3">{t('process.where')}</span>
-          <span className="text-fg-2">{placementText(node, editor.graph.nodes)}</span>
-          <span className="text-fg-3">{t('process.file')}</span>
-          <code className="truncate font-mono text-2xs text-fg-2">{editor.file.id}</code>
-        </div>
       </Section>
       {(node.kind === 'container' || (node.kind === 'process' && node.perRow)) && (
         <ForEachSection nodeKey={node.key} nodes={editor.graph.nodes} />

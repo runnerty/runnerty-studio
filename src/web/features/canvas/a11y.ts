@@ -156,6 +156,8 @@ export interface DescribeInput {
   issues?: NodeIssues;
   run?: NodeRunState;
   executorLabel?: string;
+  /** Settings the block does not show (inherited values, outputs, notifications…), in words. */
+  details?: string[];
 }
 
 /** The description of a block (its name is `Process KEY`, `for_each KEY` or `Start of the chain`). */
@@ -197,6 +199,7 @@ export function describeNode(node: GraphNode, input: DescribeInput): string {
   }
   const outgoing = graph.edges.filter(e => e.source === node.key && e.kind !== 'start');
   if (outgoing.length) parts.push(t('describe.then', { list: outgoing.map(e => e.target).join(', ') }));
+  if (input.details?.length) parts.push(input.details.join('; '));
   if (issues?.messages.length) {
     parts.push(
       t('describe.problems', { count: issues.messages.length, list: issues.messages.map(m => m.text).join('; ') })

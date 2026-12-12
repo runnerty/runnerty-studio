@@ -102,7 +102,7 @@ function CatalogBody({ onInsert, disabled }: { onInsert: (text: string) => void;
                       disabled={disabled}
                       aria-label={t('catalog.insertLabel', { call: `@${entry.name}` })}
                       onClick={() => onInsert(`@${entry.name}(`)}
-                      className="h-5 shrink-0 rounded-[5px] border border-line-strong px-1.5 text-2xs font-medium text-fg-2 opacity-70 group-hover:opacity-100 hover:bg-tile-hover hover:text-fg focus-visible:opacity-100 disabled:opacity-30"
+                      className="h-5 shrink-0 rounded-[5px] px-1.5 text-2xs font-medium text-fg-2 opacity-0 group-hover:opacity-100 hover:bg-tile-hover hover:text-fg focus-visible:opacity-100 disabled:hidden"
                     >
                       {t('catalog.insert')}
                     </button>
@@ -113,7 +113,7 @@ function CatalogBody({ onInsert, disabled }: { onInsert: (text: string) => void;
                       {t('catalog.aliases', { aliases: formatList(entry.aliases.map(alias => `@${alias}`)) })}
                     </p>
                   )}
-                  {entry.examples.slice(0, 2).map(example => (
+                  {entry.examples.slice(0, 1).map(example => (
                     <p key={example.expression} className="mt-0.5 truncate font-mono text-[10.5px] text-fg-3">
                       {example.expression}
                       {example.result !== undefined && <> → {JSON.stringify(example.result)}</>}

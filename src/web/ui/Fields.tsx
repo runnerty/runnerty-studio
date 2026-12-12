@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { Checkbox as RCheckbox, Switch as RSwitch } from 'radix-ui';
 import { Check, Minus } from 'lucide-react';
 import { cn } from './cn.ts';
+import { InfoTip } from './InfoTip.tsx';
 
 const control = cn(
   'w-full rounded-control border border-line bg-tile text-[12.5px] text-fg transition-colors',
@@ -54,18 +55,24 @@ export interface FieldProps {
   className?: string;
 }
 
-/** A label, a control and its hint or error, wired for screen readers. */
+/**
+ * A label, a control and its error or hint, wired for screen readers. An error is always shown under the control;
+ * a hint stays behind an ⓘ next to the label (screen readers still get it as the description of the control).
+ */
 export function Field({ label, hint, error, children, className }: FieldProps) {
   const id = useId();
   const note = error ?? hint;
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-xs font-medium text-fg-2">
-        {label}
-      </label>
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={id} className="text-xs font-medium text-fg-2">
+          {label}
+        </label>
+        {hint && !error && <InfoTip>{hint}</InfoTip>}
+      </div>
       {children({ id, describedBy: note ? `${id}-note` : undefined, invalid: Boolean(error) })}
       {note && (
-        <p id={`${id}-note`} className={cn('text-2xs', error ? 'text-error' : 'text-fg-3')}>
+        <p id={`${id}-note`} className={cn('text-2xs', error ? 'text-error' : 'sr-only')}>
           {note}
         </p>
       )}

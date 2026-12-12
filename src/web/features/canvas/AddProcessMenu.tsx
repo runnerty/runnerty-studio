@@ -208,10 +208,7 @@ export function ExecutorMenuItems({
                 onSelect={() => adder.addWithModule(anchor, module)}
                 icon={<ExecutorIcon type={module.type} aria-hidden="true" />}
               >
-                <span className="flex min-w-0 items-center justify-between gap-2">
-                  <span className="truncate font-mono text-[11.5px] text-fg">{name}</span>
-                  <span className="shrink-0 text-[10.5px] text-fg-3">{t('add.declareHint')}</span>
-                </span>
+                <span className="truncate font-mono text-[11.5px] text-fg">{name}</span>
               </DropdownMenuItem>
             );
           })}
@@ -225,14 +222,10 @@ export function ExecutorMenuItems({
               className={item}
               onSelect={() => adder.addWithOfficial(anchor, module)}
               icon={<ExecutorIcon type={module.name} aria-hidden="true" />}
+              // (what it does, on hover; the install dialog it opens says it again)
+              title={module.description}
             >
-              <span className="flex min-w-0 flex-col">
-                <span className="flex min-w-0 items-center justify-between gap-2">
-                  <span className="truncate text-fg">{module.title}</span>
-                  <span className="shrink-0 text-[10.5px] text-fg-3">{t('add.installHint')}</span>
-                </span>
-                <span className="truncate text-[10.5px] text-fg-3">{module.description}</span>
-              </span>
+              <span className="truncate text-fg">{module.title}</span>
             </DropdownMenuItem>
           ))}
         </MenuGroup>
@@ -240,10 +233,7 @@ export function ExecutorMenuItems({
       {adder.canAddOther && (
         <MenuGroup label={t('add.group.other')} icon={<PackageSearch />}>
           <DropdownMenuItem className={item} onSelect={() => adder.addWithOther(anchor)} icon={<PackageSearch />}>
-            <span className="flex min-w-0 items-center justify-between gap-2">
-              <span className="truncate text-fg">{t('add.other')}</span>
-              <span className="shrink-0 text-[10.5px] text-fg-3">{t('add.otherHint')}</span>
-            </span>
+            <span className="truncate text-fg">{t('add.other')}</span>
           </DropdownMenuItem>
         </MenuGroup>
       )}

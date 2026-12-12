@@ -4,7 +4,6 @@ import type { SourceCatalog } from '../../types.ts';
 export default {
   // The Chains page.
   'list.title': 'Chains',
-  'list.description': 'Every chain of the plan: how it starts, when it runs next and whether it needs attention.',
   'list.filter': 'Filter chains',
   'list.newChain': 'New chain',
   'list.moreFilters': 'More filters',
@@ -19,9 +18,7 @@ export default {
   'list.shown': { one: '{shown} of {count} chain', other: '{shown} of {count} chains' },
   'list.loadError': 'The project files could not be read',
   'list.noMatch': 'No chain matches',
-  'list.noMatchHint': 'Change the filters or the text.',
   'list.none': 'No chains',
-  'list.noneHint': 'The plan has no chains yet.',
   'list.clearFilters': 'Clear the filters',
   'start.all': 'All',
   'start.schedule': 'Scheduled',
@@ -49,7 +46,6 @@ export default {
   'state.newHint': 'Created in the draft: saving writes its file',
   'state.disabled': 'disabled',
   'state.readOnly': 'read only',
-  'state.ok': 'OK',
 
   // The chain page.
   'page.notFound': 'There is no chain {id}',
@@ -59,12 +55,6 @@ export default {
   'page.rename': 'Rename chain…',
   'page.duplicate': 'Duplicate chain…',
   'page.delete': 'Delete chain…',
-  'page.noName': 'No name',
-  'page.starts': 'Starts',
-  'page.queue': 'Queue',
-  'page.noQueue': 'none',
-  'page.next': 'Next',
-  'page.notScheduled': 'not scheduled',
   'toolbar.fit': 'Fit',
   'toolbar.fitHint': 'Fit the graph in view',
   'toolbar.outline': 'Outline',
@@ -82,7 +72,6 @@ export default {
   'json.invalid': 'Not valid JSON: {error}. Fix it here to see the graph again.',
   'json.label': 'JSON of {chain}',
   'problems.none': 'No problems',
-  'problems.noneHint': 'runnerty validate has nothing to say about this chain.',
   'next.notScheduled': 'Not scheduled',
   'next.onDemand': 'It runs on demand.',
 

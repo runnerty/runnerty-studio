@@ -137,12 +137,8 @@ export function ChainFormDialog({
       : mode === 'duplicate'
         ? t('form.duplicateTitle', { chain: chainId ?? '' })
         : t('form.renameTitle', { chain: chainId ?? '' });
-  const description =
-    mode === 'create'
-      ? t('form.createDescription')
-      : mode === 'duplicate'
-        ? t('form.duplicateDescription')
-        : t('form.renameDescription');
+  // (only the rename says what it does beyond its title: it changes every place that names the chain)
+  const description = mode === 'rename' ? t('form.renameDescription') : undefined;
   const icon = mode === 'create' ? <Plus /> : mode === 'duplicate' ? <Copy /> : <PencilLine />;
   const fileOfSource = source?.fileId;
 
@@ -174,7 +170,7 @@ export function ChainFormDialog({
         <Field
           label={mode === 'rename' ? t('form.newId') : t('form.id')}
           error={showIdError}
-          hint={showIdError ? undefined : mode === 'rename' ? t('form.newIdHint') : t('form.idHint')}
+          hint={showIdError || mode === 'rename' ? undefined : t('form.idHint')}
         >
           {ids => (
             <Input
@@ -271,18 +267,6 @@ export function ChainFormDialog({
                       })}
                     </>
                   )}
-                  {values.filePath !== null && (
-                    <>
-                      {' '}
-                      <button
-                        type="button"
-                        className="text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg"
-                        onClick={() => setValues(v => ({ ...v, filePath: null }))}
-                      >
-                        {t('form.useDefault')}
-                      </button>
-                    </>
-                  )}
                 </>
               )
             }
@@ -303,6 +287,15 @@ export function ChainFormDialog({
             )}
           </Field>
         )}
+        {placement && !placement.blocked && !placement.inline && values.filePath !== null && (
+          <button
+            type="button"
+            className="-mt-2 self-start text-2xs text-fg-3 underline decoration-line-strong underline-offset-2 hover:text-fg"
+            onClick={() => setValues(v => ({ ...v, filePath: null }))}
+          >
+            {t('form.useDefault')}
+          </button>
+        )}
 
         {mode === 'duplicate' && <Note>{t('form.duplicateNote')}</Note>}
         {mode === 'rename' && fileOfSource && (
@@ -313,7 +306,6 @@ export function ChainFormDialog({
             })}
           </Note>
         )}
-        <p className="text-2xs text-fg-3">{t('form.nothingWritten')}</p>
       </form>
     </Dialog>
   );
@@ -321,7 +313,7 @@ export function ChainFormDialog({
 
 function Note({ children }: { children: ReactNode }) {
   return (
-    <p className="flex items-start gap-2 rounded-control border border-line bg-tile px-3 py-2 text-xs leading-relaxed text-fg-3">
+    <p className="flex items-start gap-2 text-xs leading-relaxed text-fg-3">
       <Info className="mt-0.5 size-3.5 shrink-0 text-fg-3" aria-hidden="true" />
       <span>{children}</span>
     </p>

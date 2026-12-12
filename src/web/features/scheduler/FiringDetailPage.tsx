@@ -6,7 +6,7 @@
  */
 import { Component, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowUpRight, CircleAlert, FileText, Network, RotateCcw, Rewind } from 'lucide-react';
+import { ArrowUpRight, CircleAlert, Network, RotateCcw, Rewind } from 'lucide-react';
 import type { Firing } from '../../../shared/api.ts';
 import {
   Badge,
@@ -26,7 +26,7 @@ import {
 } from '../../ui/index.ts';
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
-import { number, relative } from '../../lib/format.ts';
+import { number, relative, zoneName } from '../../lib/format.ts';
 import { serverError, useT } from '../../i18n/index.ts';
 import { ChainCanvas } from '../canvas/index.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
@@ -241,10 +241,15 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
           <CardHeader title={t('detail.card')} />
           <div className="px-4 pb-3">
             <KeyValue
-              labelWidth="w-28"
+              labelWidth="w-32"
               items={[
                 { key: 'chain', label: t('col.chain'), value: firing.chain_id, mono: true },
                 { key: 'schedule', label: t('col.schedule'), value: firing.schedule_key, mono: true },
+                {
+                  key: 'scheduled',
+                  label: t('col.scheduledAt'),
+                  value: `${stamp(firing.scheduled_at, firing.tz ?? undefined)} ${zoneName(firing.scheduled_at, firing.tz ?? undefined)}`
+                },
                 ...(firing.expression
                   ? [
                       {
@@ -257,25 +262,36 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
                   : []),
                 { key: 'origin', label: t('col.origin'), value: originText(firing) },
                 { key: 'attempt', label: t('col.attempt'), value: number(firing.attempt) },
-                { key: 'started', label: t('col.started'), value: stamp(firing.started_at) || '—' },
-                { key: 'finished', label: t('col.finished'), value: stamp(firing.finished_at) || '—' },
-                {
-                  key: 'duration',
-                  label: t('col.duration'),
-                  value: seconds(firing.started_at, firing.finished_at) || '—'
-                },
+                // Only the facts there are: a firing that has not started has no start, end or duration.
+                ...(firing.started_at
+                  ? [{ key: 'started', label: t('col.started'), value: stamp(firing.started_at) }]
+                  : []),
+                ...(firing.finished_at
+                  ? [{ key: 'finished', label: t('col.finished'), value: stamp(firing.finished_at) }]
+                  : []),
+                ...(seconds(firing.started_at, firing.finished_at)
+                  ? [
+                      {
+                        key: 'duration',
+                        label: t('col.duration'),
+                        value: seconds(firing.started_at, firing.finished_at)
+                      }
+                    ]
+                  : []),
                 ...(firing.queue ? [{ key: 'queue', label: t('col.queue'), value: firing.queue, mono: true }] : []),
-                {
-                  key: 'deadline',
-                  label: t('col.deadline'),
-                  value: firing.deadline_missed ? (
-                    <Badge tone="error">{t('deadline.missed')}</Badge>
-                  ) : firing.deadline_missed === 0 ? (
-                    t('deadline.met')
-                  ) : (
-                    '—'
-                  )
-                }
+                ...(firing.deadline_missed !== null && firing.deadline_missed !== undefined
+                  ? [
+                      {
+                        key: 'deadline',
+                        label: t('col.deadline'),
+                        value: firing.deadline_missed ? (
+                          <Badge tone="error">{t('deadline.missed')}</Badge>
+                        ) : (
+                          t('deadline.met')
+                        )
+                      }
+                    ]
+                  : [])
               ]}
             />
           </div>
@@ -283,11 +299,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
       </div>
 
       <Card>
-        <CardHeader
-          title={t('steps.title')}
-          description={t('steps.description')}
-          actions={<Badge>{number(rows.length)}</Badge>}
-        />
+        <CardHeader title={t('steps.title')} description={t('steps.description')} />
         {steps.isLoading ? (
           <div className="flex flex-col gap-2 px-4 pb-4">
             <Skeleton className="h-8" />
@@ -362,61 +374,55 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
         )}
       </Card>
 
-      <Card>
-        <CardHeader
-          title={t('files.title')}
-          description={t('files.description')}
-          actions={<Badge>{number(fileRows.length)}</Badge>}
-        />
-        {files.isLoading ? (
-          <Skeleton className="mx-4 mb-4 h-8" />
-        ) : !fileRows.length ? (
-          <EmptyState
-            compact
-            icon={<FileText />}
-            title={t('files.empty.title')}
-            description={t('files.empty.description')}
-          />
-        ) : (
-          <Table aria-label={t('files.table')}>
-            <THead>
-              <tr>
-                <Th>{t('col.process')}</Th>
-                <Th>{t('col.file')}</Th>
-                <Th align="right">{t('col.size')}</Th>
-                <Th>{t('col.now')}</Th>
-                <Th>{t('col.path')}</Th>
-              </tr>
-            </THead>
-            <TBody>
-              {fileRows.map(f => (
-                <Tr key={`${f.process}${f.name}${f.path}`}>
-                  <Td mono className="text-fg">
-                    {f.process}
-                    {f.state === 'kept' && <span className="ml-1 font-sans text-2xs text-fg-3">{t('files.kept')}</span>}
-                  </Td>
-                  <Td mono>{f.name}</Td>
-                  <Td align="right" className="tabular">
-                    {bytes(f.size)}
-                  </Td>
-                  <Td>
-                    {f.exists === undefined ? (
-                      <span className="text-fg-3">—</span>
-                    ) : f.exists ? (
-                      <Badge tone="success">{t('files.there')}</Badge>
-                    ) : (
-                      <Badge tone="warning">{t('files.notThere')}</Badge>
-                    )}
-                  </Td>
-                  <Td mono className="max-w-[560px] truncate" title={f.path}>
-                    {f.path}
-                  </Td>
-                </Tr>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </Card>
+      {/* No files card when no process of the firing declared one. */}
+      {(files.isLoading || fileRows.length > 0) && (
+        <Card>
+          <CardHeader title={t('files.title')} description={t('files.description')} />
+          {files.isLoading ? (
+            <Skeleton className="mx-4 mb-4 h-8" />
+          ) : (
+            <Table aria-label={t('files.table')}>
+              <THead>
+                <tr>
+                  <Th>{t('col.process')}</Th>
+                  <Th>{t('col.file')}</Th>
+                  <Th align="right">{t('col.size')}</Th>
+                  <Th>{t('col.now')}</Th>
+                  <Th>{t('col.path')}</Th>
+                </tr>
+              </THead>
+              <TBody>
+                {fileRows.map(f => (
+                  <Tr key={`${f.process}${f.name}${f.path}`}>
+                    <Td mono className="text-fg">
+                      {f.process}
+                      {f.state === 'kept' && (
+                        <span className="ml-1 font-sans text-2xs text-fg-3">{t('files.kept')}</span>
+                      )}
+                    </Td>
+                    <Td mono>{f.name}</Td>
+                    <Td align="right" className="tabular">
+                      {bytes(f.size)}
+                    </Td>
+                    <Td>
+                      {f.exists === undefined ? (
+                        <span className="text-fg-3">—</span>
+                      ) : f.exists ? (
+                        <Badge tone="success">{t('files.there')}</Badge>
+                      ) : (
+                        <Badge tone="warning">{t('files.notThere')}</Badge>
+                      )}
+                    </Td>
+                    <Td mono className="max-w-[560px] truncate" title={f.path}>
+                      {f.path}
+                    </Td>
+                  </Tr>
+                ))}
+              </TBody>
+            </Table>
+          )}
+        </Card>
+      )}
       {recover && (
         <RecoverDialog
           firing={firing}

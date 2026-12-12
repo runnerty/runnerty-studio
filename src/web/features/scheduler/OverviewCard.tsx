@@ -1,6 +1,6 @@
 /** A slim card for the Overview: is the scheduler durable, its engine, interrupted firings, missed deadlines. */
 import { ArrowUpRight, DatabaseZap } from 'lucide-react';
-import { Badge, Button, Card, StatusDot } from '../../ui/index.ts';
+import { Button, Card, StatusDot } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { serverError, useT } from '../../i18n/index.ts';
 import { number } from '../../lib/format.ts';
@@ -28,7 +28,6 @@ function Stat({ label, value, tone }: { label: string; value: string | number; t
 }
 
 const ENGINE_LABEL = {
-  running: 'overview.engine.running',
   stopped: 'overview.engine.stopped',
   'not responding': 'overview.engine.notResponding'
 } as const;
@@ -64,18 +63,20 @@ export function SchedulerOverviewCard() {
   else
     body = (
       <>
-        <span className="flex items-center gap-1.5 text-xs text-fg-2">
-          <StatusDot
-            status={engine === 'running' ? 'end' : engine === 'stopped' ? 'neutral' : 'error'}
-            size="xs"
-            label={null}
-          />
-          {engine && t(ENGINE_LABEL[engine])}
-        </span>
-        <Stat label={t('overview.interrupted')} value={counts.interrupted ?? 0} tone="warning" />
-        <Stat label={t('overview.missed')} value={missed} tone="warning" />
-        <Stat label={t('overview.missedDeadlines')} value={deadlines.data?.items.length ?? 0} tone="error" />
-        <Stat label={t('overview.firings')} value={Object.values(counts).reduce((n, v) => n + v, 0)} />
+        {/* Only what needs attention: the engine when it is not running, and the counters that are not zero. */}
+        {engine && engine !== 'running' && (
+          <span className="flex items-center gap-1.5 text-xs text-fg-2">
+            <StatusDot status={engine === 'stopped' ? 'neutral' : 'error'} size="xs" label={null} />
+            {t(ENGINE_LABEL[engine])}
+          </span>
+        )}
+        {(counts.interrupted ?? 0) > 0 && (
+          <Stat label={t('overview.interrupted')} value={counts.interrupted ?? 0} tone="warning" />
+        )}
+        {missed > 0 && <Stat label={t('overview.missed')} value={missed} tone="warning" />}
+        {(deadlines.data?.items.length ?? 0) > 0 && (
+          <Stat label={t('overview.missedDeadlines')} value={deadlines.data?.items.length ?? 0} tone="error" />
+        )}
       </>
     );
   return (
@@ -83,9 +84,6 @@ export function SchedulerOverviewCard() {
       <span className="flex items-center gap-2">
         <DatabaseZap className="size-4 text-fg-3" aria-hidden="true" />
         <h2 className="text-[13px] font-semibold text-fg">{t('overview.title')}</h2>
-        <Badge tone={data?.durable ? 'success' : 'neutral'}>
-          {data?.durable ? t('overview.durable') : status.isLoading ? '…' : t('overview.notDurable')}
-        </Badge>
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1">{body}</div>
       <Button size="sm" variant="subtle" trailing={<ArrowUpRight />} onClick={() => navigate(paths.scheduler())}>

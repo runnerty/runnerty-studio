@@ -1,7 +1,7 @@
 import { ArrowRight, Trash2 } from 'lucide-react';
 import { disconnect, setEdgeStatus, START_KEY, type GraphEdge } from '../../../shared/model/index.ts';
 import { useT } from '../../i18n/index.ts';
-import { Badge, Button, Chip } from '../../ui/index.ts';
+import { Button, Chip } from '../../ui/index.ts';
 import type { ChainEditor } from '../chain-editor/useChainEditor.ts';
 import { useEditorSelection } from '../chain-editor/selection.ts';
 import { FormEnvProvider, Note } from '../forms/index.ts';
@@ -59,7 +59,6 @@ export function EdgeInspector({ editor, edge }: { editor: ChainEditor; edge: Gra
         <div className="flex flex-col gap-2 px-3.5 pt-3.5 pb-2.5">
           <div className="flex items-center gap-2">
             <h2 className="text-[13px] font-semibold text-fg">{t(KIND_TITLE[edge.kind])}</h2>
-            {edge.status && edge.kind === 'dependency' && <Badge mono>${edge.status}</Badge>}
           </div>
           <div className="flex min-w-0 items-center gap-1.5">
             <Chip className="min-w-0 font-mono" onClick={() => edge.source !== START_KEY && select(edge.source)}>
@@ -88,7 +87,7 @@ export function EdgeInspector({ editor, edge }: { editor: ChainEditor; edge: Gra
             ) : (
               <p className="font-mono text-xs text-fg-2">{edge.status}</p>
             )}
-            <Muted>{statusHelp(edge.status)}</Muted>
+            {edge.status !== 'end' && <Muted>{statusHelp(edge.status)}</Muted>}
           </Section>
         )}
         {notes.length > 0 && (

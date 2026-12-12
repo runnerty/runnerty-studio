@@ -237,12 +237,11 @@ function ConnectCard({ watch }: { watch: EngineWatch | null }) {
   const t = useT('watch');
   return (
     <Card>
-      <CardHeader icon={<Cable />} title={t('connect.title')} description={t('connect.description')} />
-      <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-8 border-t border-line px-4 py-4">
-        <ConnectForm key={watch?.target ?? ''} previous={watch?.target} />
-        <div className="flex flex-col gap-3 border-l border-line pl-8">
-          <span className="text-xs font-medium text-fg-2">{t('connect.about')}</span>
-          <ReadOnlyNote />
+      {/* What watching is and is not: behind the ⓘ of the title, so the form comes first. */}
+      <CardHeader icon={<Cable />} title={t('connect.title')} description={<ReadOnlyNote />} />
+      <div className="border-t border-line px-4 py-4">
+        <div className="max-w-2xl">
+          <ConnectForm key={watch?.target ?? ''} previous={watch?.target} />
         </div>
       </div>
     </Card>
@@ -283,7 +282,6 @@ function LostBanner({ watch }: { watch: EngineWatch }) {
 
 function ConnectedBar({ watch }: { watch: EngineWatch }) {
   const t = useT('watch');
-  const common = useT('common');
   const now = useNow(true);
   const since = ago(watch.readAt, now);
   const late = watch.readAt ? (now - Date.parse(watch.readAt)) / 1000 > LATE_S : true;
@@ -300,10 +298,10 @@ function ConnectedBar({ watch }: { watch: EngineWatch }) {
         {since ? t('bar.read', { time: since }) : t('bar.notRead')}
         {late && since ? ` · ${t('bar.late')}` : ''}
       </span>
-      <span className="text-xs text-fg-3">{common('count.chains', { count: watch.chains.length })}</span>
-      <Badge tone="outline" icon={<Eye />}>
+      <span className="flex items-center gap-1.5 text-xs text-fg-3">
+        <Eye className="size-3" aria-hidden="true" />
         {t('bar.readOnly')}
-      </Badge>
+      </span>
       <div className="flex-1" />
       <Button
         size="sm"
@@ -445,49 +443,53 @@ function ProcessTable({ chain, graphIds }: { chain: WatchedChain; graphIds: stri
   const rows = useMemo(() => processRows(chain, graphIds), [chain, graphIds]);
   const now = Date.now();
   if (!rows.length) return <p className="px-4 py-3 text-xs text-fg-3">{t('processes.none')}</p>;
+  const reasons = rows.map(row => (row.state ? (reasonText(row.state.reason) ?? '—') : t('processes.notListed')));
+  // The same reason on every row is said once, above the table.
+  const shared = rows.length > 1 && reasons.every(reason => reason === reasons[0]) ? reasons[0] : null;
   return (
-    <Table aria-label={t('processes.label', { chain: chain.id })}>
-      <THead>
-        <tr>
-          <Th>{t('col.process')}</Th>
-          <Th>{t('col.engine')}</Th>
-          <Th>{t('col.shown')}</Th>
-          <Th>{t('col.started')}</Th>
-          <Th>{t('col.duration')}</Th>
-          <Th>{t('col.why')}</Th>
-        </tr>
-      </THead>
-      <TBody>
-        {rows.map(row => (
-          <Tr key={row.id}>
-            <Td mono className="text-fg">
-              {row.id}
-              {!row.inGraph && <span className="ml-2 font-sans text-2xs text-fg-3">{t('processes.notInChain')}</span>}
-            </Td>
-            <Td mono>{row.engine ?? <span className="text-fg-3">—</span>}</Td>
-            <Td>
-              {row.state ? (
-                <span className="flex items-center gap-1.5">
-                  <StatusDot status={row.state.status} label={null} size="xs" />
-                  {processStatusLabel(row.state.status)}
-                </span>
-              ) : (
-                <span className="text-fg-3">{t('processes.noState')}</span>
-              )}
-            </Td>
-            <Td className="tabular whitespace-nowrap">{clock(row.state?.startedAt)}</Td>
-            <Td className="tabular whitespace-nowrap">
-              {row.state?.startedAt && (row.state.endedAt || row.state.status === 'running')
-                ? (durationOf(row.state.startedAt, row.state.endedAt, now) ?? '—')
-                : '—'}
-            </Td>
-            <Td className="max-w-[320px] truncate text-fg-3">
-              {row.state ? (reasonText(row.state.reason) ?? '—') : t('processes.notListed')}
-            </Td>
-          </Tr>
-        ))}
-      </TBody>
-    </Table>
+    <>
+      {shared && shared !== '—' && <p className="px-4 pt-2.5 pb-1 text-xs text-fg-3">{shared}</p>}
+      <Table aria-label={t('processes.label', { chain: chain.id })}>
+        <THead>
+          <tr>
+            <Th>{t('col.process')}</Th>
+            <Th>{t('col.engine')}</Th>
+            <Th>{t('col.shown')}</Th>
+            <Th>{t('col.started')}</Th>
+            <Th>{t('col.duration')}</Th>
+            {shared === null && <Th>{t('col.why')}</Th>}
+          </tr>
+        </THead>
+        <TBody>
+          {rows.map((row, index) => (
+            <Tr key={row.id}>
+              <Td mono className="text-fg">
+                {row.id}
+                {!row.inGraph && <span className="ml-2 font-sans text-2xs text-fg-3">{t('processes.notInChain')}</span>}
+              </Td>
+              <Td mono>{row.engine ?? <span className="text-fg-3">—</span>}</Td>
+              <Td>
+                {row.state ? (
+                  <span className="flex items-center gap-1.5">
+                    <StatusDot status={row.state.status} label={null} size="xs" />
+                    {processStatusLabel(row.state.status)}
+                  </span>
+                ) : (
+                  <span className="text-fg-3">{t('processes.noState')}</span>
+                )}
+              </Td>
+              <Td className="tabular whitespace-nowrap">{clock(row.state?.startedAt)}</Td>
+              <Td className="tabular whitespace-nowrap">
+                {row.state?.startedAt && (row.state.endedAt || row.state.status === 'running')
+                  ? (durationOf(row.state.startedAt, row.state.endedAt, now) ?? '—')
+                  : '—'}
+              </Td>
+              {shared === null && <Td className="max-w-[320px] truncate text-fg-3">{reasons[index]}</Td>}
+            </Tr>
+          ))}
+        </TBody>
+      </Table>
+    </>
   );
 }
 
@@ -500,7 +502,6 @@ function ChainDetail({ chain }: { chain: WatchedChain }) {
     () => (graph ? graph.nodes.flatMap(node => (node.kind === 'process' && !node.parent ? [node.id] : [])) : null),
     [graph]
   );
-  const view = chainStatusView(chain);
   const unlisted = graphIds ? graphIds.filter(id => !chain.processes.some(p => p.id === id)).length : 0;
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -524,9 +525,8 @@ function ChainDetail({ chain }: { chain: WatchedChain }) {
             </Button>
           )}
         </div>
-        {(chain.name || view.reason) && (
-          <p className="text-xs text-fg-3">{[chain.name, view.reason].filter(Boolean).join(' · ')}</p>
-        )}
+        {/* The status's reason is in the pill's tooltip. */}
+        {chain.name && <p className="text-xs text-fg-3">{chain.name}</p>}
       </Card>
       <Card className="relative h-[440px] overflow-hidden">
         {editor && overlay ? (

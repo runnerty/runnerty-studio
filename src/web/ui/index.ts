@@ -21,6 +21,8 @@ export type { BarPart, KpiCardProps, SeriesTone } from './Stats.tsx';
 export { DotMatrix, DotGrid } from './DotMatrix.tsx';
 export type { DotMatrixDatum, DotMatrixProps, DotGridColumn } from './DotMatrix.tsx';
 export { Tooltip, TooltipProvider } from './Tooltip.tsx';
+export { InfoTip } from './InfoTip.tsx';
+export type { InfoTipProps } from './InfoTip.tsx';
 export type { TooltipProps } from './Tooltip.tsx';
 export { Dialog } from './Dialog.tsx';
 export type { DialogProps } from './Dialog.tsx';

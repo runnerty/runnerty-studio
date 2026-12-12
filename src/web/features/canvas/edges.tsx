@@ -76,8 +76,8 @@ export function edgeLook(edge: GraphEdge): EdgeLook {
       marker: CYAN,
       width: 1.6,
       dash: '2 5',
-      labels: [{ text: t('edge.rowsLabel'), tone: 'cyan' }],
-      title: t('edge.rowsTitle', { source: edge.source, target: edge.target })
+      // (no label: its cyan dots and the for_each it reaches say it; its accessible name says it in words)
+      labels: []
     };
   const status = edge.status ?? 'end';
   const look: EdgeLook = {

@@ -77,6 +77,10 @@ export function ProblemsPage({ level }: { level?: string }) {
   }, [diagnostics, project]);
   const fixesOf = (d: Diagnostic): QuickFix[] => fixes.get(d) ?? [];
   const fixableCount = diagnostics.filter(d => (fixes.get(d)?.length ?? 0) > 0).length;
+  const any = diagnostics.length > 0;
+  // A level with nothing in it is not worth a segment (unless it is the one chosen, from the URL).
+  const levels = (['error', 'warning', 'info'] as const).filter(l => counts[l] > 0 || filter === l);
+  const LEVEL_LABEL = { error: 'filter.errors', warning: 'filter.warnings', info: 'filter.info' } as const;
 
   const groups = useMemo<Group[]>(() => {
     const visible = diagnostics
@@ -151,40 +155,43 @@ export function ProblemsPage({ level }: { level?: string }) {
       <PageHeader
         title={t('page.title')}
         description={validation.ofDrafts ? t('page.descriptionDrafts') : t('page.description')}
+        aside={validation.ofDrafts ? <Badge tone="accent">{t('page.drafts')}</Badge> : undefined}
         toolbar={
-          <>
-            <SegmentedControl
-              label={t('filter.level')}
-              value={filter}
-              onValueChange={v => navigate(paths.problems(v === 'all' ? undefined : v), { replace: true })}
-              options={[
-                { value: 'all', label: t('filter.all', { count: diagnostics.length }) },
-                { value: 'error', label: t('filter.errors', { count: counts.error }) },
-                { value: 'warning', label: t('filter.warnings', { count: counts.warning }) },
-                { value: 'info', label: t('filter.info', { count: counts.info }) }
-              ]}
-            />
-            <SegmentedControl
-              label={t('filter.quickFix')}
-              value={onlyFixable ? 'fixable' : 'any'}
-              onValueChange={v => setOnlyFixable(v === 'fixable')}
-              options={[
-                { value: 'any', label: t('filter.any') },
-                { value: 'fixable', label: t('filter.fixable', { count: fixableCount }) }
-              ]}
-            />
-            <span className="ml-auto text-2xs text-fg-3">{t('filter.groupBy')}</span>
-            <SegmentedControl
-              label={t('filter.groupBy')}
-              value={grouping}
-              onValueChange={setGrouping}
-              options={[
-                { value: 'file', label: t('group.file') },
-                { value: 'chain', label: t('group.chain') },
-                { value: 'code', label: t('group.kind') }
-              ]}
-            />
-          </>
+          any || filter !== 'all' ? (
+            <>
+              <SegmentedControl
+                label={t('filter.level')}
+                value={filter}
+                onValueChange={v => navigate(paths.problems(v === 'all' ? undefined : v), { replace: true })}
+                options={[
+                  { value: 'all', label: t('filter.all', { count: diagnostics.length }) },
+                  ...levels.map(l => ({ value: l, label: t(LEVEL_LABEL[l], { count: counts[l] }) }))
+                ]}
+              />
+              {(fixableCount > 0 || onlyFixable) && (
+                <SegmentedControl
+                  label={t('filter.quickFix')}
+                  value={onlyFixable ? 'fixable' : 'any'}
+                  onValueChange={v => setOnlyFixable(v === 'fixable')}
+                  options={[
+                    { value: 'any', label: t('filter.any') },
+                    { value: 'fixable', label: t('filter.fixable', { count: fixableCount }) }
+                  ]}
+                />
+              )}
+              <span className="ml-auto text-2xs text-fg-3">{t('filter.groupBy')}</span>
+              <SegmentedControl
+                label={t('filter.groupBy')}
+                value={grouping}
+                onValueChange={setGrouping}
+                options={[
+                  { value: 'file', label: t('group.file') },
+                  { value: 'chain', label: t('group.chain') },
+                  { value: 'code', label: t('group.kind') }
+                ]}
+              />
+            </>
+          ) : undefined
         }
         actions={
           <>
@@ -193,7 +200,7 @@ export function ProblemsPage({ level }: { level?: string }) {
                 <Spinner className="size-3" /> {t('checking')}
               </span>
             )}
-            <TranslateButton size="md" />
+            {any && <TranslateButton size="md" />}
             <Button icon={<RefreshCw />} onClick={() => useDocuments.getState().validateNow()}>
               {t('validateAgain')}
             </Button>
@@ -214,14 +221,18 @@ export function ProblemsPage({ level }: { level?: string }) {
           <Skeleton className="h-32" />
           <Skeleton className="h-48" />
         </div>
+      ) : !any ? (
+        <p className="flex items-center gap-2 text-[13px] text-fg-2" role="status">
+          <CheckCircle2 className="size-4 text-end" aria-hidden="true" />
+          {t('empty.none')}
+        </p>
       ) : groups.length === 0 ? (
         <Card>
           <EmptyState
+            compact
             icon={<CheckCircle2 />}
-            title={diagnostics.length ? t('empty.filtered') : t('empty.none')}
-            description={
-              diagnostics.length ? (onlyFixable ? t('empty.noFixable') : t('empty.otherLevel')) : t('empty.valid')
-            }
+            title={t('empty.filtered')}
+            description={onlyFixable ? t('empty.noFixable') : t('empty.otherLevel')}
           />
         </Card>
       ) : (
@@ -255,9 +266,6 @@ export function ProblemsPage({ level }: { level?: string }) {
                       )}
                       {group.count.info > 0 && (
                         <Badge tone="info">{t('badge.info', { count: group.count.info })}</Badge>
-                      )}
-                      {fixable.length > 0 && (
-                        <Badge tone="accent">{t('badge.fixable', { count: fixable.length })}</Badge>
                       )}
                       {canFixAll && (
                         <Button size="sm" icon={<Wand2 />} onClick={() => fixKind(group.key, fixable)}>

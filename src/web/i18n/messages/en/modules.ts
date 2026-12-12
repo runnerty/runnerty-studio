@@ -36,12 +36,8 @@ export default {
   'installed.empty.description': 'Add one from the official list below.',
   'installed.column.module': 'Module',
   'installed.column.kind': 'Kind',
-  'installed.column.type': 'Type in config.json',
   'installed.column.declaredAs': 'Declared as',
-  'installed.column.schema': 'Schema',
   'installed.column.version': 'Version',
-  'installed.declared': 'Declared in config.json',
-  'installed.notDeclared': 'Not declared',
   'installed.unknownKind': 'unknown kind',
   'installed.declare': 'Declare',
 
@@ -55,6 +51,10 @@ export default {
   'catalog.search': 'Search modules',
   'catalog.kind': 'Kind',
   'catalog.shown': '{shown} of {total}',
+  'catalog.noVersionGroup': {
+    one: '{count} module without a version for Runnerty {major} yet',
+    other: '{count} modules without a version for Runnerty {major} yet'
+  },
   'catalog.tags': 'Tags',
   'catalog.loadError': 'Could not load the list',
   'catalog.noMatch.title': 'No module matches',
@@ -66,11 +66,12 @@ export default {
   'catalog.officialUpdatedCached': 'Official list · updated {date} (cached)',
   'item.deprecated': 'deprecated',
   'item.repository': 'Repository',
+  'item.repositoryOf': 'Repository of {name}',
   'item.docs': 'Docs',
+  'item.docsOf': 'Docs of {name}',
   'item.installed': 'installed {version}',
   'item.otherMajors': 'It has versions for Runnerty {majors}.',
   'item.noVersion': 'No version for Runnerty {major} yet',
-  'item.declaredAs': 'Declared as <mono>{ids}</mono>',
   'item.inNodeModules': 'In node_modules {version}',
 
   // Adding a module.

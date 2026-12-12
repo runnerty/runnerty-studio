@@ -63,7 +63,6 @@ export default {
   'chainList.state.new': 'new, not saved yet',
   'chainList.state.modified': 'unsaved changes',
   'chainList.state.invalidJson': 'invalid JSON',
-  'engine.version': 'Engine {version}',
   'engine.newer': 'Newer than the tested {tested}',
   'engine.newerHint': 'The Studio was tested with runnerty {tested}. Newer versions should work; report anything odd.',
   'engine.global': 'Global runnerty',
@@ -150,7 +149,6 @@ export default {
   'palette.noMatch': 'Nothing matches “{query}”.',
   'palette.move': 'move',
   'palette.open': 'open',
-  'palette.footer': 'Type to find processes, and chains to run',
   /** What typed first lists only the chains to run ("run orders"). Lower case, with the space. */
   'palette.runPrefix': 'run ',
   'palette.section.recent': 'Recent',
@@ -163,7 +161,6 @@ export default {
   'palette.section.run': 'Run',
   'palette.newChain': 'New chain…',
   'palette.saveAll': 'Save all changes',
-  'palette.nothingToSave': 'nothing to save',
   'palette.shortcuts': 'Keyboard shortcuts',
   'palette.shortcutsKeywords': 'keys keyboard help accessibility',
   'palette.validate': 'Validate the project',

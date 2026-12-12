@@ -30,7 +30,6 @@ export default {
     other: '{count} nombres que lee el proyecto no tienen valor en {file}.'
   },
   'env.column.name': 'Nombre',
-  'env.column.state': 'Estado',
   'env.column.value': 'Valor',
   'env.column.readIn': 'Se lee en',
   'env.variables': 'Variables',

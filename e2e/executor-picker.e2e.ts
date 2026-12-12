@@ -221,7 +221,7 @@ test.describe('the executor picker installs an official executor', () => {
     const official = menu.getByRole('group', { name: 'Official, not installed' });
     await expect(official).toBeVisible();
     await expectNoAxeViolations(page, '[role="menu"]');
-    await official.getByRole('menuitem', { name: /^HTTP install…/ }).click();
+    await official.getByRole('menuitem', { name: 'HTTP', exact: true }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Install HTTP as an executor' });
     await expect(dialog).toContainText('adds a process with it');

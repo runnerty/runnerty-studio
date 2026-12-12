@@ -32,10 +32,10 @@ import { modelField, modelText, useT } from '../../i18n/index.ts';
 import { fullDateTime, relative, time } from '../../lib/format.ts';
 import type { NodeRunState } from '../chain-editor/contracts.ts';
 import { AddProcessMenu } from './AddProcessMenu.tsx';
-import { BadgeRow, badgeSpecs } from './badges.tsx';
+import { BadgeRow, badgeSpecs, shownBadges } from './badges.tsx';
 import { EXECUTOR_COLOR, executorKind, executorName } from './executors.ts';
 import { ExecutorIcon } from './ExecutorIcon.tsx';
-import { SIZES, cardHeight, startCounters } from './layout.ts';
+import { SIZES, cardHeight, startTags } from './layout.ts';
 import { useEntering, useSettle } from './motion.tsx';
 import { RUN_ORDER, runLabel, runText, runTitle } from './run.ts';
 import { useCanvas } from './state.ts';
@@ -289,10 +289,14 @@ function StartRowView({ row, next, tz }: { row: StartRow; next?: string; tz?: st
     const text = modelField(row, 'text');
     const Icon = kind === 'schedule' ? CalendarClock : kind === 'immediate' ? Zap : Webhook;
     const sub = [...row.details];
-    if (next) sub.push(t('start.next', { time: time(next, tz), relative: relative(next) }));
+    if (next) sub.push(t('start.next', { time: time(next, tz) }));
     return (
       <Tooltip
-        content={[text, ...row.details, next ? t('start.nextFull', { date: fullDateTime(next) }) : '']
+        content={[
+          text,
+          ...row.details,
+          next ? t('start.nextFull', { date: fullDateTime(next), relative: relative(next) }) : ''
+        ]
           .filter(Boolean)
           .join(' · ')}
       >
@@ -335,7 +339,7 @@ function StartRowView({ row, next, tz }: { row: StartRow; next?: string; tz?: st
 export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
   const t = useT('canvas');
   const { node, issues, next, tz } = data;
-  const counters = startCounters(node);
+  const tags = startTags(node);
   const queue = node.header.queue;
   return (
     <div className={cn('rs-node rs-start', selected && 'is-selected')}>
@@ -349,8 +353,11 @@ export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
         <IssuesDot issues={issues} label={t('node.start')} active={data.active} />
         {queue !== undefined && (
           <Tooltip content={t('start.queueHint', { queue: String(queue) })}>
-            <span tabIndex={-1} className="rs-mini-tag font-mono">
-              {t('start.queue', { queue: String(queue) })}
+            <span tabIndex={-1} className="min-w-0 truncate text-[11px] text-fg-3">
+              {t.rich('start.queue', {
+                queue: String(queue),
+                code: text => <span className="font-mono text-fg-2">{text}</span>
+              })}
             </span>
           </Tooltip>
         )}
@@ -365,9 +372,9 @@ export function StartNodeView({ data, selected }: NodeProps<StartFlowNode>) {
           />
         ))}
       </ul>
-      {counters.length > 0 && (
+      {tags.length > 0 && (
         <div className="rs-start-foot">
-          {counters.map(c => (
+          {tags.map(c => (
             <Tooltip key={c.key} content={c.title}>
               <span tabIndex={-1} className="rs-mini-tag">
                 {c.label}
@@ -400,7 +407,7 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
   const kind = executorKind(node.executor?.type, node.executor?.id);
   const execName = executorName(node.executor?.type, node.executor?.id);
   const label = node.id || t('node.noId');
-  const specs = badgeSpecs(node.badges, inspected);
+  const specs = shownBadges(badgeSpecs(node.badges, inspected), node.badges);
   const graphLevel = node.problems.some(p => p.level === 'error') ? 'error' : node.problems.length ? 'warning' : null;
   const style = { '--rs-exec': EXECUTOR_COLOR[kind] } as CSSProperties;
   const summary = node.executor?.summary;
@@ -435,7 +442,10 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         <div className="rs-row1">
           <Tooltip
             content={
-              node.executor?.type ? t('executor.withType', { label: execName, type: node.executor.type }) : execName
+              <span>
+                {node.executor?.id && <span className="mr-1.5 font-mono">{node.executor.id}</span>}
+                {node.executor?.type ? t('executor.withType', { label: execName, type: node.executor.type }) : execName}
+              </span>
             }
           >
             <ExecutorIcon
@@ -464,11 +474,20 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
             )}
           </div>
         )}
-        <div className="rs-row3">
-          <span className="shrink-0 text-fg-2">{node.executor?.id ?? t('block.noExec')}</span>
-          {summary && <span className="min-w-0 truncate text-fg-3">{summary}</span>}
-        </div>
-        {overlay && run?.counts ? <RunCounts counts={run.counts} /> : <BadgeRow specs={specs} available={W - 22} />}
+        {/* What it does (the executor is its icon); in a run, a row process counts its rows here instead. */}
+        {overlay && run?.counts && !specs.length ? (
+          <RunCounts counts={run.counts} />
+        ) : (
+          <div className="rs-row3">
+            {summary ? (
+              <span className="min-w-0 truncate text-fg-2">{summary}</span>
+            ) : (
+              <span className="min-w-0 truncate text-fg-3">{node.executor?.id ?? t('block.noExec')}</span>
+            )}
+          </div>
+        )}
+        {specs.length > 0 &&
+          (overlay && run?.counts ? <RunCounts counts={run.counts} /> : <BadgeRow specs={specs} available={W - 22} />)}
       </div>
       {node.step !== undefined && (
         <Tooltip content={t('block.step', { step: node.step })}>
@@ -588,9 +607,20 @@ export function ContainerNodeView({ data, selected }: NodeProps<ContainerFlowNod
             </AddProcessMenu>
           )}
         </div>
-        <Tooltip content={t('container.perRow', { from: node.forEach.from ?? '?' })}>
-          <div tabIndex={-1} className="mt-1 truncate font-mono text-[11px] text-fg-3">
-            {forEachText(node.forEach)}
+        <Tooltip
+          content={[t('container.perRow', { from: node.forEach.from ?? '?' }), forEachText(node.forEach)].join(' · ')}
+        >
+          <div tabIndex={-1} className="mt-1 truncate text-[11px] text-fg-3">
+            {t.rich('container.eachRow', {
+              from: node.forEach.from ?? '?',
+              code: text => <span className="font-mono">{text}</span>
+            })}
+            {node.forEach.maxParallel !== undefined && (
+              <span className="font-mono"> · ×{String(node.forEach.maxParallel)}</span>
+            )}
+            {node.forEach.onError !== undefined && node.forEach.onError !== 'abort' && (
+              <span className="font-mono"> · on_error {String(node.forEach.onError)}</span>
+            )}
           </div>
         </Tooltip>
       </div>

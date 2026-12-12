@@ -64,7 +64,6 @@ export default {
   'chainList.state.new': 'nueva, aún sin guardar',
   'chainList.state.modified': 'cambios sin guardar',
   'chainList.state.invalidJson': 'JSON no válido',
-  'engine.version': 'Motor {version}',
   'engine.newer': 'Posterior a la {tested} probada',
   'engine.newerHint':
     'El Studio se probó con runnerty {tested}. Las versiones más recientes deberían funcionar; avisa si ves algo raro.',
@@ -155,7 +154,6 @@ export default {
   'palette.noMatch': 'Nada coincide con «{query}».',
   'palette.move': 'moverse',
   'palette.open': 'abrir',
-  'palette.footer': 'Escribe para buscar procesos y cadenas que ejecutar',
   'palette.runPrefix': 'ejecutar ',
   'palette.section.recent': 'Recientes',
   'palette.section.actions': 'Acciones',
@@ -167,7 +165,6 @@ export default {
   'palette.section.run': 'Ejecutar',
   'palette.newChain': 'Nueva cadena…',
   'palette.saveAll': 'Guardar todos los cambios',
-  'palette.nothingToSave': 'nada que guardar',
   'palette.shortcuts': 'Atajos de teclado',
   'palette.shortcutsKeywords': 'teclas teclado atajos ayuda accesibilidad',
   'palette.validate': 'Validar el proyecto',

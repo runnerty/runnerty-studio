@@ -43,7 +43,6 @@ export function DataTab({ processId, onEditJson }: { processId: string; onEditJs
                 valueLabel={t('field.expression')}
                 addLabel={t('outputs.add')}
                 newKey="name"
-                empty={t('outputs.none')}
               />
             ) : (
               <JsonWidget value={outputs} label={t('outputs.title')} onChange={next => set(['outputs'], next)} />
@@ -120,7 +119,6 @@ function FilesSection({ processId }: { processId: string }) {
         code: text => <code className="font-mono text-fg-2">{text}</code>
       })}
     >
-      {entries.length === 0 && <Muted>{t('files.none')}</Muted>}
       {entries.map(([key, item]) => {
         const name =
           typeof item === 'string' ? item : isObject(item) && typeof item.name === 'string' ? item.name : undefined;
@@ -140,6 +138,7 @@ function FilesSection({ processId }: { processId: string }) {
                 size="sm"
                 mono
                 aria-label={t('files.key', { key })}
+                title={t('files.keyHint')}
                 defaultValue={key}
                 disabled={disabled}
                 className="w-28 shrink-0"
@@ -150,13 +149,12 @@ function FilesSection({ processId }: { processId: string }) {
                   else event.target.value = key;
                 }}
               />
-              <span className="min-w-0 flex-1 truncate text-2xs text-fg-3">{t('files.keyHint')}</span>
               <IconButton
                 size="sm"
                 label={t('files.remove', { key })}
                 icon={<X />}
                 disabled={disabled}
-                className="size-6 text-fg-3"
+                className="ml-auto size-6 text-fg-3"
                 onClick={() => replace(entries.filter(([other]) => other !== key))}
               />
             </div>

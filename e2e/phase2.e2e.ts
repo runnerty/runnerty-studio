@@ -212,15 +212,17 @@ test.describe('modules', () => {
     const bundled = JSON.parse(readFileSync(path.join(REPO, 'catalog', 'modules.json'), 'utf8')) as CatalogFile;
     const all = [...bundled.executors, ...bundled.notifiers, ...bundled.triggers];
     await openApp(page, studio, '/modules');
-    await expect(page.getByText('Bundled list (offline)')).toBeVisible();
-    await expect(page.getByText(`${all.length} of ${all.length}`, { exact: true })).toBeVisible();
-    // The list of the catalog: the one with a module that is not installed (no version for Runnerty 4).
-    const catalog = page
-      .getByRole('main')
+    // Which list it is (offline: the bundled one) is said by the tooltip of Refresh.
+    await page.getByRole('main').getByRole('button', { name: 'Refresh', exact: true }).hover();
+    await expect(page.getByRole('tooltip').getByText('Bundled list (offline)')).toBeVisible();
+    // The modules with no version for Runnerty 4 are folded under one line: open it.
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: /modules? without a version for Runnerty 4 yet$/ }).click();
+    // The two lists of the catalog (with a version, without): every official module is in one of them, once.
+    const items = main
       .getByRole('list')
-      .filter({ has: page.getByText('@runnerty/executor-postgres', { exact: true }) });
-    await expect(catalog).toHaveCount(1);
-    const items = catalog.getByRole('listitem');
+      .filter({ has: page.getByText(/^@runnerty\//) })
+      .getByRole('listitem');
     await expect(items).toHaveCount(all.length);
     for (const module of all) {
       const item = items.filter({ has: page.getByText(module.name, { exact: true }) });
@@ -509,7 +511,8 @@ test.describe('inspector', () => {
     });
     const expected = json.triggers[0].occurrences.map(o => format.format(new Date(o.at)));
     expect(expected).toHaveLength(10);
-    await expect(occurrences).toHaveText(expected);
+    // The inspector shows the first five.
+    await expect(occurrences).toHaveText(expected.slice(0, 5));
   });
 
   test('a quick fix from Problems clears a planted condition-ignored', async ({ page, studio }) => {

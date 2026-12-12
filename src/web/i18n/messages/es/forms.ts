@@ -4,6 +4,7 @@ import type en from '../en/forms.ts';
 export default {
   'field.remove': 'Quitar {name}',
   'field.item': '{name} {number}',
+  'field.about': 'Sobre {name}',
   'form.alternatives': 'Variante',
   'form.moreOptions': 'Más opciones',
   'form.others': 'Otras propiedades (JSON)',

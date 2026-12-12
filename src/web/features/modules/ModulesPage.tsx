@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   BookOpen,
+  Check,
+  ChevronRight,
   CircleAlert,
   Cog,
   ExternalLink,
@@ -27,7 +29,6 @@ import {
   SegmentedControl,
   Skeleton,
   Spinner,
-  StatusDot,
   TBody,
   THead,
   Table,
@@ -48,6 +49,7 @@ import { AddModuleDialog } from './AddModuleDialog.tsx';
 import { DeclareDialog } from './DeclareDialog.tsx';
 import { ModuleInstallHost, moduleInstall } from './ModuleInstallDialog.tsx';
 
+const GRID = 'grid grid-cols-1 gap-3 px-4 pb-4 md:grid-cols-2 xl:grid-cols-3';
 const KIND_ICON: Record<ModuleKind, typeof Cog> = { executor: Cog, notifier: Bell, trigger: Zap, unknown: Package };
 const SECTION: Record<string, string> = { executor: 'executors', notifier: 'notifiers', trigger: 'triggers' };
 const KIND_LABEL = {
@@ -214,11 +216,7 @@ function InstalledCard({
   const t = useT('modules');
   return (
     <Card>
-      <CardHeader
-        title={t('installed.title')}
-        description={t('installed.description')}
-        actions={<Badge>{modules.length}</Badge>}
-      />
+      <CardHeader title={t('installed.title')} description={t('installed.description')} />
       {loading ? (
         <div className="px-4 pb-4">
           <Skeleton className="h-40" />
@@ -244,9 +242,7 @@ function InstalledCard({
             <tr>
               <Th>{t('installed.column.module')}</Th>
               <Th>{t('installed.column.kind')}</Th>
-              <Th>{t('installed.column.type')}</Th>
               <Th>{t('installed.column.declaredAs')}</Th>
-              <Th>{t('installed.column.schema')}</Th>
               <Th align="right">{t('installed.column.version')}</Th>
             </tr>
           </THead>
@@ -257,12 +253,8 @@ function InstalledCard({
               return (
                 <Tr key={m.name}>
                   <Td>
-                    <span className="flex items-center gap-2">
-                      <StatusDot
-                        status={ids.length ? 'end' : 'neutral'}
-                        size="xs"
-                        label={ids.length ? t('installed.declared') : t('installed.notDeclared')}
-                      />
+                    {/* The type written in config.json, on hover: it is the name of the package, spelled for the engine. */}
+                    <span className="flex items-center gap-2" title={m.type}>
                       <ModuleIcon plain kind={m.kind} type={m.type} size={15} aria-hidden="true" />
                       <span className="font-medium text-fg">{m.name}</span>
                     </span>
@@ -273,15 +265,14 @@ function InstalledCard({
                       {t(KIND_LABEL[m.kind])}
                     </span>
                   </Td>
-                  <Td mono>{m.type}</Td>
                   <Td>
                     {ids.length ? (
-                      <span className="flex flex-wrap gap-1">
+                      <span className="flex flex-wrap gap-x-3 gap-y-1">
                         {ids.map(d => (
                           <a
                             key={d.id}
                             href={`/config#${SECTION[d.kind]}/${encodeURIComponent(d.id)}`}
-                            className="rounded-small bg-tile-hover px-1.5 font-mono text-[11px] leading-5 text-fg-2 hover:text-fg"
+                            className="font-mono text-[11.5px] text-fg-2 hover:text-fg hover:underline hover:underline-offset-2"
                           >
                             {d.id}
                           </a>
@@ -294,11 +285,6 @@ function InstalledCard({
                         {t('installed.declare')}
                       </Button>
                     )}
-                  </Td>
-                  <Td className="text-2xs">
-                    {[m.schema.config && 'config', m.schema.params && 'params', m.sample?.length && 'sample']
-                      .filter(Boolean)
-                      .join(' · ') || <span className="text-fg-3">—</span>}
                   </Td>
                   <Td align="right" mono>
                     {m.version}
@@ -359,6 +345,23 @@ function CatalogCard({
         )
     )
     .sort((a, b) => Number(Boolean(b.support)) - Number(Boolean(a.support)) || a.title.localeCompare(b.title));
+  const available = shown.filter(module => module.support);
+  const unavailable = shown.filter(module => !module.support);
+  const [othersOpen, setOthersOpen] = useState(false);
+  // A search or a tag that finds only modules without a version shows them.
+  const showOthers = othersOpen || ((text !== '' || tags.length > 0) && available.length === 0);
+  const setShowOthers = (next: (open: boolean) => boolean) => setOthersOpen(next(showOthers));
+  const item = (module: CatalogModule) => (
+    <CatalogItem
+      key={module.name}
+      module={module}
+      major={catalog?.major ?? 4}
+      installed={modules.find(m => m.name === module.name)}
+      onAdd={onAdd}
+      onDeclare={onDeclare}
+      declared={declared}
+    />
+  );
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -377,8 +380,8 @@ function CatalogCard({
         description={t('catalog.description')}
         actions={
           <>
-            {catalog && <SourceNote catalog={catalog} />}
-            <Tooltip content={t('catalog.refreshHint')}>
+            {catalog?.error && <SourceWarning error={catalog.error} />}
+            <Tooltip content={catalog ? <SourceNote catalog={catalog} /> : t('catalog.refreshHint')}>
               <Button size="sm" icon={<RefreshCw />} loading={refreshing} onClick={() => void refresh()}>
                 {common('action.refresh')}
               </Button>
@@ -412,9 +415,11 @@ function CatalogCard({
               { value: 'trigger', label: t('kinds.trigger') }
             ]}
           />
-          <span className="ml-auto text-2xs text-fg-3">
-            {t('catalog.shown', { shown: shown.length, total: list.length })}
-          </span>
+          {shown.length < list.length && (
+            <span className="ml-auto text-2xs text-fg-3">
+              {t('catalog.shown', { shown: shown.length, total: list.length })}
+            </span>
+          )}
         </div>
         {topTags.length > 0 && (
           <div className="flex flex-wrap gap-1.5" aria-label={t('catalog.tags')}>
@@ -455,19 +460,26 @@ function CatalogCard({
           description={t('catalog.noMatch.description')}
         />
       ) : (
-        <ul className="grid grid-cols-1 gap-3 px-4 pb-4 md:grid-cols-2 xl:grid-cols-3">
-          {shown.map(module => (
-            <CatalogItem
-              key={module.name}
-              module={module}
-              major={catalog?.major ?? 4}
-              installed={modules.find(m => m.name === module.name)}
-              declared={declared}
-              onAdd={onAdd}
-              onDeclare={onDeclare}
-            />
-          ))}
-        </ul>
+        <>
+          {available.length > 0 && <ul className={GRID}>{available.map(item)}</ul>}
+          {unavailable.length > 0 && (
+            <div className="px-4 pb-4">
+              <button
+                type="button"
+                aria-expanded={showOthers}
+                onClick={() => setShowOthers(open => !open)}
+                className="flex items-center gap-1.5 text-xs text-fg-3 hover:text-fg"
+              >
+                <ChevronRight
+                  className={cn('size-3.5 transition-transform', showOthers && 'rotate-90')}
+                  aria-hidden="true"
+                />
+                {t('catalog.noVersionGroup', { count: unavailable.length, major: String(catalog?.major ?? 4) })}
+              </button>
+              {showOthers && <ul className={cn(GRID, 'mt-3 px-0 pb-0')}>{unavailable.map(item)}</ul>}
+            </div>
+          )}
+        </>
       )}
     </Card>
   );
@@ -488,13 +500,22 @@ function SourceNote({ catalog }: { catalog: ModuleCatalog }) {
         : cached
           ? t('catalog.officialCached')
           : t('catalog.official');
-  const note = <span className="text-2xs text-fg-3">{text}</span>;
-  if (!catalog.error) return note;
   return (
-    <Tooltip content={catalog.error}>
-      <span className="flex items-center gap-1 text-2xs text-fg-3" tabIndex={0}>
-        <TriangleAlert className="size-3 text-warning" aria-hidden="true" />
-        {text}
+    <>
+      {t('catalog.refreshHint')}
+      <span className="block text-fg-3">{text}</span>
+    </>
+  );
+}
+
+/** The official list could not be read: what is shown is an older copy. */
+function SourceWarning({ error }: { error: string }) {
+  const t = useT('modules');
+  return (
+    <Tooltip content={error}>
+      <span className="flex items-center gap-1 text-2xs text-warning" tabIndex={0}>
+        <TriangleAlert className="size-3" aria-hidden="true" />
+        {t('catalog.readError')}
       </span>
     </Tooltip>
   );
@@ -522,21 +543,16 @@ function CatalogItem({
   const KindIcon = KIND_ICON[module.kind];
   return (
     // Without a version for this Runnerty only the icon is dimmed: dimmed text would fall below the contrast minimum.
-    <li className="flex min-w-0 flex-col gap-2.5 rounded-control border border-line bg-tile/50 p-3.5">
+    <li className="flex min-w-0 flex-col gap-2.5 rounded-control border border-line p-3.5">
       <div className="flex items-start gap-2.5">
-        <span
-          className={cn(
-            'flex size-8 shrink-0 items-center justify-center rounded-control border border-line bg-tile',
-            !supported && 'opacity-50'
-          )}
-        >
+        <span className={cn('flex size-8 shrink-0 items-center justify-center', !supported && 'opacity-50')}>
           <ModuleIcon plain kind={module.kind} type={module.name} size={18} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <h3 className="truncate text-[13px] font-semibold text-fg">{module.title}</h3>
             {module.support?.status && module.support.status !== 'stable' && (
-              <Badge tone="accent">{module.support.status}</Badge>
+              <span className="text-2xs text-fg-3">{module.support.status}</span>
             )}
             {module.deprecated && <Badge tone="warning">{t('item.deprecated')}</Badge>}
           </div>
@@ -550,33 +566,40 @@ function CatalogItem({
       </div>
       <p className="line-clamp-2 min-h-[34px] text-xs leading-[17px] text-fg-2">{module.description}</p>
       {module.deprecated && <p className="text-2xs text-warning">{module.deprecated}</p>}
-      <div className="mt-auto flex flex-wrap items-center gap-2">
-        <a
-          href={module.repository}
-          target="_blank"
-          rel="noreferrer noopener"
-          data-external
-          className="inline-flex items-center gap-1 text-2xs text-fg-3 hover:text-fg"
-        >
-          <ExternalLink className="size-3" aria-hidden="true" />
-          {t('item.repository')}
-        </a>
-        {module.docs && (
+      <div className="mt-auto flex flex-wrap items-center gap-1">
+        <Tooltip content={t('item.repository')}>
           <a
-            href={module.docs}
+            href={module.repository}
             target="_blank"
             rel="noreferrer noopener"
             data-external
-            className="inline-flex items-center gap-1 text-2xs text-fg-3 hover:text-fg"
+            aria-label={t('item.repositoryOf', { name: module.title })}
+            className="inline-flex size-6 items-center justify-center rounded-small text-fg-3 hover:bg-tile hover:text-fg"
           >
-            <BookOpen className="size-3" aria-hidden="true" />
-            {t('item.docs')}
+            <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
+        </Tooltip>
+        {module.docs && (
+          <Tooltip content={t('item.docs')}>
+            <a
+              href={module.docs}
+              target="_blank"
+              rel="noreferrer noopener"
+              data-external
+              aria-label={t('item.docsOf', { name: module.title })}
+              className="inline-flex size-6 items-center justify-center rounded-small text-fg-3 hover:bg-tile hover:text-fg"
+            >
+              <BookOpen className="size-3.5" aria-hidden="true" />
+            </a>
+          </Tooltip>
         )}
         <div className="ml-auto flex items-center gap-1.5">
           {installed ? (
             <>
-              <Badge tone="success">{t('item.installed', { version: installed.version })}</Badge>
+              <span className="flex items-center gap-1 text-2xs text-end">
+                <Check className="size-3" aria-hidden="true" />
+                {t('item.installed', { version: installed.version })}
+              </span>
               {ids.length === 0 && installed.kind !== 'unknown' && (
                 <Button size="sm" onClick={() => onDeclare(installed.type)}>
                   {t('installed.declare')}
@@ -596,14 +619,6 @@ function CatalogItem({
           )}
         </div>
       </div>
-      {installed && ids.length > 0 && (
-        <p className="truncate text-2xs text-fg-3">
-          {t.rich('item.declaredAs', {
-            ids: ids.map(d => d.id).join(', '),
-            mono: text => <span className="font-mono text-fg-2">{text}</span>
-          })}
-        </p>
-      )}
       {!installed && module.installed && module.installedVersion && (
         <p className="text-2xs text-fg-3">{t('item.inNodeModules', { version: module.installedVersion })}</p>
       )}

@@ -27,8 +27,6 @@ export default {
   'socket.relative': 'Una ruta absoluta: el unix_socket de general.api, tal como lo resolvió la instancia.',
 
   'connect.title': 'Conectar con una instancia en ejecución',
-  'connect.description': 'Una instancia de este proyecto que ya está en ejecución con su API HTTP, en esta máquina.',
-  'connect.about': 'Qué es esto, y qué no es',
   'form.address': 'Dirección de su API',
   'form.kind': 'Tipo de dirección',
   'form.kind.url': 'URL local',

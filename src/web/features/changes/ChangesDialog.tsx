@@ -106,7 +106,6 @@ function ChangesDialog({
     list.push(change);
     byFile.set(change.fileId, list);
   }
-  const fileCount = new Set([...byFile.keys(), ...created.map(c => c.fileId), ...removed]).size;
 
   const apply = () => {
     const applied = applyProjectResult(result, options);
@@ -131,12 +130,7 @@ function ChangesDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-fg-3">
-          {t('summary', {
-            changes: t('changes', { count: result.preview.length }),
-            files: common('count.files', { count: fileCount })
-          })}
-        </p>
+        <p className="text-xs text-fg-3">{t('summary')}</p>
         {!files.ok && <p className="text-xs text-error">{files.message}</p>}
         {created.map(file => (
           <FileHeader key={`c:${file.fileId}`} fileId={file.fileId} state="new" />
@@ -160,7 +154,7 @@ function ChangesDialog({
                       <span className="sr-only">{t('before')} </span>
                       <span className="line-through decoration-error/50">{change.before}</span>
                     </div>
-                    <div className="truncate font-mono text-end">
+                    <div className="truncate font-mono text-(--rs-end)">
                       <span aria-hidden="true" className="mr-1 select-none">
                         +
                       </span>

@@ -34,12 +34,8 @@ export default {
   'installed.empty.description': 'Añade uno de la lista oficial de abajo.',
   'installed.column.module': 'Módulo',
   'installed.column.kind': 'Tipo',
-  'installed.column.type': 'Type en config.json',
   'installed.column.declaredAs': 'Declarado como',
-  'installed.column.schema': 'Schema',
   'installed.column.version': 'Versión',
-  'installed.declared': 'Declarado en config.json',
-  'installed.notDeclared': 'Sin declarar',
   'installed.unknownKind': 'tipo desconocido',
   'installed.declare': 'Declarar',
 
@@ -52,6 +48,11 @@ export default {
   'catalog.search': 'Buscar módulos',
   'catalog.kind': 'Tipo',
   'catalog.shown': '{shown} de {total}',
+  'catalog.noVersionGroup': {
+    one: '{count} módulo aún sin versión para Runnerty {major}',
+    many: '{count} de módulos aún sin versión para Runnerty {major}',
+    other: '{count} módulos aún sin versión para Runnerty {major}'
+  },
   'catalog.tags': 'Etiquetas',
   'catalog.loadError': 'No se pudo cargar la lista',
   'catalog.noMatch.title': 'Ningún módulo coincide',
@@ -63,11 +64,12 @@ export default {
   'catalog.officialUpdatedCached': 'Lista oficial · actualizada el {date} (en caché)',
   'item.deprecated': 'obsoleto',
   'item.repository': 'Repositorio',
+  'item.repositoryOf': 'Repositorio de {name}',
   'item.docs': 'Docs',
+  'item.docsOf': 'Documentación de {name}',
   'item.installed': 'instalado {version}',
   'item.otherMajors': 'Tiene versiones para Runnerty {majors}.',
   'item.noVersion': 'Aún sin versión para Runnerty {major}',
-  'item.declaredAs': 'Declarado como <mono>{ids}</mono>',
   'item.inNodeModules': 'En node_modules {version}',
 
   'add.title': 'Añadir {name}',

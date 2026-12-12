@@ -15,7 +15,7 @@ import {
   type ChainCoverage,
   type ProjectModel
 } from '../../../shared/model/index.ts';
-import { Badge, Button, Card, CardHeader, EmptyState, Tooltip, cn } from '../../ui/index.ts';
+import { Badge, Button, Card, CardHeader, EmptyState, IconButton, Tooltip, cn } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
 import { allCases, assertsProcess, caseKey, caseRuns, simulatesProcess, type CaseEntry } from './model.ts';
 import type { CaseState } from './store.ts';
@@ -72,9 +72,12 @@ function Square({ cell, asserted, title }: { cell: Cell; asserted: boolean; titl
   );
 }
 
-export function CoverageLegend({ className }: { className?: string }) {
+/** The key of the squares; with `results` false only the marks a matrix without results can show. */
+export function CoverageLegend({ className, results = true }: { className?: string; results?: boolean }) {
   const t = useT('tests');
-  const items: Cell[] = ['end', 'error', 'ignored', 'not-run', 'simulated', 'unsimulated'];
+  const items: Cell[] = results
+    ? ['end', 'error', 'ignored', 'not-run', 'simulated', 'unsimulated']
+    : ['simulated', 'unsimulated'];
   return (
     <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1.5 text-2xs text-fg-3', className)}>
       {items.map(cell => (
@@ -304,24 +307,26 @@ export function CoverageView({
             title={t('coverage.untested')}
             marker="warning"
             description={t('coverage.untested.description')}
-            actions={<Badge tone="warning">{untested.length}</Badge>}
           />
-          <div className="flex flex-wrap gap-2 px-4 pb-4">
+          <ul className="flex flex-wrap gap-x-6 gap-y-1 px-4 pb-3">
             {untested.map(id => (
-              <span
-                key={id}
-                className="flex h-8 items-center gap-2 rounded-control border border-line bg-tile pl-3 pr-1 font-mono text-[11.5px] text-fg"
-              >
+              <li key={id} className="flex items-center gap-1 font-mono text-[11.5px] text-fg">
                 {id}
-                <Button size="sm" variant="subtle" icon={<Plus />} onClick={() => onNewTest(id)}>
-                  {t('word.newTest')}
-                </Button>
-              </span>
+                <Tooltip content={t('coverage.newTestFor', { chain: id })}>
+                  <IconButton
+                    size="sm"
+                    variant="ghost"
+                    icon={<Plus />}
+                    label={t('coverage.newTestFor', { chain: id })}
+                    onClick={() => onNewTest(id)}
+                  />
+                </Tooltip>
+              </li>
             ))}
-          </div>
+          </ul>
         </Card>
       )}
-      <CoverageLegend className="px-1" />
+      {chains.length > 0 && <CoverageLegend className="px-1" results={results.length > 0} />}
       {chains.length === 0 && !untested.length && (
         <Card>
           <EmptyState
@@ -337,15 +342,22 @@ export function CoverageView({
         return (
           <Card key={item.chain}>
             <CardHeader
-              title={<span className="font-mono">{item.chain}</span>}
-              description={[
-                common('count.cases', { count: own.length }),
-                common('count.processes', { count: item.processes.length }),
-                unsimulated ? t('coverage.neverSimulated', { count: unsimulated }) : t('coverage.allSimulated'),
-                item.neverRun?.length ? t('coverage.neverRunCount', { count: item.neverRun.length }) : ''
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              title={
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-mono">{item.chain}</span>
+                  <span className="text-xs font-normal text-fg-3">{common('count.cases', { count: own.length })}</span>
+                  {unsimulated > 0 && (
+                    <span className="text-xs font-normal text-warning">
+                      {t('coverage.neverSimulated', { count: unsimulated })}
+                    </span>
+                  )}
+                  {item.neverRun?.length ? (
+                    <span className="text-xs font-normal text-warning">
+                      {t('coverage.neverRunCount', { count: item.neverRun.length })}
+                    </span>
+                  ) : null}
+                </span>
+              }
               actions={
                 <>
                   <Tooltip content={t('coverage.runChain', { chain: item.chain })}>
@@ -371,7 +383,13 @@ export function CoverageView({
                 </>
               }
             />
-            <ChainCoverageMatrix coverage={item} cases={own} states={states} project={project} />
+            <ChainCoverageMatrix
+              coverage={item}
+              cases={own}
+              states={states}
+              project={project}
+              compact={item.neverRun === undefined}
+            />
           </Card>
         );
       })}

@@ -25,7 +25,6 @@ export default {
   },
   'summary.queues': { one: '{count} cola', many: '{count} de colas', other: '{count} colas' },
   'summary.namespaces': { one: '{count} namespace', many: '{count} de namespaces', other: '{count} namespaces' },
-  'preview.label': 'Mapa de {chains} y {links}',
 
   'edge.unknownProcess': '› {process} · desconocido',
   'edge.unknownChain': 'cadena desconocida',
@@ -60,7 +59,7 @@ export default {
   'node.iterable': 'iterable · {mode}',
   'node.processes': 'Procesos',
   'node.proc': '<n>{count}</n> proc.',
-  'node.noTests': 'Ningún test la ejecuta',
+  'node.tests': 'Tests',
   'group.queue': 'cola',
   'group.namespace': 'namespace',
   'group.atATime': '{count} a la vez',
@@ -78,21 +77,16 @@ export default {
   'panel.legacyIterable':
     'Cadena iterable de formato antiguo ({mode}): se ejecuta una vez por cada fila de <code>{source}</code>.',
   'panel.startsAfter': 'Arranca después de',
-  'panel.noDepends': 'Sin depends_chains',
   'panel.startsNext': 'Arrancan tras ella',
-  'panel.nothingWaits': 'Ninguna cadena la espera',
   'panel.details': 'Detalles',
   'panel.file': 'Fichero',
   'panel.state': 'Estado',
   'panel.stateNew': 'nueva · aún no está en disco',
   'panel.stateUnsaved': 'cambios sin guardar',
   'panel.stateDisabled': 'desactivada',
-  'panel.stateSaved': 'guardada',
   'panel.queue': 'Cola',
   'panel.namespace': 'Namespace',
   'panel.processes': 'Procesos',
   'panel.problems': 'Problemas',
-  'panel.none': 'ninguno',
-  'panel.tests': 'Tests ({count})',
-  'panel.noTests': 'Ningún test la ejecuta'
+  'panel.tests': 'Tests ({count})'
 } satisfies Translation<typeof en>;

@@ -261,7 +261,7 @@ test.describe('axe', () => {
         await scan(`Tests: case editor, ${tab}`);
       }
       await main(page).getByRole('button', { name: 'Run case' }).first().click();
-      await expect(page.getByText('What expect says is what happened.')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText('Passed', { exact: true }).first()).toBeVisible({ timeout: 60_000 });
       await scan('Tests: case run');
 
       for (const section of [

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import {
   CalendarClock,
+  Check,
   CopyPlus,
   Ellipsis,
   Eye,
@@ -34,7 +34,6 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   IconButton,
-  Kbd,
   SegmentedControl,
   Skeleton,
   StatusDot,
@@ -48,7 +47,6 @@ import { useExplain } from '../../client/queries.ts';
 import { currentText, useDirtyCount, useDocuments, useFileDoc, useIsDirty } from '../../store/documents.ts';
 import { diagnosticChain, useChain, useChains, useDiagnostics } from '../../store/project.ts';
 import { locateDiagnostic } from '../../lib/locate.ts';
-import { dateTime, relative } from '../../lib/format.ts';
 import { FileEditor } from '../editor/FileEditor.tsx';
 import { ConflictBanner } from '../../app/ConflictBanner.tsx';
 import { DiagnosticList } from '../problems/DiagnosticList.tsx';
@@ -64,7 +62,6 @@ import { Inspector } from '../inspector/index.ts';
 import { RunPanel, openRunDialog, useRunOverlay, useRunPanelRequest } from '../run/index.ts';
 import { ChainBottomPanel, ChainPageLayout } from './ChainPageLayout.tsx';
 import type { BottomTab } from './ChainPageLayout.tsx';
-import { StartsCell } from './ChainsTable.tsx';
 import { useChainRows } from './model.ts';
 import { ChainTestsPanel, useChainCaseCount } from '../tests/index.ts';
 
@@ -195,122 +192,96 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
     canvasCommands(id).reveal(key);
   };
 
+  // The title line: what the chain is called and its state. When and where it starts is the Start block of the graph
+  // (and the Next runs panel), its file is in the actions menu and the JSON view.
   const header = (
-    <div className="flex min-w-0 items-end gap-6">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2.5">
-          <h1 className="truncate text-xl font-semibold tracking-[-0.01em] text-fg">{chain.id}</h1>
-          {dirty && <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>{common('file.unsaved')}</Badge>}
-          {chain.disabled && <Badge tone="warning">{t('state.disabled')}</Badge>}
-          {parseError && <Badge tone="error">{t('state.invalidJson')}</Badge>}
-          {!doc.writable && <Badge tone="outline">{t('state.readOnly')}</Badge>}
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <IconButton size="sm" variant="ghost" label={t('page.actions')} icon={<Ellipsis />} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuLabel className="font-mono">{chain.id}</DropdownMenuLabel>
-              <DropdownMenuItem
-                icon={<PencilLine />}
-                disabled={!writable}
-                onSelect={() => void openRenameChain(chain.id)}
-              >
-                {t('page.rename')}
-              </DropdownMenuItem>
-              <DropdownMenuItem icon={<CopyPlus />} onSelect={() => void openDuplicateChain(chain.id)}>
-                {t('page.duplicate')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                icon={<Trash2 />}
-                tone="danger"
-                disabled={!writable}
-                onSelect={() => void openDeleteChain(chain.id)}
-              >
-                {t('page.delete')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-        <p className="mt-1 truncate text-[12.5px] text-fg-3">
-          {chain.name ?? t('page.noName')} · <span className="font-mono text-[11.5px]">{fileId}</span>
-        </p>
-      </div>
-      <dl className="hidden shrink-0 items-start gap-6 text-xs lg:flex">
-        <div className="min-w-0 max-w-80">
-          <dt className="text-2xs text-fg-3">{t('page.starts')}</dt>
-          <dd className="mt-1">
-            {row ? <StartsCell starts={row.starts} compact /> : <Skeleton className="h-4 w-40" />}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-2xs text-fg-3">{t('page.queue')}</dt>
-          <dd className="mt-1 font-mono text-[11.5px] text-fg-2">{chain.queue ?? t('page.noQueue')}</dd>
-        </div>
-        <div>
-          <dt className="text-2xs text-fg-3">{t('page.next')}</dt>
-          <dd className="mt-1 text-fg-2">
-            {row?.next ? (
-              <Tooltip content={relative(row.next.at)}>
-                <span tabIndex={0}>{dateTime(row.next.at)}</span>
-              </Tooltip>
-            ) : scheduled ? (
-              '…'
-            ) : (
-              <span className="text-fg-3">{t('page.notScheduled')}</span>
-            )}
-          </dd>
-        </div>
-      </dl>
+    <div className="flex min-w-0 items-center gap-2.5">
+      <h1 className="shrink-0 truncate text-xl font-semibold tracking-[-0.01em] text-fg">{chain.id}</h1>
+      {dirty && <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>{common('file.unsaved')}</Badge>}
+      {chain.disabled && <Badge tone="warning">{t('state.disabled')}</Badge>}
+      {parseError && <Badge tone="error">{t('state.invalidJson')}</Badge>}
+      {!doc.writable && <Badge tone="outline">{t('state.readOnly')}</Badge>}
+      {chain.name && <p className="min-w-0 truncate text-[13px] text-fg-3">{chain.name}</p>}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <IconButton size="sm" variant="subtle" label={t('page.actions')} icon={<Ellipsis />} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuLabel className="font-mono">{fileId}</DropdownMenuLabel>
+          <DropdownMenuItem icon={<PencilLine />} disabled={!writable} onSelect={() => void openRenameChain(chain.id)}>
+            {t('page.rename')}
+          </DropdownMenuItem>
+          <DropdownMenuItem icon={<CopyPlus />} onSelect={() => void openDuplicateChain(chain.id)}>
+            {t('page.duplicate')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            icon={<Trash2 />}
+            tone="danger"
+            disabled={!writable}
+            onSelect={() => void openDeleteChain(chain.id)}
+          >
+            {t('page.delete')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 
-  // Below the width its labels need (Spanish needs more), the secondary buttons show their icon only: their name
-  // stays as hidden text and in their tooltip.
-  const label = (text: string) => <span className={compact ? 'sr-only' : undefined}>{text}</span>;
-  const iconOnly = compact ? 'px-2' : undefined;
-  const compactTip = (content: string, node: ReactNode) =>
-    compact ? <Tooltip content={content}>{node}</Tooltip> : node;
+  // The tools are icons (their name is hidden text and their tooltip), grouped by what they act on; only Save and the
+  // one primary action have a label. Below the width Save's label needs, it shows its icon only too.
+  const label = (text: string) => <span className="sr-only">{text}</span>;
+  const tool = 'px-2 aria-pressed:bg-tile-hover aria-pressed:text-fg';
   const toolbar = (
-    <div ref={toolbarRef} className="flex flex-wrap items-center gap-2">
-      <Tooltip content={common('action.undo')} keys="mod+z">
-        <Button icon={<Undo2 />} className={iconOnly} disabled={!canUndo} onClick={() => undo()}>
-          {label(common('action.undo'))}
-        </Button>
-      </Tooltip>
-      <Tooltip content={common('action.redo')} keys="mod+shift+z">
-        <Button icon={<Redo2 />} className={iconOnly} disabled={!canRedo} onClick={() => redo()}>
-          {label(common('action.redo'))}
-        </Button>
-      </Tooltip>
-      <Tooltip content={t('toolbar.fitHint')} keys="f">
-        <Button icon={<Maximize />} className={iconOnly} disabled={showJson} onClick={() => canvasCommands(id).fit()}>
-          {label(t('toolbar.fit'))}
-        </Button>
-      </Tooltip>
-      <Tooltip content={outlineOpen ? t('toolbar.hideOutline') : t('toolbar.showOutline')}>
-        <Button
-          variant="subtle"
-          icon={<PanelLeft />}
-          className={iconOnly}
-          aria-pressed={outlineOpen}
-          onClick={() => setOutlineOpen(!outlineOpen)}
-        >
-          {label(t('toolbar.outline'))}
-        </Button>
-      </Tooltip>
-      <Tooltip content={t('toolbar.dataFlowHint')} keys="d">
-        <Button
-          variant="subtle"
-          icon={<Waypoints />}
-          className={iconOnly}
-          aria-pressed={dataFlow}
-          disabled={showJson}
-          onClick={() => setDataFlow(!dataFlow)}
-        >
-          {label(t('toolbar.dataFlow'))}
-        </Button>
-      </Tooltip>
+    <div ref={toolbarRef} className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-0.5">
+        <Tooltip content={common('action.undo')} keys="mod+z">
+          <Button variant="subtle" icon={<Undo2 />} className={tool} disabled={!canUndo} onClick={() => undo()}>
+            {label(common('action.undo'))}
+          </Button>
+        </Tooltip>
+        <Tooltip content={common('action.redo')} keys="mod+shift+z">
+          <Button variant="subtle" icon={<Redo2 />} className={tool} disabled={!canRedo} onClick={() => redo()}>
+            {label(common('action.redo'))}
+          </Button>
+        </Tooltip>
+      </div>
+      <div className="flex items-center gap-0.5">
+        <Tooltip content={t('toolbar.fitHint')} keys="f">
+          <Button
+            variant="subtle"
+            icon={<Maximize />}
+            className={tool}
+            disabled={showJson}
+            onClick={() => canvasCommands(id).fit()}
+          >
+            {label(t('toolbar.fit'))}
+          </Button>
+        </Tooltip>
+        <Tooltip content={outlineOpen ? t('toolbar.hideOutline') : t('toolbar.showOutline')}>
+          <Button
+            variant="subtle"
+            icon={<PanelLeft />}
+            className={tool}
+            aria-pressed={outlineOpen}
+            onClick={() => setOutlineOpen(!outlineOpen)}
+          >
+            {label(t('toolbar.outline'))}
+          </Button>
+        </Tooltip>
+        <Tooltip content={t('toolbar.dataFlowHint')} keys="d">
+          <Button
+            variant="subtle"
+            icon={<Waypoints />}
+            className={tool}
+            aria-pressed={dataFlow}
+            disabled={showJson}
+            onClick={() => setDataFlow(!dataFlow)}
+          >
+            {label(t('toolbar.dataFlow'))}
+          </Button>
+        </Tooltip>
+      </div>
       <SegmentedControl<'canvas' | 'json'>
         label={t('toolbar.view')}
         value={showJson ? 'json' : 'canvas'}
@@ -320,50 +291,53 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
           { value: 'json', label: 'JSON' }
         ]}
       />
-      {scheduled &&
-        compactTip(
-          t('toolbar.schedule'),
+      <div className="flex-1" data-toolbar-spacer />
+      <div className="flex items-center gap-0.5">
+        {scheduled && (
+          <Tooltip content={t('toolbar.schedule')}>
+            <Button
+              variant="subtle"
+              icon={<CalendarClock />}
+              className={tool}
+              onClick={() => navigate(paths.schedules(chain.id))}
+            >
+              {label(t('toolbar.schedule'))}
+            </Button>
+          </Tooltip>
+        )}
+        <Tooltip content={t('toolbar.settingsHint')}>
           <Button
             variant="subtle"
-            icon={<CalendarClock />}
-            className={iconOnly}
-            onClick={() => navigate(paths.schedules(chain.id))}
+            icon={<SlidersHorizontal />}
+            className={tool}
+            aria-pressed={settingsOpen && selection.kind === 'chain'}
+            onClick={() => {
+              if (selection.kind !== 'chain') {
+                useEditorSelection.getState().clear(id);
+                setSettingsOpen(true);
+              } else setSettingsOpen(!settingsOpen);
+            }}
           >
-            {label(t('toolbar.schedule'))}
+            {label(t('toolbar.settings'))}
           </Button>
-        )}
-      <Tooltip content={t('toolbar.settingsHint')}>
+        </Tooltip>
+        <Tooltip content={common('action.preview')}>
+          <Button variant="subtle" icon={<Eye />} className={tool} onClick={() => setPreviewOpen(true)}>
+            {label(common('action.preview'))}
+          </Button>
+        </Tooltip>
+      </div>
+      <Tooltip content={common('action.save')} keys="mod+s">
         <Button
-          variant="subtle"
-          icon={<SlidersHorizontal />}
-          className={iconOnly}
-          aria-pressed={settingsOpen && selection.kind === 'chain'}
-          onClick={() => {
-            if (selection.kind !== 'chain') {
-              useEditorSelection.getState().clear(id);
-              setSettingsOpen(true);
-            } else setSettingsOpen(!settingsOpen);
-          }}
+          icon={<Save />}
+          className={compact ? 'px-2' : undefined}
+          disabled={!anyDirty}
+          loading={saving}
+          onClick={() => void save()}
         >
-          {label(t('toolbar.settings'))}
+          <span className={compact ? 'sr-only' : undefined}>{common('action.save')}</span>
         </Button>
       </Tooltip>
-      <div className="flex-1" data-toolbar-spacer />
-      <Button
-        icon={<Save />}
-        disabled={!anyDirty}
-        loading={saving}
-        onClick={() => void save()}
-        trailing={<Kbd keys="mod+s" />}
-      >
-        {common('action.save')}
-      </Button>
-      {compactTip(
-        common('action.preview'),
-        <Button icon={<Eye />} className={iconOnly} onClick={() => setPreviewOpen(true)}>
-          {label(common('action.preview'))}
-        </Button>
-      )}
       <Button variant="primary" icon={<Play />} onClick={() => openRunDialog(chain.id)}>
         {common('action.runChain')}
       </Button>
@@ -385,8 +359,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
   const canvas = showJson ? (
     <>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
-        <h2 className="text-xs font-semibold text-fg">JSON</h2>
-        <span className="shrink-0 whitespace-nowrap font-mono text-2xs text-fg-3">{fileId}</span>
+        <h2 className="shrink-0 whitespace-nowrap font-mono text-2xs font-normal text-fg-3">{fileId}</h2>
         <div className="flex-1" />
         {parseError && (
           <span className="flex min-w-0 items-center gap-1.5 text-2xs text-error">
@@ -440,12 +413,7 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
               chainDiagnostics.length ? (
                 <DiagnosticList diagnostics={chainDiagnostics} onSelect={openDiagnostic} />
               ) : (
-                <EmptyState
-                  compact
-                  icon={<TriangleAlert />}
-                  title={t('problems.none')}
-                  description={t('problems.noneHint')}
-                />
+                <EmptyState compact icon={<Check />} title={t('problems.none')} />
               )
             }
             run={<RunPanel chainId={id} />}

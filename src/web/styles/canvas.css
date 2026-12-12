@@ -263,18 +263,6 @@ button.rs-issue[data-fixable]::after {
   flex-shrink: 0;
   color: var(--rs-fg-3);
 }
-.rs-badge.is-inherited {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--rs-line);
-  color: var(--rs-fg-3);
-}
-.rs-badge.is-inherited svg {
-  color: var(--rs-fg-4);
-}
-.rs-badge-star {
-  margin-left: -2px;
-  color: var(--rs-fg-4);
-}
 .rs-badge.is-warning {
   background: var(--rs-warning-soft);
   color: var(--rs-warning);
@@ -432,14 +420,17 @@ button.rs-issue[data-fixable]::after {
   align-items: center;
   gap: 6px;
   height: 16px;
-  margin-bottom: 7px;
   font-family: var(--rs-font-mono);
   font-size: 10.5px;
   white-space: nowrap;
   overflow: hidden;
 }
-.rs-row1 + .rs-row3 {
+.rs-row1 + .rs-row3,
+.rs-row1 + .rs-badges {
   margin-top: 5px;
+}
+.rs-row3 + .rs-badges {
+  margin-top: 7px;
 }
 .rs-stack {
   position: absolute;

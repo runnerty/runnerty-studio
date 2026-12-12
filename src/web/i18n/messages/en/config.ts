@@ -45,7 +45,6 @@ export default {
   'parse.empty.description':
     'The forms read config.json as JSON: fix the text first (Undo also brings back the last valid one).',
   'problems.title': 'Problems here',
-  'problems.source': 'from runnerty validate',
 
   // Shared pieces (parts.tsx, UsageList.tsx).
   'copy.copied': 'Copied',
@@ -72,8 +71,6 @@ export default {
   'decl.empty.title': 'No {section} declared',
   'decl.empty.description': 'The plan can only use what is declared here ({usedAs}).',
   'decl.moduleNotInstalled': 'Module not installed',
-  'decl.used': 'Used',
-  'decl.notUsed': 'Not used',
   'decl.noId': '(no id)',
   'decl.noType': 'no type',
   'decl.noTypeParens': '(no type)',
@@ -358,7 +355,7 @@ export default {
   'servers.history.add': 'Add server {id}',
   'servers.history.remove': 'Remove server {id}',
   'servers.startedBy': 'Started by {chains}',
-  'servers.noChain': 'No chain starts from it yet (a server trigger with server.id).',
+  'servers.noChain': 'No chain starts from it',
   'servers.removeHint': 'Remove the server',
   'servers.removeOf': 'Remove the server {id}',
   'servers.id': 'Id',

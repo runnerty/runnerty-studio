@@ -71,25 +71,83 @@ export function ChainsPage() {
     setQuery('');
   };
 
+  const count = (test: (r: ChainRow) => boolean) => rows.filter(test).length;
+  const problemCount = count(hasProblems);
+  const unsavedCount = count(r => r.dirty);
+
   return (
     <Page>
       <PageHeader
         title={t('list.title')}
-        description={t('list.description')}
         toolbar={
           <>
             {startFilters
-              .filter(f => f.id !== 'trigger' || rows.some(r => startsAs(r, 'trigger')))
+              .map(f => ({ ...f, count: count(r => startsAs(r, f.id)) }))
+              // A way of starting no chain has, is not a filter worth a chip (unless it is the one chosen).
+              .filter(f => f.id === 'all' || f.count > 0 || start === f.id)
               .map(f => (
-                <Chip
-                  key={f.id}
-                  selected={start === f.id}
-                  onSelectedChange={() => setStart(f.id)}
-                  count={rows.filter(r => startsAs(r, f.id)).length}
-                >
+                <Chip key={f.id} selected={start === f.id} onSelectedChange={() => setStart(f.id)} count={f.count}>
                   {t(f.label)}
                 </Chip>
               ))}
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('list.moreFilters')}>
+              {(problemCount > 0 || problemsOnly) && (
+                <Chip selected={problemsOnly} onSelectedChange={setProblemsOnly} count={problemCount}>
+                  {t('list.withProblems')}
+                </Chip>
+              )}
+              {(unsavedCount > 0 || unsavedOnly) && (
+                <Chip selected={unsavedOnly} onSelectedChange={setUnsavedOnly} count={unsavedCount}>
+                  {t('list.unsaved')}
+                </Chip>
+              )}
+              {queues.length > 0 && (
+                <Select
+                  size="sm"
+                  label={t('list.queue')}
+                  value={queue}
+                  onValueChange={setQueue}
+                  className="w-40"
+                  options={[
+                    { value: ANY, label: t('list.anyQueue') },
+                    ...queues.map(name => ({
+                      value: name,
+                      label: <span className="font-mono">{name}</span>,
+                      hint: count(r => r.chain.queue === name)
+                    })),
+                    { value: NONE, label: t('list.noQueue'), hint: count(r => !r.chain.queue) }
+                  ]}
+                />
+              )}
+              {namespaces.length > 0 && (
+                <Select
+                  size="sm"
+                  label={t('list.namespace')}
+                  value={namespace}
+                  onValueChange={setNamespace}
+                  className="w-44"
+                  options={[
+                    { value: ANY, label: t('list.anyNamespace') },
+                    ...namespaces.map(name => ({
+                      value: name,
+                      label: <span className="font-mono">{name}</span>,
+                      hint: count(r => r.namespace === name)
+                    })),
+                    { value: NONE, label: t('list.noNamespace'), hint: count(r => !r.namespace) }
+                  ]}
+                />
+              )}
+              {filtered && (
+                <>
+                  <Button size="sm" variant="subtle" onClick={reset}>
+                    {common('action.clear')}
+                  </Button>
+                  <span className="text-2xs text-fg-3" role="status">
+                    {t('list.shown', { shown: visible.length, count: rows.length })}
+                  </span>
+                </>
+              )}
+            </div>
           </>
         }
         actions={
@@ -109,93 +167,36 @@ export function ChainsPage() {
           </>
         }
       />
-      <div className="-mt-2 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('list.moreFilters')}>
-          <Chip selected={problemsOnly} onSelectedChange={setProblemsOnly} count={rows.filter(hasProblems).length}>
-            {t('list.withProblems')}
-          </Chip>
-          <Chip selected={unsavedOnly} onSelectedChange={setUnsavedOnly} count={rows.filter(r => r.dirty).length}>
-            {t('list.unsaved')}
-          </Chip>
-          {queues.length > 0 && (
-            <Select
-              size="sm"
-              label={t('list.queue')}
-              value={queue}
-              onValueChange={setQueue}
-              className="w-40"
-              options={[
-                { value: ANY, label: t('list.anyQueue') },
-                ...queues.map(name => ({
-                  value: name,
-                  label: <span className="font-mono">{name}</span>,
-                  hint: rows.filter(r => r.chain.queue === name).length
-                })),
-                { value: NONE, label: t('list.noQueue'), hint: rows.filter(r => !r.chain.queue).length }
-              ]}
-            />
-          )}
-          {namespaces.length > 0 && (
-            <Select
-              size="sm"
-              label={t('list.namespace')}
-              value={namespace}
-              onValueChange={setNamespace}
-              className="w-44"
-              options={[
-                { value: ANY, label: t('list.anyNamespace') },
-                ...namespaces.map(name => ({
-                  value: name,
-                  label: <span className="font-mono">{name}</span>,
-                  hint: rows.filter(r => r.namespace === name).length
-                })),
-                { value: NONE, label: t('list.noNamespace'), hint: rows.filter(r => !r.namespace).length }
-              ]}
-            />
-          )}
-          {filtered && (
-            <Button size="sm" variant="subtle" onClick={reset}>
-              {common('action.clear')}
-            </Button>
-          )}
-          <span className="ml-auto text-2xs text-fg-3">
-            {visible.length === rows.length
-              ? common('count.chains', { count: rows.length })
-              : t('list.shown', { shown: visible.length, count: rows.length })}
-          </span>
-        </div>
-        <Card>
-          {status === 'error' ? (
-            <EmptyState tone="error" icon={<TriangleAlert />} title={t('list.loadError')} description={loadError} />
-          ) : status !== 'ready' ? (
-            <div className="flex flex-col gap-3 p-4">
-              {[0, 1, 2, 3, 4, 5].map(i => (
-                <Skeleton key={i} className="h-9" />
-              ))}
-            </div>
-          ) : visible.length ? (
-            <ChainsTable rows={visible} loading={loading} actions />
-          ) : (
-            <EmptyState
-              compact
-              icon={<Workflow />}
-              title={rows.length ? t('list.noMatch') : t('list.none')}
-              description={rows.length ? t('list.noMatchHint') : t('list.noneHint')}
-              actions={
-                rows.length ? (
-                  filtered ? (
-                    <Button onClick={reset}>{t('list.clearFilters')}</Button>
-                  ) : undefined
-                ) : (
-                  <Button variant="primary" icon={<Plus />} onClick={() => void openCreateChain()}>
-                    {t('list.newChain')}
-                  </Button>
-                )
-              }
-            />
-          )}
-        </Card>
-      </div>
+      <Card>
+        {status === 'error' ? (
+          <EmptyState tone="error" icon={<TriangleAlert />} title={t('list.loadError')} description={loadError} />
+        ) : status !== 'ready' ? (
+          <div className="flex flex-col gap-3 p-4">
+            {[0, 1, 2, 3, 4, 5].map(i => (
+              <Skeleton key={i} className="h-9" />
+            ))}
+          </div>
+        ) : visible.length ? (
+          <ChainsTable rows={visible} loading={loading} actions />
+        ) : (
+          <EmptyState
+            compact
+            icon={<Workflow />}
+            title={rows.length ? t('list.noMatch') : t('list.none')}
+            actions={
+              rows.length ? (
+                filtered ? (
+                  <Button onClick={reset}>{t('list.clearFilters')}</Button>
+                ) : undefined
+              ) : (
+                <Button icon={<Plus />} onClick={() => void openCreateChain()}>
+                  {t('list.newChain')}
+                </Button>
+              )
+            }
+          />
+        )}
+      </Card>
     </Page>
   );
 }

@@ -4,6 +4,7 @@ import type en from '../en/problems.ts';
 export default {
   'page.title': 'Problemas',
   'page.descriptionDrafts': 'Lo que runnerty validate encuentra en el proyecto con tus cambios sin guardar.',
+  'page.drafts': 'Con tus cambios sin guardar',
   'page.description': 'Lo que runnerty validate encuentra en el proyecto, por fichero, cadena o tipo.',
   'filter.level': 'Nivel',
   'filter.all': 'Todos {count}',
@@ -26,9 +27,7 @@ export default {
   'empty.none': 'Sin problemas',
   'empty.noFixable': 'Ninguno tiene arreglo rápido en este nivel: abre cada uno para cambiarlo.',
   'empty.otherLevel': 'Elige otro nivel para ver el resto.',
-  'empty.valid': 'runnerty validate acepta el proyecto tal como está.',
   'badge.info': '{count} info',
-  'badge.fixable': '{count} con arreglo',
   fixAllKind: 'Arreglar todos de este tipo ({count})',
 
   // Translation of what the engine says (Chrome and Edge, on the device).

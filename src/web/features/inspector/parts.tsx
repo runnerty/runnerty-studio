@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
-import { cn } from '../../ui/index.ts';
+import { InfoTip, cn } from '../../ui/index.ts';
 
-/** A group of controls of a tab: a small muted heading and its fields, separated by a hairline. */
+/**
+ * A group of controls of a tab: a small heading and its fields, separated by a hairline. Its description, if any,
+ * waits behind an ⓘ next to the title: the section shows controls, not prose.
+ */
 export function Section({
   title,
   description,
@@ -25,10 +28,12 @@ export function Section({
       className={cn('flex flex-col gap-3 border-b border-line px-3.5 py-3.5 last:border-b-0', className)}
     >
       <header className="flex min-h-5 items-center gap-2">
-        <h3 className="min-w-0 flex-1 truncate text-xs font-semibold text-fg">{title}</h3>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <h3 className="min-w-0 truncate text-xs font-semibold text-fg">{title}</h3>
+          {description && <InfoTip>{description}</InfoTip>}
+        </div>
         {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
       </header>
-      {description && <p className="-mt-2 text-2xs text-fg-3">{description}</p>}
       {children}
     </section>
   );
@@ -49,7 +54,7 @@ export function Muted({ children, className }: { children: ReactNode; className?
   return <p className={cn('text-2xs text-fg-3', className)}>{children}</p>;
 }
 
-/** A compact button for actions next to labels: Override, Silence, Edit as JSON. */
+/** A compact text button for actions next to labels: Override, Silence, Edit as JSON (no box until hovered). */
 export function LinkButton({
   children,
   onClick,
@@ -70,12 +75,12 @@ export function LinkButton({
       disabled={disabled}
       title={title}
       className={cn(
-        'inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] border px-1.5 text-2xs font-medium transition-colors disabled:opacity-40 [&_svg]:size-3',
+        'inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-2xs font-medium transition-colors disabled:opacity-40 [&_svg]:size-3',
         tone === 'accent'
-          ? 'border-accent-line text-accent-text hover:bg-accent-soft'
+          ? 'text-accent-text hover:bg-accent-soft'
           : tone === 'danger'
-            ? 'border-line text-fg-3 hover:border-error hover:text-error'
-            : 'border-line-strong text-fg-2 hover:bg-tile-hover hover:text-fg'
+            ? 'text-fg-3 hover:bg-error-soft hover:text-error'
+            : 'text-fg-2 hover:bg-tile-hover hover:text-fg'
       )}
     >
       {children}

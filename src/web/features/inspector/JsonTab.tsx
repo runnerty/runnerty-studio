@@ -45,11 +45,7 @@ export function JsonTab({ focus }: { focus?: { path: JsonPath; tick: number } | 
   const store = () => useDocuments.getState();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-3.5 py-2 text-2xs text-fg-3">
-        <span className="min-w-0 flex-1 truncate">
-          {error ? <span className="text-error">{t('json.invalid', { error })}</span> : t('json.live')}
-        </span>
-      </div>
+      {error && <p className="border-b border-line px-3.5 py-2 text-2xs text-error">{t('json.invalid', { error })}</p>}
       <div className="min-h-[320px] flex-1">
         <CodeEditor
           handle={handle}

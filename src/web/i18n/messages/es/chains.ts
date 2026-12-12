@@ -3,8 +3,6 @@ import type en from '../en/chains.ts';
 
 export default {
   'list.title': 'Cadenas',
-  'list.description':
-    'Todas las cadenas del plan: cómo arrancan, cuándo se ejecutan la próxima vez y si necesitan atención.',
   'list.filter': 'Filtrar cadenas',
   'list.newChain': 'Nueva cadena',
   'list.moreFilters': 'Más filtros',
@@ -23,9 +21,7 @@ export default {
   },
   'list.loadError': 'No se han podido leer los ficheros del proyecto',
   'list.noMatch': 'Ninguna cadena coincide',
-  'list.noMatchHint': 'Cambia los filtros o el texto.',
   'list.none': 'No hay cadenas',
-  'list.noneHint': 'El plan aún no tiene cadenas.',
   'list.clearFilters': 'Quitar los filtros',
   'start.all': 'Todas',
   'start.schedule': 'Programadas',
@@ -52,7 +48,6 @@ export default {
   'state.newHint': 'Creada en el borrador: al guardar se escribe su fichero',
   'state.disabled': 'desactivada',
   'state.readOnly': 'solo lectura',
-  'state.ok': 'OK',
 
   'page.notFound': 'No existe la cadena {id}',
   'page.notFoundHint': 'No está en el plan, o se ha eliminado su fichero.',
@@ -61,12 +56,6 @@ export default {
   'page.rename': 'Renombrar cadena…',
   'page.duplicate': 'Duplicar cadena…',
   'page.delete': 'Eliminar cadena…',
-  'page.noName': 'Sin nombre',
-  'page.starts': 'Arranque',
-  'page.queue': 'Cola',
-  'page.noQueue': 'ninguna',
-  'page.next': 'Próxima',
-  'page.notScheduled': 'sin programar',
   'toolbar.fit': 'Encajar',
   'toolbar.fitHint': 'Encajar el grafo en la vista',
   'toolbar.outline': 'Esquema',
@@ -84,7 +73,6 @@ export default {
   'json.invalid': 'JSON no válido: {error}. Corrígelo aquí para volver a ver el grafo.',
   'json.label': 'JSON de {chain}',
   'problems.none': 'Sin problemas',
-  'problems.noneHint': 'runnerty validate no tiene nada que decir de esta cadena.',
   'next.notScheduled': 'Sin programar',
   'next.onDemand': 'Se ejecuta bajo demanda.',
 

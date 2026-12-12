@@ -5,6 +5,7 @@ export default {
   // The page.
   'page.title': 'Problems',
   'page.descriptionDrafts': 'What runnerty validate finds in the project with your unsaved changes.',
+  'page.drafts': 'With your unsaved changes',
   'page.description': 'What runnerty validate finds in the project, by file, chain or kind.',
   'filter.level': 'Level',
   'filter.all': 'All {count}',
@@ -27,9 +28,7 @@ export default {
   'empty.none': 'No problems',
   'empty.noFixable': 'None of these has a quick fix at this level: open each one to change it.',
   'empty.otherLevel': 'Choose another level to see the rest.',
-  'empty.valid': 'runnerty validate accepts the project as it is.',
   'badge.info': '{count} info',
-  'badge.fixable': '{count} fixable',
   fixAllKind: 'Fix all of this kind ({count})',
 
   // Translation of what the engine says (Chrome and Edge, on the device).

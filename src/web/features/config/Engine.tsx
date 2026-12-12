@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
-import { CalendarDays, Layers, Plus, X } from 'lucide-react';
+import { CalendarDays, Check, Layers, Minus, Plus, X } from 'lucide-react';
 import { isObject, pathToString, valueAt, type JsonPath } from '../../../shared/jsonedit.ts';
 import { paths } from '../../app/router.ts';
-import { Badge, Button, EmptyState, IconButton, Input } from '../../ui/index.ts';
+import { Button, EmptyState, IconButton, Input, cn } from '../../ui/index.ts';
 import { DiagnosticNote, FieldFrame, Note, NumberWidget, PlainInput, useFieldDiagnostics } from '../forms/index.ts';
 import { useConfig } from './model.tsx';
 import { useT } from '../../i18n/index.ts';
@@ -178,7 +178,7 @@ function QueueRow({
             </button>
           </div>
         )}
-        <div className="flex min-w-0 flex-wrap gap-1 pt-1">
+        <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 pt-1.5">
           {usedBy.length === 0 ? (
             <span className="text-2xs text-warning">{t('queues.unused')}</span>
           ) : (
@@ -188,7 +188,7 @@ function QueueRow({
                 <a
                   key={user}
                   href={paths.chain(chain, process ? { process } : undefined)}
-                  className="rounded-small bg-tile-hover px-1.5 font-mono text-[11px] leading-5 text-fg-2 hover:text-fg"
+                  className="font-mono text-[11px] leading-5 text-fg-2 hover:text-fg hover:underline hover:underline-offset-2"
                 >
                   {user}
                 </a>
@@ -245,17 +245,20 @@ export function SchedulerSection() {
       <SectionHeader title={t('section.scheduler')} description={t('scheduler.description')} />
       <SettingsCard title={t('scheduler.durable.title')} path="general.scheduler.durable">
         <SwitchField path={[...base, 'durable']} label={t('scheduler.durable')} help={t('scheduler.durable.help')} />
-        <ul className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
           {[
             [t('scheduler.feature.missed'), t('scheduler.feature.missedHow')],
             [t('scheduler.feature.executions'), t('scheduler.feature.executionsHow')],
             [t('scheduler.feature.deadlines'), t('scheduler.feature.deadlinesHow')],
             ['CHAIN_SCHEDULED_AT', t('scheduler.feature.scheduledAtHow')]
           ].map(([what, how]) => (
-            <li key={what} className="flex items-baseline gap-2 rounded-small bg-tile px-2.5 py-1.5 text-2xs">
-              <Badge tone={on ? 'success' : 'neutral'}>{on ? t('scheduler.on') : t('scheduler.off')}</Badge>
-              <span className="text-fg-2">
-                <span className="font-medium text-fg">{what}</span>: {how}
+            <li key={what} className="flex items-baseline gap-2 text-2xs text-fg-3">
+              <span className={cn('shrink-0 self-center', on ? 'text-end' : 'text-fg-4')}>
+                {on ? <Check className="size-3" aria-hidden="true" /> : <Minus className="size-3" aria-hidden="true" />}
+                <span className="sr-only">{on ? t('scheduler.on') : t('scheduler.off')}</span>
+              </span>
+              <span>
+                <span className={cn('font-medium', on ? 'text-fg-2' : 'text-fg-3')}>{what}</span>: {how}
               </span>
             </li>
           ))}
@@ -270,9 +273,10 @@ export function SchedulerSection() {
       </SettingsCard>
       <SettingsCard
         title={t('scheduler.missed.title')}
-        description={on ? undefined : t('scheduler.missed.notDurable')}
+        description={t('scheduler.triggerOwn')}
         path="general.scheduler.missed"
       >
+        {!on && <Note tone="warning">{t('scheduler.missed.notDurable')}</Note>}
         <FieldGrid>
           <ChoiceField
             path={[...base, 'missed']}
@@ -299,7 +303,6 @@ export function SchedulerSection() {
             help={t('scheduler.maxAge.help')}
           />
         </FieldGrid>
-        <Explain>{t('scheduler.triggerOwn')}</Explain>
       </SettingsCard>
       <SettingsCard title={t('scheduler.history.title')} path="general.scheduler.retention">
         <FieldGrid>

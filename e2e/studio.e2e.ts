@@ -96,10 +96,10 @@ test('1. opens the project: six chains in the sidebar and the overview', async (
   }
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-  await expect(main.getByText('Chains in the plan', { exact: true })).toBeVisible();
-  await expect(
-    main.getByText('Chains in the plan', { exact: true }).locator('xpath=following-sibling::*[1]')
-  ).toHaveText('6');
+  // The first figure of the overview: its heading, then the number.
+  const chains = main.getByRole('heading', { level: 2, name: 'Chains', exact: true }).first();
+  await expect(chains).toBeVisible();
+  await expect(chains.locator('xpath=../following-sibling::p[1]')).toHaveText('6');
   const table = main.getByRole('table');
   for (const chain of CHAINS) await expect(table.getByRole('link', { name: new RegExp(`^${chain} `) })).toBeVisible();
 });

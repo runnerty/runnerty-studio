@@ -7,19 +7,20 @@ import { formatDate, useT } from '../../i18n/index.ts';
 
 export type TimeMode = 'both' | 'chain' | 'local';
 
-/** The calendar verdict of an occurrence: runs, or skipped with the CLI's reasons. */
+/**
+ * The calendar verdict of an occurrence: nothing for a plain run (the default), a note when the run has one, or
+ * skipped with the CLI's reasons.
+ */
 export function Verdict({ occurrence }: { occurrence: ExplainOccurrence }) {
   const t = useT('schedules');
   if (occurrence.runs) {
     return occurrence.reasons.length ? (
       <Tooltip content={occurrence.reasons.join(' · ')}>
-        <span tabIndex={0}>
-          <Badge tone="success">{t('verdict.runsNote')}</Badge>
+        <span tabIndex={0} className="text-2xs text-fg-3 underline decoration-dotted underline-offset-2">
+          {t('verdict.runsNote')}
         </span>
       </Tooltip>
-    ) : (
-      <Badge tone="success">{t('verdict.runs')}</Badge>
-    );
+    ) : null;
   }
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -52,6 +53,8 @@ export function OccurrenceTable({
   const sameZone = !tz || tz === localTimeZone;
   const showChain = !sameZone && mode !== 'local';
   const showLocal = sameZone || mode !== 'chain';
+  // The calendar column only when some occurrence is skipped or has a note: "runs" on every row says nothing.
+  const showVerdict = occurrences.some(o => !o.runs || o.reasons.length);
   return (
     <Table>
       <THead>
@@ -62,7 +65,7 @@ export function OccurrenceTable({
             <Th>{sameZone ? t('table.time', { zone: localTimeZone }) : t('table.local', { zone: localTimeZone })}</Th>
           )}
           {!compact && <Th>{t('table.when')}</Th>}
-          <Th>{t('table.calendar')}</Th>
+          {showVerdict && <Th>{t('table.calendar')}</Th>}
         </tr>
       </THead>
       <TBody>
@@ -80,9 +83,11 @@ export function OccurrenceTable({
               </Td>
             )}
             {!compact && <Td className="tabular whitespace-nowrap text-fg-3">{relative(o.at)}</Td>}
-            <Td className="max-w-[280px]">
-              <Verdict occurrence={o} />
-            </Td>
+            {showVerdict && (
+              <Td className="max-w-[280px]">
+                <Verdict occurrence={o} />
+              </Td>
+            )}
           </Tr>
         ))}
       </TBody>

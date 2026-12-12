@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
-import { FilePlus2, FileText, Info, KeyRound, Plus, ShieldCheck, TriangleAlert, Zap } from 'lucide-react';
+import { FilePlus2, FileText, KeyRound, Plus, ShieldCheck, TriangleAlert } from 'lucide-react';
 import type { EnvStatus, FileKind } from '../../../shared/api.ts';
 import { isObject, lineColumn, nodeAt, pathStartsWith, pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
 import { indexChain, type ProjectModel } from '../../../shared/model/index.ts';
@@ -264,23 +264,21 @@ export function EnvironmentPage() {
 
   return (
     <Page>
-      <PageHeader title={app('page.environment')} description={t('env.description', { file })} />
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <Notice tone="info" icon={<ShieldCheck className="text-end" />}>
-          {t.rich('env.namesOnly', { file, code })}
-        </Notice>
-        <Notice tone="info" icon={<Zap />}>
-          {writable ? t.rich('env.writtenAtOnce', { file, code }) : t.rich('env.howToAdd', { file, code })}
-        </Notice>
-      </div>
+      {/* How the page keeps secrets, for whoever asks; what to do about a problem stays on the page. */}
+      <PageHeader
+        title={app('page.environment')}
+        description={
+          <span className="flex flex-col gap-1.5">
+            <span>{t('env.description', { file })}</span>
+            <span>{t.rich('env.namesOnly', { file, code })}</span>
+            {writable && <span>{t.rich('env.writtenAtOnce', { file, code })}</span>}
+            {status?.fromFlag && writable && <span>{t.rich('env.fromFlag', { file, code })}</span>}
+          </span>
+        }
+      />
       {status && !writable && (
         <Notice tone="warning" icon={<TriangleAlert />}>
-          {t('env.readOnly', { file })}
-        </Notice>
-      )}
-      {status?.fromFlag && writable && (
-        <Notice tone="info" icon={<Info />}>
-          {t.rich('env.fromFlag', { file, code })}
+          {t('env.readOnly', { file })} {t.rich('env.howToAdd', { file, code })}
         </Notice>
       )}
       {status?.gitignore && !status.gitignore.covers && (
@@ -298,15 +296,17 @@ export function EnvironmentPage() {
       )}
       <Card>
         <CardHeader
-          title={t('env.variables')}
-          description={status ? (status.exists ? status.file : t('env.notCreated', { file: status.file })) : undefined}
-          actions={
-            <>
-              {actions}
-              <Badge>{rows.length}</Badge>
-            </>
+          title={
+            <span className="flex min-w-0 items-center gap-2">
+              {t('env.variables')}
+              {status?.exists && <span className="font-mono text-[11.5px] font-normal text-fg-3">{status.file}</span>}
+            </span>
           }
+          actions={actions}
         />
+        {status && !status.exists && (
+          <p className="-mt-1.5 px-4 pb-2.5 text-xs text-fg-3">{t('env.notCreated', { file: status.file })}</p>
+        )}
         {query.isLoading ? (
           <div className="px-4 pb-4">
             <Skeleton className="h-40" />
@@ -337,8 +337,7 @@ export function EnvironmentPage() {
             <Table>
               <THead>
                 <tr>
-                  <Th className="w-56">{t('env.column.name')}</Th>
-                  <Th className="w-28">{t('env.column.state')}</Th>
+                  <Th className="w-72">{t('env.column.name')}</Th>
                   <Th>{t('env.column.readIn')}</Th>
                   {writable && <Th className="w-80">{t('env.column.value')}</Th>}
                 </tr>
@@ -346,18 +345,24 @@ export function EnvironmentPage() {
               <TBody>
                 {rows.map(row => (
                   <Tr key={row.name}>
-                    <Td mono className="pt-2.5 align-top">
-                      <span className={row.state !== 'set' && row.uses.length ? 'text-warning' : 'text-fg'}>
-                        {row.name}
+                    {/* Only a name without a value says its state: a value set is the normal case. */}
+                    <Td className="pt-2.5 align-top">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={cn(
+                            'font-mono text-[11.5px]',
+                            row.state !== 'set' && row.uses.length ? 'text-warning' : 'text-fg'
+                          )}
+                        >
+                          {row.name}
+                        </span>
+                        {row.state !== 'set' && <EnvStateBadge state={row.state} />}
                       </span>
-                      {status?.example.exists && !row.inExample && (
-                        <span className="block text-2xs text-fg-3">{t('env.notInExample')}</span>
-                      )}
-                    </Td>
-                    <Td className="pt-2 align-top">
-                      <EnvStateBadge state={row.state} />
                       {row.state !== 'set' && row.uses.length > 0 && (
-                        <p className="mt-1 text-2xs whitespace-nowrap text-warning">{t('env.readAsEmpty')}</p>
+                        <span className="mt-1 block text-2xs text-warning">{t('env.readAsEmpty')}</span>
+                      )}
+                      {status?.example.exists && !row.inExample && (
+                        <span className="mt-0.5 block text-2xs text-fg-3">{t('env.notInExample')}</span>
                       )}
                     </Td>
                     <Td className="py-2 align-top">
@@ -369,7 +374,7 @@ export function EnvironmentPage() {
                     </Td>
                     {writable && (
                       <Td className="py-1.5 align-top">
-                        <EnvValueCell name={row.name} state={row.state} file={file} />
+                        <EnvValueCell name={row.name} state={row.state} file={file} explain />
                       </Td>
                     )}
                   </Tr>
@@ -432,6 +437,7 @@ function NewVariable({ file, taken }: { file: string; taken: string[] }) {
         <EnvValueField
           name={name}
           file={file}
+          note
           onSaved={() => {
             setName('');
             setAdding(false);

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Braces, Plus, X } from 'lucide-react';
+import { Braces, Plus, Unlink, X } from 'lucide-react';
 import { isObject, type JsonPath } from '../../../../shared/jsonedit.ts';
 import {
   normalizeDependency,
@@ -14,6 +14,7 @@ import {
 import { getT, modelField, useT } from '../../../i18n/index.ts';
 import { IconButton, SegmentedControl, Select } from '../../../ui/index.ts';
 import {
+  AddButton,
   FieldFrame,
   JsonWidget,
   Note,
@@ -30,7 +31,10 @@ import { LinkButton, Muted, Section } from '../parts.tsx';
 
 // ───────────────────────────── Inheritable fields ─────────────────────────────
 
-/** "inherited: 1 (chain defaults)" and the Override / Reset actions of a field that defaults can give. */
+/**
+ * The Override / Reset action of a field that defaults can give. The placeholder ("inherited: 1") already says
+ * the value is inherited; the action says where from, on hover.
+ */
 function inheritActions(
   own: unknown,
   inherited: Inherited | undefined,
@@ -41,33 +45,28 @@ function inheritActions(
   const t = getT('inspector');
   if (own === undefined && inherited)
     return (
-      <LinkButton onClick={onOverride} disabled={disabled} title={t('inherit.overrideHint')}>
-        {t('inherit.override')}
-      </LinkButton>
+      <IconButton
+        size="sm"
+        label={t('inherit.overrideFrom', { from: inheritedFrom(inherited.from) })}
+        icon={<Unlink />}
+        onClick={onOverride}
+        disabled={disabled}
+        className="size-5 text-fg-3 [&_svg]:size-3"
+      />
     );
   if (own !== undefined)
     return (
       <ResetButton
-        label={inherited ? t('inherit.reset') : getT('common')('action.remove')}
+        label={
+          inherited
+            ? t('inherit.reset', { value: shortValue(inherited.value), from: inheritedFrom(inherited.from) })
+            : getT('common')('action.remove')
+        }
         onClick={onReset}
         disabled={disabled}
       />
     );
   return null;
-}
-
-function inheritedHelp(inherited: Inherited | undefined, own: unknown): ReactNode {
-  if (!inherited) return undefined;
-  const t = getT('inspector');
-  const params = { from: inheritedFrom(inherited.from), value: shortValue(inherited.value) };
-  return own === undefined ? t('inherit.help', params) : t('inherit.overrides', params);
-}
-
-/** "From chain defaults": the help of a field that shows an inherited value. */
-function fromHelp(field: { own: unknown; inherited: Inherited | undefined }): string | undefined {
-  return field.inherited && field.own === undefined
-    ? getT('inspector')('inherit.short', { from: inheritedFrom(field.inherited.from) })
-    : undefined;
 }
 
 const ACTION_HELP = {
@@ -112,7 +111,6 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
             <FieldFrame
               label={t('retries.label')}
               path={['retries']}
-              help={fromHelp(retries)}
               actions={inheritActions(
                 retries.own,
                 retries.inherited,
@@ -142,7 +140,6 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
             <FieldFrame
               label={t('field.retryDelay')}
               path={['retry_delay']}
-              help={fromHelp(delay)}
               actions={inheritActions(
                 delay.own,
                 delay.inherited,
@@ -182,7 +179,7 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
             label={t('timeout.label')}
             path={['timeout']}
             deep
-            help={inheritedHelp(timeout.inherited, timeout.own) ?? t('timeout.help')}
+            help={t('timeout.help')}
             actions={inheritActions(
               timeout.own,
               timeout.inherited,
@@ -242,7 +239,15 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
             label={t('onFail.label')}
             path={['chain_action_on_fail']}
             deep
-            help={fromHelp(action)}
+            help={
+              <>
+                {(['abort', 'continue', 'retry'] as const).map(item => (
+                  <span key={item} className="block not-first:mt-1">
+                    <span className="font-mono text-fg">{item}</span>: {t(ACTION_HELP[item])}
+                  </span>
+                ))}
+              </>
+            }
             actions={inheritActions(
               action.own,
               action.inherited,
@@ -269,18 +274,21 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
                     fill
                     value={actionValue ?? ''}
                     onValueChange={next => set(['chain_action_on_fail'], next)}
-                    options={['abort', 'continue', 'retry'].map(item => ({ value: item, label: item, disabled }))}
+                    options={(['abort', 'continue', 'retry'] as const).map(item => ({
+                      value: item,
+                      label: item,
+                      disabled
+                    }))}
                   />
-                  <Muted>
-                    {actionValue === undefined && (
-                      <span className="text-fg-3">
-                        {action.inherited ? t('onFail.inherited') : getT('common')('word.byDefault')} ·{' '}
-                      </span>
-                    )}
-                    {Object.hasOwn(ACTION_HELP, effectiveAction)
-                      ? t(ACTION_HELP[effectiveAction as keyof typeof ACTION_HELP])
-                      : t('onFail.legacyValue', { value: effectiveAction })}
-                  </Muted>
+                  {actionValue === undefined && (
+                    <Muted>
+                      {action.inherited ? t('onFail.inherited') : getT('common')('word.byDefault')}:{' '}
+                      <span className="font-mono">{effectiveAction}</span>
+                    </Muted>
+                  )}
+                  {!Object.hasOwn(ACTION_HELP, effectiveAction) && (
+                    <Muted>{t('onFail.legacyValue', { value: effectiveAction })}</Muted>
+                  )}
                 </div>
               )
             }
@@ -313,7 +321,7 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
       )}
 
       {(show('queue') || show('priority')) && !defaults && (
-        <Section title={t('field.queue')} path="queue">
+        <Section title={t('queue.title')} path="queue" description={t('queue.help')}>
           <div className="grid grid-cols-[minmax(0,1fr)_92px] gap-3">
             <FieldFrame
               label={t('field.queue')}
@@ -355,7 +363,6 @@ export function FlowFields({ keys, inherit, queues, defaults }: FlowFieldsProps)
               )}
             </FieldFrame>
           </div>
-          <Muted>{t('queue.help')}</Muted>
         </Section>
       )}
     </>
@@ -471,7 +478,6 @@ export function DependsOn({
     const unused = processes.filter(id => !terms.some(term => term.process === id));
     return (
       <div className="flex flex-col gap-1.5">
-        {terms.length === 0 && <Muted>{t('depends.nothing')}</Muted>}
         {terms.map((term, index) => (
           <div key={`${term.process}:${index}`} className="flex flex-col gap-0.5">
             <div className="flex items-center gap-1">
@@ -576,10 +582,9 @@ export function ConditionField({
       {() =>
         shown === undefined ? (
           <div className="flex">
-            <LinkButton disabled={disabled} onClick={() => setDraft({ '': { $eq: '' } })}>
-              <Plus />
+            <AddButton disabled={disabled} onClick={() => setDraft({ '': { $eq: '' } })}>
               {t('condition.add')}
-            </LinkButton>
+            </AddButton>
           </div>
         ) : (
           <ConditionBuilder

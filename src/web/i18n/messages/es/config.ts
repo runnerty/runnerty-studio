@@ -42,7 +42,6 @@ export default {
   'parse.empty.description':
     'Los formularios leen config.json como JSON: corrige antes el texto (Deshacer también recupera el último válido).',
   'problems.title': 'Problemas aquí',
-  'problems.source': 'de runnerty validate',
 
   'copy.copied': 'Copiado',
   'copy.label': 'Copiar {text}',
@@ -67,8 +66,6 @@ export default {
   'decl.empty.title': 'No hay {section} declarados',
   'decl.empty.description': 'El plan solo puede usar lo que se declara aquí ({usedAs}).',
   'decl.moduleNotInstalled': 'Módulo no instalado',
-  'decl.used': 'En uso',
-  'decl.notUsed': 'Sin usar',
   'decl.noId': '(sin id)',
   'decl.noType': 'sin tipo',
   'decl.noTypeParens': '(sin tipo)',
@@ -367,7 +364,7 @@ export default {
   'servers.history.add': 'Añadir el servidor {id}',
   'servers.history.remove': 'Quitar el servidor {id}',
   'servers.startedBy': 'Lo inicia {chains}',
-  'servers.noChain': 'Todavía no se inicia ninguna cadena desde él (un trigger de servidor con server.id).',
+  'servers.noChain': 'Ninguna cadena se inicia desde él',
   'servers.removeHint': 'Quitar el servidor',
   'servers.removeOf': 'Quitar el servidor {id}',
   'servers.id': 'Id',

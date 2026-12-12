@@ -1,7 +1,8 @@
 /**
- * The row of compact badges of a process block: retries, timeout, queue, `when` (at the entry side), `expect`
- * (at the exit side), outputs, files, notifications, `chain_action_on_fail`. Values inherited from defaults
- * (from `inspect`) are dimmed with `*`. Badges that do not fit go into a `+n` badge.
+ * The settings of a process block as badges: `when` (at the entry side), `expect` (at the exit side), retries,
+ * timeout, `chain_action_on_fail`. Only those written on the block are drawn (see `blockBadgeKeys`); the rest
+ * (values inherited from defaults, from `inspect`; queue, outputs, files, notifications) are in the block's
+ * description for screen readers and in the inspector. Badges that do not fit go into a `+n` badge.
  */
 import type { ReactNode } from 'react';
 import {
@@ -16,9 +17,10 @@ import {
   Timer
 } from 'lucide-react';
 import type { InspectedProcess } from '../../../shared/api.ts';
-import type { ProcessBadges } from '../../../shared/model/index.ts';
-import { getT, modelField, useT } from '../../i18n/index.ts';
+import { forEachHeaderText, type GraphNode, type ProcessBadges } from '../../../shared/model/index.ts';
+import { getT, modelField, modelText, useT } from '../../i18n/index.ts';
 import { Tooltip, cn } from '../../ui/index.ts';
+import { blockBadgeKeys, startDetails } from './layout.ts';
 
 export interface BadgeSpec {
   key: string;
@@ -173,10 +175,22 @@ export function badgeSpecs(badges: ProcessBadges, inspected?: InspectedProcess):
   return out;
 }
 
+/** The badges a block draws: those of `blockBadgeKeys`, never an inherited value. */
+export function shownBadges(specs: BadgeSpec[], badges: ProcessBadges): BadgeSpec[] {
+  const keys = new Set(blockBadgeKeys(badges));
+  return specs.filter(spec => !spec.inherited && keys.has(spec.key));
+}
+
+/** The settings of a node in words, for its description (screen readers): what it draws and what it does not. */
+export function nodeDetails(node: GraphNode, inspected?: InspectedProcess): string[] {
+  if (node.kind === 'start') return startDetails(node);
+  const specs = badgeSpecs(node.badges, inspected).map(spec => spec.title);
+  return node.kind === 'container' ? [modelText(forEachHeaderText(node.forEach)), ...specs] : specs;
+}
+
 const CHAR = 6.1;
 const MAX_TEXT = 78;
-const width = (spec: BadgeSpec): number =>
-  Math.min(MAX_TEXT, spec.text.length * CHAR + (spec.inherited ? 6 : 0)) + 12 + 12 + 4;
+const width = (spec: BadgeSpec): number => Math.min(MAX_TEXT, spec.text.length * CHAR) + 12 + 12 + 4;
 
 /** Fits the badges in `available` px; what does not fit goes into a `+n` badge. */
 export function fitBadges(specs: BadgeSpec[], available: number): { shown: BadgeSpec[]; hidden: BadgeSpec[] } {
@@ -205,18 +219,12 @@ export function BadgeChip({ spec }: { spec: BadgeSpec }) {
       <span
         tabIndex={-1}
         aria-label={spec.title}
-        className={cn(
-          'rs-badge',
-          spec.inherited && 'is-inherited',
-          spec.tone === 'warning' && 'is-warning',
-          spec.side === 'exit' && 'ml-auto'
-        )}
+        className={cn('rs-badge', spec.tone === 'warning' && 'is-warning', spec.side === 'exit' && 'ml-auto')}
       >
         {spec.icon}
         <span className="truncate" style={{ maxWidth: MAX_TEXT }}>
           {spec.text}
         </span>
-        {spec.inherited && <span className="rs-badge-star">*</span>}
       </span>
     </Tooltip>
   );

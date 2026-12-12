@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { isObject, pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
 import { useT } from '../../i18n/index.ts';
-import { SegmentedControl, cn } from '../../ui/index.ts';
+import { InfoTip, SegmentedControl, cn } from '../../ui/index.ts';
 import { sqlPlaceholders } from '../expr/index.ts';
 import { FieldFrame, useFormEnv } from './FieldFrame.tsx';
 import {
@@ -201,8 +201,10 @@ export function OtherProperties({
   const picked = Object.fromEntries(keys.map(key => [key, value[key]]));
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-fg-2">{label}</span>
-      <p className="text-2xs text-fg-3">{t('form.othersHelp')}</p>
+      <span className="flex items-center gap-1.5 text-xs font-medium text-fg-2">
+        {label}
+        <InfoTip label={t('field.about', { name: label })}>{t('form.othersHelp')}</InfoTip>
+      </span>
       <JsonWidget
         value={picked}
         label={label}

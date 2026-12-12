@@ -46,6 +46,7 @@ import { announce } from '../../ui/announce.tsx';
 import { inTextField, matches } from '../../app/keymap.ts';
 import { dependencyName, describeNode, edgeName, moveFrom, nodeTitle } from './a11y.ts';
 import type { Move } from './a11y.ts';
+import { nodeDetails } from './badges.tsx';
 import { executorName } from './executors.ts';
 import type { ChainCanvasProps } from '../chain-editor/contracts.ts';
 import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts';
@@ -786,14 +787,15 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
             graph,
             issues: issues.get(node.key),
             run: overlay?.nodes[node.key],
-            executorLabel: execName
+            executorLabel: execName,
+            details: nodeDetails(node, inspected.get(node.key))
           }) + (words ? ` ${words}.` : '')
       });
     });
     return out;
     // (`tr` is new when the language changes: the texts are made again in the new one)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, issues, overlay, descBase, cascadeWords, tr]);
+  }, [graph, issues, overlay, inspected, descBase, cascadeWords, tr]);
   const keyboardHelp = `${descBase}-help`;
   useEffect(() => {
     const wanted = pendingLink.current;

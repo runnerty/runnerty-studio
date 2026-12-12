@@ -22,19 +22,15 @@ export default {
   'zone.label': 'Show times in',
   'zone.local': 'Local · {zone}',
   'zone.chain': "Each chain's own zone",
-  'zone.textChain': "each chain's own zone",
-  'zone.textLocal': '{zone} (local)',
   'action.computeAgain': 'Compute again',
   'action.registry': 'Registry',
 
   // Where the occurrences come from.
-  'source.savedFiles': 'Computed from the saved files',
   'source.unsaved': 'Unsaved changes · computed from',
   'source.label': 'Compute from',
   'source.draft': 'the draft',
   'source.saved': 'the saved files',
   'list.hasDrafts': 'The editor has unsaved changes: the Day, Week and Month views can compute the draft.',
-  'list.cliLimit': 'The next occurrences from now, at most 100 per chain (the CLI’s limit).',
 
   // Legend and notes of the period views.
   'legend.runs': 'runs',
@@ -43,7 +39,10 @@ export default {
   'legend.deadlineDue': 'deadline due',
   'legend.triggerDeadline': 'trigger deadline',
   'legend.now': 'now',
-  'period.timesIn': 'Times in {zone}. Chip counts are the occurrences of the period.',
+  'legend.label': 'Legend',
+  'legend.chips': 'Chip counts are the occurrences of the period; click one to hide or show its chain.',
+  'legend.sourceSaved': "Computed with the project's engine, from the saved files.",
+  'legend.sourceDraft': "Computed with the project's engine, from the unsaved draft.",
   'period.computingDay': 'Computing every occurrence of {period}…',
   'period.computingWeek': 'Computing every occurrence of the week {period}…',
   'period.computingMonth': 'Computing every occurrence of {period}…',
@@ -57,7 +56,6 @@ export default {
 
   // Chains without a schedule.
   'notScheduled.title': 'Not scheduled',
-  'notScheduled.description': 'These chains do not depend on the date. How each one starts:',
 
   // The coverage line: what a period view covers.
   'coverage.label': 'Coverage',
@@ -67,8 +65,6 @@ export default {
   'coverage.notAllDay': 'Not every occurrence of {period}',
   'coverage.notAllWeek': 'Not every occurrence of the week {period}',
   'coverage.notAllMonth': 'Not every occurrence of {period}',
-  'coverage.engine': "computed with the project's engine",
-  'coverage.engineDraft': "computed with the project's engine, from the unsaved draft",
   'coverage.occurrences': { one: '<n>{count}</n> occurrence', other: '<n>{count}</n> occurrences' },
   'coverage.chains': { one: '{count} chain', other: '{count} chains' },
   'coverage.totals': '{occurrences} of {chains}',
@@ -86,8 +82,9 @@ export default {
   'list.timeZone': 'Time zone',
   'list.serverTime': 'server time',
   'list.explained': 'As the CLI explains it',
-  'list.missed': 'Missed runs',
-  'list.recovered': 'recovered by the durable scheduler',
+  'list.missedPolicy': 'missed runs: {policy}',
+  'list.missedRecovered': 'Missed runs ({policy}) are recovered by the durable scheduler.',
+  'list.skippedCount': { one: '{count} skipped', other: '{count} skipped' },
   'list.askFailed': 'Could not ask the scheduler',
   'list.explainFailed': 'runnerty explain failed',
   'list.noUpcoming.title': 'No upcoming occurrences',
@@ -100,15 +97,11 @@ export default {
   'list.covers': 'What the list covers · {zone}',
   'list.coversNote':
     'Hours with a listed occurrence. An empty hour is outside the list, not an hour without runs: the Day, Week and Month views show every occurrence of a period.',
-  'list.shown': 'Shown',
-  'list.skipped': 'Skipped',
-  'list.limit': 'Limit',
   'list.showMore': 'Show more',
   'list.empty.title': 'No scheduled chains',
   'list.empty.description': 'No chain of the plan has a schedule trigger.',
 
   // An occurrence's verdict and the occurrence table.
-  'verdict.runs': 'runs',
   'verdict.runsNote': 'runs · note',
   'verdict.skipped': 'skipped',
   'verdict.noReason': 'no reason given',

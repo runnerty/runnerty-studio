@@ -46,15 +46,12 @@ export default {
   'form.createTitle': 'New chain',
   'form.duplicateTitle': 'Duplicate {chain}',
   'form.renameTitle': 'Rename {chain}',
-  'form.createDescription': 'A chain of its own, added to the plan. You see every change before it is applied.',
-  'form.duplicateDescription': 'The same processes under a new id, in a file of its own.',
   'form.renameDescription': 'Changes its id and every place that names it: other chains and tests.',
   'form.review': 'Review changes',
   'form.sameId': 'This is its id now: type a new one.',
   'form.id': 'Id',
   'form.newId': 'New id',
   'form.idHint': 'Letters, digits, _ and -, as in NIGHTLY_EXPORT. Tests name it as CHAIN/PROCESS.',
-  'form.newIdHint': 'Written in depends_chains of other chains and in tests: they change with it.',
   'form.name': 'Name',
   'form.nameHint': 'Optional: one line that says what it does.',
   'form.namePlaceholder': 'Nightly export of orders',
@@ -74,6 +71,5 @@ export default {
   'form.useDefault': 'Use the default',
   'form.duplicateNote':
     'Triggers, deadlines and depends_chains are not copied, so the copy does not start by itself. Its name gets “(copy)”.',
-  'form.renameNote': 'The file keeps its name: <code>{file}</code>.',
-  'form.nothingWritten': 'Nothing is written to disk until you save.'
+  'form.renameNote': 'The file keeps its name: <code>{file}</code>.'
 } as const satisfies SourceCatalog;

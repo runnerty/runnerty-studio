@@ -74,8 +74,17 @@ export function ExecTab() {
 
   return (
     <>
-      <Section title={t('exec.executor')} description={type ? `${hints?.title ?? type} · ${type}` : t('exec.declared')}>
-        <FieldFrame label={t('exec.executor')} path={['exec', 'id']} required>
+      <Section
+        title={t('exec.executor')}
+        actions={
+          type ? (
+            <span className="truncate font-mono text-2xs text-fg-3" title={hints?.title ?? type}>
+              {type}
+            </span>
+          ) : undefined
+        }
+      >
+        <FieldFrame label={t('exec.executor')} path={['exec', 'id']} required labelHidden>
           {ids => (
             <Select
               id={ids.id}

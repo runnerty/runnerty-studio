@@ -5,7 +5,7 @@ import { useT } from '../../i18n/index.ts';
 import { chainsOfText, baseName } from '../../lib/chains.ts';
 import { useDocuments, usePendingFiles } from '../../store/documents.ts';
 import { list } from '../../lib/format.ts';
-import { Button } from '../../ui/index.ts';
+import { Button, InfoTip } from '../../ui/index.ts';
 
 interface Entry {
   fileId: string;
@@ -54,17 +54,11 @@ export function UnsavedChains() {
       className="flex flex-col gap-2.5 rounded-card border border-accent-line/50 bg-accent-soft/40 px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <h2 className="text-[13px] font-semibold text-fg">{t('unsaved.title', { files: words })}</h2>
-          <p className="text-xs text-fg-3">{t('unsaved.description')}</p>
+          <InfoTip>{t('unsaved.description')}</InfoTip>
         </div>
-        <Button
-          variant="primary"
-          size="sm"
-          icon={<Save />}
-          loading={saving}
-          onClick={() => void useDocuments.getState().save()}
-        >
+        <Button size="sm" icon={<Save />} loading={saving} onClick={() => void useDocuments.getState().save()}>
           {common('action.save')}
         </Button>
       </div>
@@ -87,7 +81,7 @@ export function UnsavedChains() {
               <span className="font-medium text-fg-2 line-through decoration-error/60">{entry.chains.join(', ')}</span>
             )}
             <span className="font-mono text-2xs text-fg-3">{entry.fileId}</span>
-            <span className="text-2xs text-fg-3">{common(entry.state === 'new' ? 'file.new' : 'file.removed')}</span>
+            <span className="sr-only">{common(entry.state === 'new' ? 'file.new' : 'file.removed')}</span>
           </li>
         ))}
       </ul>

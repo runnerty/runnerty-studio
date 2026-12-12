@@ -333,7 +333,6 @@ function DependsChains() {
         <JsonWidget value={raw} label="depends_chains" onChange={next => set(['depends_chains'], next)} />
       ) : (
         <>
-          {list.length === 0 && <Muted>{t('none.chains')}</Muted>}
           {list.map((item, index) => {
             const chainId =
               typeof item === 'string'
@@ -429,7 +428,6 @@ function Deadlines() {
   return (
     <Section title={t('deadlines.title')} path="deadlines" description={t('deadlines.description')}>
       {!durable && items.length > 0 && <Note tone="warning">{t('deadlines.off')}</Note>}
-      {items.length === 0 && <Muted>{t('none.deadlines')}</Muted>}
       {items.map((item, index) => {
         const path: JsonPath = ['deadlines', index];
         if (!isObject(item))

@@ -160,12 +160,6 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
       canvasCommands(chainId).reveal(nodeKey);
     }
   };
-  const simulate = info.effective.simulate;
-  const simulatedCount = simulate && typeof simulate === 'object' ? Object.keys(simulate).length : 0;
-  const expectStatus =
-    info.effective.expect && typeof info.effective.expect === 'object'
-      ? ((info.effective.expect as Record<string, unknown>).status as string | undefined)
-      : undefined;
   const position = editor.info.cases.indexOf(info);
 
   const header = (
@@ -203,36 +197,19 @@ export function CaseView({ fileId, caseParam }: { fileId: string; caseParam?: st
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        {/* The file is in the breadcrumbs; what is simulated and expected, in the editor's tabs. */}
         <p className="mt-1 truncate text-[12.5px] text-fg-3">
           <span className="font-mono text-[11.5px] text-fg-2">{info.target ?? t('word.noChain')}</span>
-          {' · '}
-          <span className="font-mono text-[11.5px]">{fileId}</span>
           {editor.info.cases.length > 1 &&
             ` · ${t('case.position', { index: position + 1, total: editor.info.cases.length })}`}
+          {typeof info.effective.at === 'string' && (
+            <>
+              {` · ${t('case.at')} `}
+              <span className="font-mono text-[11.5px] text-fg-2">{info.effective.at}</span>
+            </>
+          )}
         </p>
       </div>
-      <dl className="hidden shrink-0 items-start gap-6 text-xs lg:flex">
-        <div>
-          <dt className="text-2xs text-fg-3">{t('case.at')}</dt>
-          <dd className="mt-1 font-mono text-[11.5px] text-fg-2">
-            {typeof info.effective.at === 'string' ? (
-              info.effective.at
-            ) : (
-              <span className="font-sans text-fg-3">{t('case.now')}</span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-2xs text-fg-3">{t('case.simulated')}</dt>
-          <dd className="tabular mt-1 text-fg-2">{simulatedCount}</dd>
-        </div>
-        <div>
-          <dt className="text-2xs text-fg-3">{t('case.expects')}</dt>
-          <dd className="mt-1 font-mono text-[11.5px] text-fg-2">
-            {expectStatus ?? <span className="font-sans text-fg-3">—</span>}
-          </dd>
-        </div>
-      </dl>
     </div>
   );
 

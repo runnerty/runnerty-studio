@@ -9,7 +9,7 @@ import { ChevronRight, Plus, TriangleAlert, X } from 'lucide-react';
 import type { JsonPath } from '../../../shared/jsonedit.ts';
 import { isObject } from '../../../shared/jsonedit.ts';
 import { closestName, setSimulation, type TestLevel } from '../../../shared/model/index.ts';
-import { Badge, Button, IconButton, Select, Tooltip, cn } from '../../ui/index.ts';
+import { Button, IconButton, InfoTip, Select, Tooltip, cn } from '../../ui/index.ts';
 import { FormEnvProvider } from '../forms/index.ts';
 import { typing, type CaseContext } from './context.ts';
 import { JsonField, KvEditor, LevelToggle, Row, TextValue } from './fields.tsx';
@@ -241,7 +241,7 @@ function ProcessAnswer({
             {id === '*' ? t('sim.star') : id}
           </span>
         </button>
-        {source === 'shared' && file.multi && <Badge tone="outline">{t('word.shared')}</Badge>}
+        {source === 'shared' && file.multi && <span className="text-2xs text-fg-3">{t('word.shared')}</span>}
         {flag && (
           <Tooltip content={flag === 'started' ? t('sim.flag.started') : t('sim.flag.missing')}>
             <span tabIndex={0} className="flex text-warning">
@@ -383,13 +383,15 @@ export function SimulateEditor({
   return (
     <FormEnvProvider value={{ disabled: !context.writable, diagnostics: [] }}>
       <div className="flex flex-col gap-4 p-3">
-        <p className="text-2xs text-fg-3">{t('sim.intro')}</p>
         <ProcessAnswer context={context} id="*" scope={null} selected={false} />
         {groups.map(group => (
           <div key={group.forEach ?? '-'} className="flex flex-col gap-1.5">
-            <h2 className="px-0.5 text-2xs font-medium text-fg-3">
-              {group.forEach ? t('word.rowsOf', { forEach: group.forEach }) : t('word.processes')}
-            </h2>
+            <div className="flex items-center gap-1.5 px-0.5">
+              <h2 className="text-2xs font-medium text-fg-3">
+                {group.forEach ? t('word.rowsOf', { forEach: group.forEach }) : t('word.processes')}
+              </h2>
+              {group === groups[0] && <InfoTip>{t('sim.intro')}</InfoTip>}
+            </div>
             {group.entries.map(entry => (
               <ProcessAnswer
                 key={entry.key}

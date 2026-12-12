@@ -5,7 +5,17 @@
  * and Deadlines (met, missed, not expected).
  */
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, CalendarClock, CircleAlert, Hourglass, Radio, RefreshCw, Rewind, RotateCcw } from 'lucide-react';
+import type { ReactNode } from 'react';
+import {
+  ArrowUpRight,
+  CalendarClock,
+  CircleAlert,
+  CircleCheck,
+  Hourglass,
+  RefreshCw,
+  Rewind,
+  RotateCcw
+} from 'lucide-react';
 import type { Firing } from '../../../shared/api.ts';
 import {
   Badge,
@@ -13,7 +23,7 @@ import {
   Card,
   CardHeader,
   EmptyState,
-  KpiCard,
+  InfoTip,
   Select,
   Skeleton,
   StatusDot,
@@ -29,7 +39,7 @@ import {
   Tr,
   cn
 } from '../../ui/index.ts';
-import type { BarPart, SeriesTone } from '../../ui/index.ts';
+import type { DotStatus } from '../../ui/index.ts';
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { navigate, paths } from '../../app/router.ts';
 import { dateTime, number, relative, zoneName } from '../../lib/format.ts';
@@ -85,12 +95,7 @@ interface Engine {
   heartbeat_at?: string;
 }
 
-/** The engine's state as the badge (lowercase) and as the big value. */
-const ENGINE_STATE = {
-  running: 'engine.state.running',
-  stopped: 'engine.state.stopped',
-  'not responding': 'engine.state.notResponding'
-} as const;
+/** The engine's state, said on the Status tab. */
 const ENGINE_VALUE = {
   running: 'engine.value.running',
   stopped: 'engine.value.stopped',
@@ -120,15 +125,52 @@ function FiringTime({ iso, tz }: { iso: string | null | undefined; tz?: string |
 
 // ───────────────────────────── Status ─────────────────────────────
 
-const STATE_TONES: Record<string, SeriesTone> = {
+/** The firing states as counted on the Status tab, in the order they are said. */
+const STATE_COUNTS = {
+  end: 'stateCount.end',
+  error: 'stateCount.error',
+  interrupted: 'stateCount.interrupted',
+  skipped: 'stateCount.skipped',
+  running: 'stateCount.running',
+  claimed: 'stateCount.claimed',
+  pending: 'stateCount.pending'
+} as const;
+
+const STATE_DOTS: Record<string, DotStatus> = {
   end: 'end',
   error: 'error',
   interrupted: 'warning',
-  skipped: 'muted',
-  running: 'accent',
-  claimed: 'cyan',
-  pending: 'white'
+  skipped: 'neutral',
+  running: 'running',
+  claimed: 'neutral',
+  pending: 'neutral'
 };
+
+/** One of the three parts of the Status summary: a label (with its explanation behind an ⓘ), a value, a line. */
+function Summary({
+  label,
+  help,
+  value,
+  children,
+  className
+}: {
+  label: string;
+  help?: ReactNode;
+  value: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1 px-4 py-3.5', className)}>
+      <span className="flex items-center gap-1.5 text-xs text-fg-3">
+        {label}
+        {help && <InfoTip>{help}</InfoTip>}
+      </span>
+      <span className="flex items-center gap-2 text-lg font-semibold tracking-[-0.01em] text-fg">{value}</span>
+      {children && <span className="text-xs leading-5 text-fg-3">{children}</span>}
+    </div>
+  );
+}
 
 function StatusTab({ onRecover }: { onRecover: (f: Firing) => void }) {
   const t = useT('scheduler');
@@ -140,11 +182,6 @@ function StatusTab({ onRecover }: { onRecover: (f: Firing) => void }) {
   const { state, engine } = engineState(s);
   const counts = (s.firings ?? {}) as Record<string, number>;
   const total = Object.values(counts).reduce((n, v) => n + v, 0);
-  const parts: BarPart[] = Object.keys(STATE_TONES).map(k => ({
-    value: counts[k] ?? 0,
-    tone: STATE_TONES[k],
-    label: stateLabel(k)
-  }));
   const schedules = (s.schedules ?? []) as {
     schedule_key: string;
     chain_id: string;
@@ -162,104 +199,119 @@ function StatusTab({ onRecover }: { onRecover: (f: Firing) => void }) {
     since?: string;
   }[];
   const oldest = s.oldest_pending as Firing | undefined;
+  const interrupted = counts.interrupted ?? 0;
   const missed = (firings.data?.items ?? []).filter(isMissed).length;
   const missedDeadlines = deadlines.data?.items.length ?? 0;
+  const attention = interrupted + missed + missedDeadlines;
+  const byState = (Object.keys(STATE_COUNTS) as (keyof typeof STATE_COUNTS)[]).filter(k => counts[k]);
+  // Waiting for a queue only means something while an engine runs.
+  const showWaiting = state === 'running' && waiting.length > 0;
+  const attentionLinks = [
+    { n: interrupted, text: t('summary.interrupted', { count: interrupted }), tab: 'firings' },
+    { n: missed, text: t('summary.missed', { count: missed }), tab: 'firings' },
+    { n: missedDeadlines, text: t('summary.missedDeadlines', { count: missedDeadlines }), tab: 'deadlines' }
+  ].filter(l => l.n);
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <KpiCard
-          title={t('engine.title')}
-          marker={state === 'running' ? 'end' : state === 'stopped' ? 'white' : 'error'}
-          badge={
-            <Badge tone={state === 'running' ? 'success' : state === 'stopped' ? 'neutral' : 'error'}>
+      <Card className="grid grid-cols-1 divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
+        <Summary
+          label={t('engine.title')}
+          help={
+            state === 'stopped' ? t('engine.footer.stopped') : state === 'running' ? t('engine.footer.running') : null
+          }
+          value={
+            <>
               <StatusDot
                 status={state === 'running' ? 'end' : state === 'stopped' ? 'neutral' : 'error'}
-                size="xs"
+                size="md"
                 label={null}
               />
-              {t(ENGINE_STATE[state])}
-            </Badge>
+              <span className={state === 'not responding' ? 'text-error' : undefined}>{t(ENGINE_VALUE[state])}</span>
+            </>
           }
-          label={
-            state === 'stopped'
-              ? t('engine.noOwner')
-              : t('engine.pidOn', { pid: String(engine?.pid ?? ''), host: engine?.host ?? '' })
-          }
-          value={t(ENGINE_VALUE[state])}
-          tiles={[
-            { label: t('engine.runningFor'), value: ago(engine?.started_at, false) },
-            { label: t('engine.lastHeartbeat'), value: ago(engine?.heartbeat_at) },
-            { label: t('engine.schedules'), value: number(schedules.length) }
-          ]}
-          footer={
-            state === 'stopped'
-              ? t('engine.footer.stopped')
-              : state === 'not responding'
-                ? t('engine.footer.notResponding')
-                : t('engine.footer.running')
-          }
-        />
-        <KpiCard
-          title={t('kpi.firings.title')}
-          marker="accent"
-          badge={<Badge>{t('kpi.firings.badge')}</Badge>}
-          label={t('kpi.firings.label')}
-          value={number(total)}
-          bar={{
-            label: t('kpi.firings.byState'),
-            value: t('kpi.firings.ended', { count: counts.end ?? 0 }),
-            parts,
-            total
-          }}
-          tiles={[
-            { label: t('tile.error'), value: number(counts.error ?? 0), tone: 'error' },
-            { label: t('tile.interrupted'), value: number(counts.interrupted ?? 0), tone: 'warning' },
-            { label: t('tile.skipped'), value: number(counts.skipped ?? 0), tone: 'muted' }
-          ]}
-        />
-        <KpiCard
-          title={t('kpi.attention.title')}
-          marker={(counts.interrupted ?? 0) + missed + missedDeadlines ? 'warning' : 'end'}
-          label={t('kpi.attention.label')}
-          value={number((counts.interrupted ?? 0) + missed + missedDeadlines)}
-          bar={{
-            label: t('kpi.attention.bar'),
-            value: `${number(counts.interrupted ?? 0)} · ${number(missed)} · ${number(missedDeadlines)}`,
-            parts: [
-              { value: counts.interrupted ?? 0, tone: 'warning', label: t('tile.interrupted') },
-              { value: missed, tone: 'white', label: t('tile.missed') },
-              { value: missedDeadlines, tone: 'error', label: t('tile.missedDeadlines') }
-            ]
-          }}
-          tiles={[
-            { label: t('tile.running'), value: number(counts.running ?? 0), tone: 'accent' },
-            { label: t('tile.claimed'), value: number(counts.claimed ?? 0), tone: 'cyan' },
-            { label: t('tile.pending'), value: number(counts.pending ?? 0), tone: 'white' }
-          ]}
-          footer={
-            oldest ? (
-              <span>
-                {t.rich('kpi.attention.oldest', {
-                  id: String(oldest.id),
-                  chain: oldest.chain_id,
-                  when: relative(oldest.scheduled_at),
-                  link: text => (
-                    <a className="text-fg-2 hover:underline" href={paths.firing(oldest.id)}>
-                      {text}
-                    </a>
-                  )
-                })}
-              </span>
-            ) : (
-              t('kpi.attention.nothingPending')
-            )
-          }
-        />
-      </div>
+        >
+          {state === 'stopped' ? (
+            t('engine.noOwner')
+          ) : (
+            <>
+              {t('engine.pidOn', { pid: String(engine?.pid ?? ''), host: engine?.host ?? '' })} ·{' '}
+              {t('engine.upFor', { time: ago(engine?.started_at, false) })} ·{' '}
+              {t('engine.beat', { time: ago(engine?.heartbeat_at) })}
+              {state === 'not responding' && (
+                <span className="mt-1 block text-warning">{t('engine.footer.notResponding')}</span>
+              )}
+            </>
+          )}
+        </Summary>
+        <Summary
+          label={t('summary.firings')}
+          help={t('summary.firingsHelp')}
+          value={<span className="tabular">{number(total)}</span>}
+        >
+          {byState.length > 0 && (
+            <span className="flex flex-wrap gap-x-3 gap-y-0.5">
+              {byState.map(k => (
+                <span key={k} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <StatusDot status={STATE_DOTS[k]} size="xs" label={null} />
+                  <span className="tabular">{t(STATE_COUNTS[k], { count: counts[k] })}</span>
+                </span>
+              ))}
+            </span>
+          )}
+          {oldest && (
+            <span className="mt-1 block">
+              {t.rich('summary.oldest', {
+                id: String(oldest.id),
+                chain: oldest.chain_id,
+                when: relative(oldest.scheduled_at),
+                link: text => (
+                  <a className="text-fg-2 hover:underline" href={paths.firing(oldest.id)}>
+                    {text}
+                  </a>
+                )
+              })}
+            </span>
+          )}
+        </Summary>
+        {attention ? (
+          <Summary
+            label={t('summary.attention')}
+            className="bg-warning-soft/50"
+            value={
+              <>
+                <CircleAlert className="size-4 text-warning" aria-hidden="true" />
+                <span className="tabular text-warning">{number(attention)}</span>
+              </>
+            }
+          >
+            <span className="flex flex-wrap gap-x-3 gap-y-0.5">
+              {attentionLinks.map(l => (
+                <a
+                  key={l.text}
+                  href={paths.scheduler({ tab: l.tab })}
+                  className="tabular text-fg-2 underline-offset-2 hover:underline"
+                >
+                  {l.text}
+                </a>
+              ))}
+            </span>
+          </Summary>
+        ) : (
+          <Summary
+            label={t('summary.attention')}
+            value={
+              <>
+                <CircleCheck className="size-4 text-end" aria-hidden="true" />
+                <span className="text-sm font-medium text-fg-2">{t('summary.nothing')}</span>
+              </>
+            }
+          />
+        )}
+      </Card>
 
       <Card>
-        <CardHeader title={t('schedules.title')} description={t('schedules.description')} />
+        <CardHeader title={t('schedules.title')} />
         {schedules.length ? (
           <Table>
             <THead>
@@ -296,136 +348,109 @@ function StatusTab({ onRecover }: { onRecover: (f: Firing) => void }) {
         )}
       </Card>
 
-      {/* Side by side only where the table of unfinished firings fits its card (its Recover button included). */}
-      <div className="grid grid-cols-1 gap-3 min-[1440px]:grid-cols-2">
-        <Card>
-          <CardHeader
-            title={t('unfinished.title')}
-            description={t('unfinished.description')}
-            actions={<Badge>{number(unfinished.length)}</Badge>}
-          />
-          {unfinished.length ? (
-            <Table>
-              <THead>
-                <tr>
-                  <Th>{t('col.id')}</Th>
-                  <Th>{t('col.chain')}</Th>
-                  <Th>{t('col.scheduledAt')}</Th>
-                  <Th>{t('col.state')}</Th>
-                  <Th>
-                    <span className="sr-only">{t('col.actions')}</span>
-                  </Th>
-                </tr>
-              </THead>
-              <TBody>
-                {unfinished.map(f => (
-                  <Tr key={f.id} interactive onClick={() => navigate(paths.firing(f.id))}>
-                    <Td className="tabular">
-                      <a
-                        href={paths.firing(f.id)}
-                        className="text-fg hover:underline"
-                        onClick={e => e.stopPropagation()}
-                      >
-                        #{f.id}
-                      </a>
-                    </Td>
-                    <Td mono className="[overflow-wrap:anywhere]">
-                      {f.chain_id}
-                    </Td>
-                    <Td>
-                      <FiringTime iso={f.scheduled_at} tz={f.tz} />
-                    </Td>
-                    <Td>
-                      <FiringState state={f.state} reason={f.reason} />
-                    </Td>
-                    <Td align="right" className="w-px whitespace-nowrap">
-                      {isInterrupted(f) && (
-                        <Button
-                          size="sm"
-                          icon={<RotateCcw />}
-                          onClick={e => {
-                            e.stopPropagation();
-                            onRecover(f);
-                          }}
+      {/* Only what is there: an empty "unfinished" or "waiting" card says nothing the summary above does not. */}
+      {(unfinished.length > 0 || showWaiting) && (
+        <div
+          className={cn(
+            'grid grid-cols-1 gap-3',
+            // Side by side only where the table of unfinished firings fits its card (its Recover button included).
+            unfinished.length > 0 && showWaiting && 'min-[1680px]:grid-cols-2'
+          )}
+        >
+          {unfinished.length > 0 && (
+            <Card>
+              <CardHeader title={t('unfinished.title')} description={t('unfinished.description')} />
+              <Table>
+                <THead>
+                  <tr>
+                    <Th>{t('col.id')}</Th>
+                    <Th>{t('col.chain')}</Th>
+                    <Th>{t('col.scheduledAt')}</Th>
+                    <Th>{t('col.state')}</Th>
+                    <Th>
+                      <span className="sr-only">{t('col.actions')}</span>
+                    </Th>
+                  </tr>
+                </THead>
+                <TBody>
+                  {unfinished.map(f => (
+                    <Tr key={f.id} interactive onClick={() => navigate(paths.firing(f.id))}>
+                      <Td className="tabular">
+                        <a
+                          href={paths.firing(f.id)}
+                          className="text-fg hover:underline"
+                          onClick={e => e.stopPropagation()}
                         >
-                          {t('action.recover')}
-                        </Button>
-                      )}
-                    </Td>
-                  </Tr>
-                ))}
-              </TBody>
-            </Table>
-          ) : (
-            <EmptyState
-              compact
-              icon={<Radio />}
-              title={t('unfinished.empty.title')}
-              description={t('unfinished.empty.description')}
-            />
-          )}
-        </Card>
-        <Card>
-          <CardHeader
-            title={t('waiting.title')}
-            description={t('waiting.description')}
-            actions={<Badge>{state === 'running' ? number(waiting.length) : '—'}</Badge>}
-          />
-          {state !== 'running' ? (
-            <EmptyState
-              compact
-              icon={<Hourglass />}
-              title={t('waiting.stopped.title')}
-              description={t('waiting.stopped.description')}
-            />
-          ) : waiting.length ? (
-            <Table>
-              <THead>
-                <tr>
-                  <Th>{t('col.firing')}</Th>
-                  <Th>{t('col.chain')}</Th>
-                  <Th>{t('col.process')}</Th>
-                  <Th>{t('col.queue')}</Th>
-                  <Th>{t('col.since')}</Th>
-                </tr>
-              </THead>
-              <TBody>
-                {waiting.map((w, i) => (
-                  <Tr key={`${w.firing_id}${w.process_id}${i}`}>
-                    <Td className="tabular">
-                      {w.firing_id ? (
-                        <a href={paths.firing(w.firing_id)} className="text-fg hover:underline">
-                          #{w.firing_id}
+                          #{f.id}
                         </a>
-                      ) : (
-                        ''
-                      )}
-                    </Td>
-                    <Td mono>{w.chain_id}</Td>
-                    <Td mono>{w.process_id || <span className="font-sans text-fg-3">{t('waiting.theChain')}</span>}</Td>
-                    <Td mono>{w.queue}</Td>
-                    <Td className="tabular whitespace-nowrap">{w.since ? ago(w.since, false) : ''}</Td>
-                  </Tr>
-                ))}
-              </TBody>
-            </Table>
-          ) : (
-            <EmptyState
-              compact
-              icon={<Hourglass />}
-              title={t('waiting.empty.title')}
-              description={t('waiting.empty.description')}
-            />
+                      </Td>
+                      <Td mono className="[overflow-wrap:anywhere]">
+                        {f.chain_id}
+                      </Td>
+                      <Td>
+                        <FiringTime iso={f.scheduled_at} tz={f.tz} />
+                      </Td>
+                      <Td>
+                        <FiringState state={f.state} reason={f.reason} />
+                      </Td>
+                      <Td align="right" className="w-px whitespace-nowrap">
+                        {isInterrupted(f) && (
+                          <Button
+                            size="sm"
+                            icon={<RotateCcw />}
+                            onClick={e => {
+                              e.stopPropagation();
+                              onRecover(f);
+                            }}
+                          >
+                            {t('action.recover')}
+                          </Button>
+                        )}
+                      </Td>
+                    </Tr>
+                  ))}
+                </TBody>
+              </Table>
+            </Card>
           )}
-        </Card>
-      </div>
-      {status.data?.registry && (
-        <p className="text-2xs text-fg-3">
-          {t.rich('registry.readWith', {
-            registry: status.data.registry,
-            path: text => <span className="font-mono text-fg-2">{text}</span>
-          })}
-        </p>
+          {showWaiting && (
+            <Card>
+              <CardHeader title={t('waiting.title')} description={t('waiting.description')} />
+              <Table>
+                <THead>
+                  <tr>
+                    <Th>{t('col.firing')}</Th>
+                    <Th>{t('col.chain')}</Th>
+                    <Th>{t('col.process')}</Th>
+                    <Th>{t('col.queue')}</Th>
+                    <Th>{t('col.since')}</Th>
+                  </tr>
+                </THead>
+                <TBody>
+                  {waiting.map((w, i) => (
+                    <Tr key={`${w.firing_id}${w.process_id}${i}`}>
+                      <Td className="tabular">
+                        {w.firing_id ? (
+                          <a href={paths.firing(w.firing_id)} className="text-fg hover:underline">
+                            #{w.firing_id}
+                          </a>
+                        ) : (
+                          ''
+                        )}
+                      </Td>
+                      <Td mono>{w.chain_id}</Td>
+                      <Td mono>
+                        {w.process_id || <span className="font-sans text-fg-3">{t('waiting.theChain')}</span>}
+                      </Td>
+                      <Td mono>{w.queue}</Td>
+                      <Td className="tabular whitespace-nowrap">{w.since ? ago(w.since, false) : ''}</Td>
+                    </Tr>
+                  ))}
+                </TBody>
+              </Table>
+            </Card>
+          )}
+        </div>
       )}
     </div>
   );
@@ -467,14 +492,12 @@ function Attention({
   const interrupted = firings.filter(isInterrupted);
   const missed = groupMissed(firings);
   if (!interrupted.length && !missed.length) return null;
-  const total = interrupted.length + missed.reduce((n, g) => n + g.firings.length, 0);
   return (
     <Card className="border-warning/25">
       <CardHeader
         icon={<CircleAlert className="text-warning" />}
         title={t('attention.title')}
         description={t('attention.description')}
-        actions={<Badge tone="warning">{number(total)}</Badge>}
       />
       <ul className="flex flex-col divide-y divide-line border-t border-line">
         {interrupted.map(f => (
@@ -563,6 +586,8 @@ function FiringsTab({
   const firings = useFirings({ chain, state, limit });
   const attention = useFirings({ limit: 1000 });
   const items = (firings.data?.items ?? []).filter(f => !origin || originKind(f) === origin);
+  // The deadline column only when a firing in the list missed one: a column of dashes says nothing.
+  const anyMissedDeadline = items.some(f => f.deadline_missed);
   const setFilter = (next: { chain?: string; state?: string; origin?: string }) =>
     navigate(paths.scheduler({ tab: 'firings', chain, state, origin, ...next }), { replace: true });
   const all = (v: string) => (v === '*' ? undefined : v);
@@ -603,7 +628,7 @@ function FiringsTab({
               ...ORIGINS.map(s => ({ value: s, label: originLabel(s) }))
             ]}
           />
-          <span className="ml-auto flex items-center gap-1.5 text-2xs text-fg-3">
+          <span className="ml-auto flex items-center gap-1.5 text-2xs text-fg-3" title={t('firings.liveHelp')}>
             <StatusDot status={firings.isFetching ? 'running' : 'end'} size="xs" label={null} />
             {t('firings.live')}
           </span>
@@ -650,7 +675,7 @@ function FiringsTab({
                 <Th>{t('col.started')}</Th>
                 <Th>{t('col.finished')}</Th>
                 <Th align="right">{t('col.duration')}</Th>
-                <Th>{t('col.deadline')}</Th>
+                {anyMissedDeadline && <Th>{t('col.deadline')}</Th>}
               </tr>
             </THead>
             <TBody>
@@ -688,13 +713,9 @@ function FiringsTab({
                   <Td align="right" className="tabular whitespace-nowrap">
                     {seconds(f.started_at, f.finished_at) || <span className="text-fg-3">—</span>}
                   </Td>
-                  <Td>
-                    {f.deadline_missed ? (
-                      <Badge tone="error">{t('deadline.missed')}</Badge>
-                    ) : (
-                      <span className="text-fg-3">—</span>
-                    )}
-                  </Td>
+                  {anyMissedDeadline && (
+                    <Td>{f.deadline_missed ? <Badge tone="error">{t('deadline.missed')}</Badge> : null}</Td>
+                  )}
                 </Tr>
               ))}
             </TBody>
@@ -714,8 +735,6 @@ function FiringsTab({
 }
 
 // ───────────────────────────── Deadlines ─────────────────────────────
-
-const CHECK_TONE = { met: 'success', missed: 'error', 'not expected': 'neutral', other: 'neutral' } as const;
 
 function DeadlinesTab() {
   const t = useT('scheduler');
@@ -745,15 +764,18 @@ function DeadlinesTab() {
         {deadlineName(c.key)}
       </Td>
       <Td>
-        <Badge tone={CHECK_TONE[checkKind(c)]}>
-          {c.missed
-            ? t('check.badgeMissed', { state: c.state })
-            : checkKind(c) === 'met'
+        {/* A badge only for a missed one: "met" on every row is the normal case, said quietly. */}
+        {c.missed ? (
+          <Badge tone="error">{t('check.badgeMissed', { state: c.state })}</Badge>
+        ) : (
+          <span className="text-fg-3">
+            {checkKind(c) === 'met'
               ? t('check.badgeMet')
               : checkKind(c) === 'not expected'
                 ? t('check.badgeNotExpected')
                 : c.state}
-        </Badge>
+          </span>
+        )}
       </Td>
       <Td className="tabular">
         {c.firing !== undefined ? (
@@ -767,70 +789,32 @@ function DeadlinesTab() {
       <Td className="max-w-[420px] text-fg-3">{c.missed ? c.detail : ''}</Td>
     </Tr>
   );
+  if (!checks.length)
+    return (
+      <Card>
+        <EmptyState
+          compact
+          icon={<Hourglass />}
+          title={t('every.empty.title')}
+          description={t('every.empty.description')}
+        />
+      </Card>
+    );
+  const breakdown = [
+    { n: by('met'), text: t('checks.met', { count: by('met') }) },
+    { n: missed.length, text: t('checks.missed', { count: missed.length }) },
+    { n: by('not expected'), text: t('checks.notExpected', { count: by('not expected') }) }
+  ].filter(x => x.n);
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <KpiCard
-          title={t('checks.title')}
-          marker={missed.length ? 'error' : 'end'}
-          label={t('checks.label')}
-          value={number(checks.length)}
-          bar={{
-            label: t('checks.bar'),
-            value: `${number(by('met'))} · ${number(missed.length)} · ${number(by('not expected'))}`,
-            parts: [
-              { value: by('met'), tone: 'end', label: t('check.met') },
-              { value: missed.length, tone: 'error', label: t('check.missed') },
-              { value: by('not expected'), tone: 'muted', label: t('check.notExpected') }
-            ]
-          }}
-          tiles={[
-            { label: t('check.met'), value: number(by('met')), tone: 'end' },
-            { label: t('check.missed'), value: number(missed.length), tone: 'error' },
-            { label: t('check.notExpected'), value: number(by('not expected')), tone: 'muted' }
-          ]}
-          footer={t('checks.footer')}
-        />
-        {missed.length > 0 ? (
-          <Card className="border-error/25">
-            <CardHeader
-              title={t('missed.title')}
-              description={t('missed.description')}
-              actions={<Badge tone="error">{number(missed.length)}</Badge>}
-            />
-            <Table aria-label={t('missed.table')}>
-              <THead>
-                <tr>
-                  <Th>{t('col.dueAt')}</Th>
-                  <Th>{t('col.chain')}</Th>
-                  <Th>{t('col.deadline')}</Th>
-                  <Th>{t('col.result')}</Th>
-                  <Th>{t('col.firing')}</Th>
-                  <Th>{t('col.whereItWas')}</Th>
-                </tr>
-              </THead>
-              <TBody>{missed.map(row)}</TBody>
-            </Table>
-          </Card>
-        ) : (
-          <Card>
-            <EmptyState
-              compact
-              icon={<Hourglass />}
-              title={t('missed.empty.title')}
-              description={t('missed.empty.description')}
-            />
-          </Card>
-        )}
-      </div>
-      <Card>
-        <CardHeader
-          title={t('every.title')}
-          description={t('every.description')}
-          actions={<Badge>{number(checks.length)}</Badge>}
-        />
-        {checks.length ? (
-          <Table aria-label={t('every.table')}>
+      {missed.length > 0 ? (
+        <Card className="border-error/25">
+          <CardHeader
+            icon={<CircleAlert className="text-error" />}
+            title={t('missed.title')}
+            description={t('missed.description')}
+          />
+          <Table aria-label={t('missed.table')}>
             <THead>
               <tr>
                 <Th>{t('col.dueAt')}</Th>
@@ -841,16 +825,44 @@ function DeadlinesTab() {
                 <Th>{t('col.whereItWas')}</Th>
               </tr>
             </THead>
-            <TBody>{checks.map(row)}</TBody>
+            <TBody>{missed.map(row)}</TBody>
           </Table>
-        ) : (
-          <EmptyState
-            compact
-            icon={<Hourglass />}
-            title={t('every.empty.title')}
-            description={t('every.empty.description')}
-          />
-        )}
+        </Card>
+      ) : (
+        <p className="flex items-center gap-2 text-xs text-fg-2" role="status">
+          <CircleCheck className="size-3.5 text-end" aria-hidden="true" />
+          {t('missed.none')}
+        </p>
+      )}
+      <Card>
+        <CardHeader
+          title={t('every.title')}
+          description={
+            <>
+              {t('every.description')} {t('checks.footer')}
+            </>
+          }
+          actions={
+            <span className="tabular flex flex-wrap justify-end gap-x-3 text-xs text-fg-3">
+              {breakdown.map(x => (
+                <span key={x.text}>{x.text}</span>
+              ))}
+            </span>
+          }
+        />
+        <Table aria-label={t('every.table')}>
+          <THead>
+            <tr>
+              <Th>{t('col.dueAt')}</Th>
+              <Th>{t('col.chain')}</Th>
+              <Th>{t('col.deadline')}</Th>
+              <Th>{t('col.result')}</Th>
+              <Th>{t('col.firing')}</Th>
+              <Th>{t('col.whereItWas')}</Th>
+            </tr>
+          </THead>
+          <TBody>{checks.map(row)}</TBody>
+        </Table>
       </Card>
     </div>
   );
@@ -885,7 +897,19 @@ export function SchedulerPage({
     <Page>
       <PageHeader
         title={t('page.title')}
-        description={t('page.description')}
+        description={
+          <>
+            {t('page.description')}
+            {data?.registry && (
+              <span className="mt-1.5 block">
+                {t.rich('registry.readWith', {
+                  registry: data.registry,
+                  path: text => <span className="font-mono break-all text-fg">{text}</span>
+                })}
+              </span>
+            )}
+          </>
+        }
         toolbar={
           <Button
             icon={<RefreshCw />}

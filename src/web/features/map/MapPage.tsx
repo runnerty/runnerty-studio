@@ -64,7 +64,7 @@ function MapInner({ selected }: { selected?: string }) {
   const status = useDocuments(s => s.status);
   const data = useMapData();
   const [chosen, setChosen] = useState<MapGrouping | null>(storedGrouping);
-  const [legend, setLegend] = useState(true);
+  const [legend, setLegend] = useState(false);
   const grouping: MapGrouping =
     chosen ??
     (data.queues.length && data.chains.some(c => c.queue) ? 'queue' : data.namespaces.length ? 'namespace' : 'none');
@@ -154,7 +154,7 @@ function MapInner({ selected }: { selected?: string }) {
         selected: chain.id === selected,
         draggable: false,
         className: related && !related.has(chain.id) ? 'rs-dim' : undefined,
-        data: { chain, ...(group ? { color: colors.get(group) } : {}) }
+        data: { chain, ...(group ? { color: colors.get(group) } : {}), queueShown: grouping === 'queue' }
       });
     }
     for (const id of data.unknown) {
@@ -193,7 +193,7 @@ function MapInner({ selected }: { selected?: string }) {
   const links = data.edges.length;
   const summary = [
     common('count.chains', { count: data.chains.length }),
-    t('summary.links', { count: links }),
+    links ? t('summary.links', { count: links }) : null,
     data.queues.length ? t('summary.queues', { count: data.queues.length }) : null,
     data.namespaces.length ? t('summary.namespaces', { count: data.namespaces.length }) : null
   ]

@@ -7,16 +7,21 @@
  * handles measured by React Flow are where the layout expects them.
  */
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
-import type { ChainGraph, GraphNode, StartNode } from '../../../shared/model/index.ts';
+import type { ChainGraph, GraphNode, ProcessBadges, StartNode } from '../../../shared/model/index.ts';
 import { getT, modelField } from '../../i18n/index.ts';
 
 /** Key of the synthetic lane node that holds the steps of a `sequence`. */
 export const LANE_KEY = '@sequence';
 
 export const SIZES = {
+  /** The tallest block (name line and badge row). */
   process: { width: 248, height: 104 },
-  /** A process without a name has no name line. */
-  processCompact: 88,
+  /** A block with its id line and its summary line only. */
+  processBase: 61,
+  /** The name line of a block (a name, or the per-row tag of a stacked for_each). */
+  nameLine: 16,
+  /** The badge row of a block (only when it has a badge to show). */
+  badgeRow: 27,
   /** Extra room for the stacked look of a for_each with its own exec. */
   stack: 8,
   start: { width: 268 },
@@ -41,43 +46,42 @@ export interface Layout {
   signature: string;
 }
 
-/** Height of the Start node: header, one row per trigger (two lines) or other start, counters. */
+/** Height of the Start node: header, one row per trigger (two lines) or other start, its tags. */
 export function startHeight(node: StartNode): number {
   const rows = node.rows.reduce((sum, row) => sum + (row.kind === 'trigger' ? 42 : 26), 0);
-  return 44 + rows + (startCounters(node).length ? 32 : 6) + 6;
+  return 44 + rows + (startTags(node).length ? 32 : 6) + 6;
 }
 
-/** The small counters at the bottom of the Start node. */
-export function startCounters(node: StartNode): { key: string; label: string; title: string }[] {
+/**
+ * The tags at the bottom of the Start node: only what changes how the chain runs and is easy to miss (its deadlines,
+ * a legacy iterable chain). Its notifications, values and defaults are in the chain's settings (and in
+ * `startDetails`).
+ */
+export function startTags(node: StartNode): { key: string; label: string; title: string }[] {
   const t = getT('canvas');
   const header = node.header;
   const out: { key: string; label: string; title: string }[] = [];
-  const notifications = Object.values(header.notifications).filter(n => n > 0).length;
-  if (notifications)
-    out.push({
-      key: 'notifications',
-      label: t('start.notify', { count: notifications }),
-      title: t('start.notifications', { list: Object.keys(header.notifications).join(', ') })
-    });
-  if (header.customValues)
-    out.push({
-      key: 'custom',
-      label: t('start.values', { count: header.customValues }),
-      title: t('start.customValues')
-    });
   if (header.deadlines.length)
     out.push({
       key: 'deadlines',
       label: t('start.deadlines', { count: header.deadlines.length }),
       title: header.deadlines.map(d => modelField(d, 'text')).join('\n')
     });
-  if (header.defaultsProcesses.length)
-    out.push({
-      key: 'defaults',
-      label: t('start.defaults', { count: header.defaultsProcesses.length }),
-      title: t('start.defaultsHint', { list: header.defaultsProcesses.join(', ') })
-    });
   if (header.iterable) out.push({ key: 'iterable', label: t('start.iterable'), title: t('start.iterableHint') });
+  return out;
+}
+
+/** Every setting of the chain the Start node knows about, in words (its description for screen readers). */
+export function startDetails(node: StartNode): string[] {
+  const t = getT('canvas');
+  const header = node.header;
+  const out: string[] = [];
+  if (header.queue !== undefined) out.push(t('start.queueHint', { queue: String(header.queue) }));
+  if (Object.values(header.notifications).some(n => n > 0))
+    out.push(t('start.notifications', { list: Object.keys(header.notifications).join(', ') }));
+  if (header.customValues) out.push(t('start.customValues', { count: header.customValues }));
+  if (header.defaultsProcesses.length) out.push(t('start.defaultsHint', { list: header.defaultsProcesses.join(', ') }));
+  for (const tag of startTags(node)) out.push(tag.title.replaceAll('\n', '; '));
   return out;
 }
 
@@ -85,13 +89,33 @@ export function startCounters(node: StartNode): { key: string; label: string; ti
 export function leafSize(node: GraphNode): { width: number; height: number } {
   if (node.kind === 'start') return { width: SIZES.start.width, height: startHeight(node) };
   if (node.kind === 'process' && node.perRow)
-    return { width: SIZES.process.width + SIZES.stack, height: SIZES.process.height + SIZES.stack };
+    return { width: SIZES.process.width + SIZES.stack, height: cardHeight(node) + SIZES.stack };
   return { width: SIZES.process.width, height: cardHeight(node) };
 }
 
-/** Height of the card of a process block: with or without its name line. */
+/**
+ * The settings a block shows as badges: those that change how it runs, when they are written on the block. Values
+ * it inherits from the defaults, outputs, files and notifications are not on the block (the inspector and the
+ * block's description for screen readers have them).
+ */
+export function blockBadgeKeys(badges: ProcessBadges): string[] {
+  const out: string[] = [];
+  if (badges.when) out.push('when');
+  if (badges.retries !== undefined) out.push('retries');
+  if (badges.timeout) out.push('timeout');
+  if (badges.chainActionOnFail && badges.chainActionOnFail !== 'abort') out.push('action');
+  if (badges.expect) out.push('expect');
+  return out;
+}
+
+/** Height of the card of a process block: its id and summary lines, its name line, its badge row. */
 export function cardHeight(node: GraphNode): number {
-  return node.kind === 'process' && !node.name && !node.perRow ? SIZES.processCompact : SIZES.process.height;
+  if (node.kind !== 'process') return SIZES.process.height;
+  return (
+    SIZES.processBase +
+    (node.name || node.perRow ? SIZES.nameLine : 0) +
+    (blockBadgeKeys(node.badges).length ? SIZES.badgeRow : 0)
+  );
 }
 
 /** Whether the chain has a `sequence` lane. */
@@ -219,7 +243,7 @@ export async function layoutGraph(graph: ChainGraph, options: LayoutOptions = {}
           'elk.padding': `[top=${SIZES.container.header},left=${SIZES.container.side},bottom=${bottom},right=${SIZES.container.side}]`,
           'elk.layered.spacing.nodeNodeBetweenLayers': '56',
           'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-          'elk.nodeSize.minimum': `(${SIZES.process.width + 2 * SIZES.container.side}, ${SIZES.process.height + SIZES.container.header + bottom})`
+          'elk.nodeSize.minimum': `(${SIZES.process.width + 2 * SIZES.container.side}, ${SIZES.processBase + SIZES.container.header + bottom})`
         }
       };
     } else {

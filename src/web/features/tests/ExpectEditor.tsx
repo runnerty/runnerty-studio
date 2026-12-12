@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   IconButton,
+  InfoTip,
   SegmentedControl,
   Select,
   cn
@@ -501,11 +502,23 @@ function NotificationsExpectation({ context, list, level }: { context: CaseConte
   );
 }
 
-function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+function Section({
+  title,
+  children,
+  aside,
+  info
+}: {
+  title: string;
+  children: ReactNode;
+  aside?: ReactNode;
+  /** An explanation behind an ⓘ next to the title. */
+  info?: ReactNode;
+}) {
   return (
     <section className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2 px-0.5">
         <h2 className="text-2xs font-medium text-fg-3">{title}</h2>
+        {info && <InfoTip>{info}</InfoTip>}
         {aside && <div className="ml-auto">{aside}</div>}
       </div>
       {children}
@@ -539,11 +552,8 @@ export function ExpectEditor({ context, selectedId }: { context: CaseContext; se
   return (
     <FormEnvProvider value={{ disabled, diagnostics: [] }}>
       <div className="flex flex-col gap-4 p-3">
-        <p className="text-2xs text-fg-3">{t('expect.intro')}</p>
         {file.multi && <LevelToggle value={level} onChange={setLevel} shared={source === 'shared'} />}
-        {expected === undefined && (
-          <p className="rounded-control bg-tile px-2.5 py-2 text-2xs text-fg-3">{t('expect.none')}</p>
-        )}
+        {expected === undefined && <p className="px-0.5 text-2xs text-fg-3">{t('expect.none')}</p>}
         {topProblems.map(p => (
           <ProblemLine
             key={p.message}
@@ -553,7 +563,7 @@ export function ExpectEditor({ context, selectedId }: { context: CaseContext; se
             suggestion={p.suggestion}
           />
         ))}
-        <Section title={t('expect.chainStatus')}>
+        <Section title={t('expect.chainStatus')} info={t('expect.intro')}>
           <SegmentedControl
             label={t('expect.chainStatus')}
             value={typeof expected?.status === 'string' ? expected.status : NOT_ASSERTED}

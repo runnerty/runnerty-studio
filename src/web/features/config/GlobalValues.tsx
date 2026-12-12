@@ -13,7 +13,7 @@ import {
   type OperationResult,
   type ProcessReference
 } from '../../../shared/model/index.ts';
-import { Badge, Button, Card, Dialog, EmptyState, IconButton, Input, Tooltip, cn } from '../../ui/index.ts';
+import { Badge, Button, Card, Dialog, EmptyState, IconButton, InfoTip, Input, Tooltip, cn } from '../../ui/index.ts';
 import { EnumWidget, FieldFrame, JsonWidget, Note, PlainInput, TextWidget, useFormEnv } from '../forms/index.ts';
 import { useConfig } from './model.tsx';
 import { modelField, useT } from '../../i18n/index.ts';
@@ -117,7 +117,12 @@ export function GlobalValuesSection() {
         ))
       )}
       <Card className="flex flex-wrap items-center gap-2 px-4 py-3">
-        <span className="text-xs font-medium text-fg-2">{t('globals.newGroup')}</span>
+        <span className="flex items-center gap-1.5 text-xs font-medium text-fg-2">
+          {t('globals.newGroup')}
+          <InfoTip label={t('globals.newGroup')}>
+            {t.rich('globals.groupExample', { code: text => <span className="font-mono">{text}</span> })}
+          </InfoTip>
+        </span>
         <Input
           size="sm"
           mono
@@ -139,9 +144,6 @@ export function GlobalValuesSection() {
           {t('globals.addGroup')}
         </Button>
         {groupError && <span className="text-2xs text-error">{groupError}</span>}
-        <Explain className="basis-full">
-          {t.rich('globals.groupExample', { code: text => <span className="font-mono">{text}</span> })}
-        </Explain>
       </Card>
       <ConfirmRemaining
         pending={confirm}

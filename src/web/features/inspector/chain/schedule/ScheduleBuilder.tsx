@@ -18,7 +18,7 @@ import {
 } from '../../../../../shared/model/index.ts';
 import { useExplain } from '../../../../client/queries.ts';
 import { getT, modelText, useT } from '../../../../i18n/index.ts';
-import { IconButton, Input, Select, Skeleton, Spinner, cn } from '../../../../ui/index.ts';
+import { IconButton, InfoTip, Input, Select, Skeleton, Spinner, cn } from '../../../../ui/index.ts';
 import {
   EnumWidget,
   FieldFrame,
@@ -142,7 +142,7 @@ export function ScheduleBuilder({ index, trigger }: { index: number; trigger: Re
   );
 }
 
-/** The rule in words, with its zone. */
+/** The rule in words; the zone only when there is none (the zone picker next to it shows a chosen one). */
 export function Reading({ rule, tz }: { rule: string; tz: string | undefined }) {
   const t = useT('inspector');
   const valid = rule.trim() !== '' && validateCron(rule).problems.length === 0;
@@ -156,7 +156,7 @@ export function Reading({ rule, tz }: { rule: string; tz: string | undefined }) 
       <CalendarClock className="mt-px size-3.5 shrink-0 text-fg-3" aria-hidden="true" />
       <span className="min-w-0">
         {words}
-        <span className="text-fg-3"> · {tz ?? t('reading.machineZone')}</span>
+        {!tz && <span className="text-fg-3"> · {t('reading.machineZone')}</span>}
       </span>
     </p>
   );
@@ -205,6 +205,9 @@ function OtherForm({ kind, value, path, tz }: { kind: string; value: unknown; pa
   );
 }
 
+/** How many next occurrences are listed: enough to see the rhythm of the rule. */
+const SHOWN = 5;
+
 /** The next occurrences of the chain as drafted (`explain` with the draft set), recomputed as it is edited. */
 function NextOccurrences({ index, zone, invalid }: { index: number; zone: string | undefined; invalid: boolean }) {
   const t = useT('inspector');
@@ -222,11 +225,12 @@ function NextOccurrences({ index, zone, invalid }: { index: number; zone: string
       <header className="flex items-center gap-2 text-2xs text-fg-3">
         <Clock className="size-3 text-fg-3" aria-hidden="true" />
         <span className="font-medium text-fg-2">{t('next.label')}</span>
-        <span>{t('next.ofDraft')}</span>
-        <span className="ml-auto flex items-center gap-1">
-          {explain.isFetching && <Spinner className="size-3" />}
-          {explain.isFetching ? t('next.updating') : 'runnerty explain'}
-        </span>
+        {explain.isFetching && (
+          <span className="ml-auto flex items-center gap-1">
+            <Spinner className="size-3" />
+            {t('next.updating')}
+          </span>
+        )}
       </header>
       {invalid && <Muted>{t('next.fixRule')}</Muted>}
       {!invalid && explain.isLoading && <Skeleton className="h-24" />}
@@ -235,14 +239,14 @@ function NextOccurrences({ index, zone, invalid }: { index: number; zone: string
       {!invalid && trigger?.occurrences && trigger.occurrences.length === 0 && <Muted>{t('next.none')}</Muted>}
       {!invalid && trigger?.occurrences && trigger.occurrences.length > 0 && (
         <table className="w-full table-fixed text-left">
-          <thead>
+          <thead className={cn(!showLocal && 'sr-only')}>
             <tr className="text-[10px] text-fg-3">
               <th className="pb-0.5 font-normal">{zone ?? t('next.machineZone')}</th>
               {showLocal && <th className="pb-0.5 font-normal">{t('next.local', { zone: local })}</th>}
             </tr>
           </thead>
           <tbody>
-            {trigger.occurrences.slice(0, 10).map(occurrence => {
+            {trigger.occurrences.slice(0, SHOWN).map(occurrence => {
               const at = new Date(occurrence.at);
               return (
                 <tr
@@ -260,9 +264,16 @@ function NextOccurrences({ index, zone, invalid }: { index: number; zone: string
           </tbody>
         </table>
       )}
-      {trigger?.occurrences?.some(occurrence => !occurrence.runs) && (
+      {trigger?.occurrences?.slice(0, SHOWN).some(occurrence => !occurrence.runs) && (
         <ul className="flex flex-col gap-0.5">
-          {[...new Set(trigger.occurrences.filter(o => !o.runs).flatMap(o => o.reasons))].map(reason => (
+          {[
+            ...new Set(
+              trigger.occurrences
+                .slice(0, SHOWN)
+                .filter(o => !o.runs)
+                .flatMap(o => o.reasons)
+            )
+          ].map(reason => (
             <li key={reason} className="text-2xs text-fg-3">
               {t('next.crossedOut', { reason })}
             </li>
@@ -365,6 +376,8 @@ export function Calendars({ path, value }: { path: JsonPath; value: unknown }) {
         {() => <JsonWidget value={value} label={t('calendars.label')} onChange={next => set(path, next)} />}
       </FieldFrame>
     );
+  // Nothing to pick: the config declares no calendars (general.calendars) and the trigger names none.
+  if (names.length === 0 && value === undefined) return null;
   const calendars = isObject(value) ? value : {};
   const choice = (key: 'allow' | 'disallow', text: string, help: string) => {
     const current = calendars[key];
@@ -386,7 +399,7 @@ export function Calendars({ path, value }: { path: JsonPath; value: unknown }) {
               size="sm"
               label={text}
               value={typeof current === 'string' ? current : '__none'}
-              disabled={disabled || (names.length === 0 && current === undefined)}
+              disabled={disabled}
               onValueChange={next => {
                 const rest = { ...calendars };
                 if (next === '__none') delete rest[key];
@@ -407,7 +420,6 @@ export function Calendars({ path, value }: { path: JsonPath; value: unknown }) {
         {choice('allow', t('calendars.only'), t('calendars.onlyHelp'))}
         {choice('disallow', t('calendars.never'), t('calendars.neverHelp'))}
       </div>
-      {names.length === 0 && <Muted>{t('calendars.noneDeclared')}</Muted>}
     </div>
   );
 }
@@ -421,10 +433,10 @@ function DurableOptions({ path, trigger }: { path: JsonPath; trigger: Record<str
   const configDefault = (key: string) =>
     isObject(scheduler) && typeof scheduler[key] === 'string' ? (scheduler[key] as string) : undefined;
   return (
-    <div className="flex flex-col gap-3 rounded-control border border-line px-2.5 pt-2 pb-2.5">
-      <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-3 border-t border-line pt-3">
+      <div className="flex items-center gap-1.5">
         <span className="text-xs font-medium text-fg-2">{t('durable.title')}</span>
-        <span className="text-2xs text-fg-3">{t('durable.description')}</span>
+        <InfoTip label={t('durable.title')}>{t('durable.description')}</InfoTip>
       </div>
       {!durable && <Note tone="warning">{t('durable.off')}</Note>}
       <Text
@@ -519,9 +531,7 @@ function Choice({
     <FieldFrame
       label={label}
       path={path}
-      help={
-        value === undefined && fallback ? `${help ?? ''} ${t('durable.fromConfig', { value: fallback })}`.trim() : help
-      }
+      help={help}
       actions={
         value !== undefined ? (
           <LinkButton disabled={disabled} onClick={() => set(path, undefined)} title={t('durable.configDefaultHint')}>
@@ -531,15 +541,18 @@ function Choice({
       }
     >
       {ids => (
-        <EnumWidget
-          id={ids.id}
-          label={label}
-          value={value}
-          options={options.map(option => ({ value: option }))}
-          fx={typeof value === 'string' && !options.includes(value)}
-          segmented
-          onChange={next => set(path, next)}
-        />
+        <>
+          <EnumWidget
+            id={ids.id}
+            label={label}
+            value={value}
+            options={options.map(option => ({ value: option }))}
+            fx={typeof value === 'string' && !options.includes(value)}
+            segmented
+            onChange={next => set(path, next)}
+          />
+          {value === undefined && fallback && <Muted>{t('durable.fromConfig', { value: fallback })}</Muted>}
+        </>
       )}
     </FieldFrame>
   );

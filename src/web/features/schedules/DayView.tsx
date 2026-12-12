@@ -391,10 +391,13 @@ function LaneRows({ lane, frame, now, highlighted }: { lane: Lane; frame: Frame;
             )}
           </span>
         ))}
-        <span className="tabular pl-4 text-2xs text-fg-3">
-          {t('day.occurrences', { count: dayCount })}
-          {deadlinesOfDay.length ? ` · ${t('day.deadlinesDue', { count: deadlinesOfDay.length })}` : ''}
-        </span>
+        {/* The chip above counts the occurrences; the row says only the deadlines due, when there are. */}
+        <span className="sr-only">{t('day.occurrences', { count: dayCount })}</span>
+        {deadlinesOfDay.length > 0 && (
+          <span className="tabular pl-4 text-2xs text-fg-3">
+            {t('day.deadlinesDue', { count: deadlinesOfDay.length })}
+          </span>
+        )}
       </div>
       <div className="flex min-w-0 flex-col justify-center py-1 pr-4">
         {lane.schedules.map(s => (
@@ -433,8 +436,14 @@ export function DayView({ lanes, day, highlight }: { lanes: Lane[]; day: string;
             >
               <div className="flex min-w-0 flex-col justify-center py-1.5 pl-4 pr-3">
                 <span className="truncate text-2xs font-medium text-fg-2">{frame.tz}</span>
+                {/* A day of 23 or 25 hours (a clock change) says so; an ordinary one only names its zone. */}
                 <span className={cn('truncate text-2xs', hours === 24 ? 'text-fg-3' : 'text-warning')}>
-                  {first === last ? first : `${first} → ${last}`} · {t('day.hours', { count: hours })}
+                  {first === last ? first : `${first} → ${last}`}
+                  {hours !== 24 ? (
+                    ` · ${t('day.hours', { count: hours })}`
+                  ) : (
+                    <span className="sr-only"> · {t('day.hours', { count: hours })}</span>
+                  )}
                 </span>
               </div>
               <div className="pr-4">

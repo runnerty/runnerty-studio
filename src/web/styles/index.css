@@ -114,6 +114,11 @@
     outline: none;
     box-shadow: var(--rs-focus-ring);
   }
+  /* The page title takes the focus on a navigation (app/PageFocus.tsx) so a screen reader says where the user is;
+   * it is not a control, so it draws no ring. */
+  :is(h1, #main)[tabindex='-1']:focus-visible {
+    box-shadow: none;
+  }
   button,
   [role='button'] {
     cursor: default;

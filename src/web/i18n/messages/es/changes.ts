@@ -3,8 +3,7 @@ import type en from '../en/changes.ts';
 
 export default {
   notPossible: 'Este cambio no es posible.',
-  changes: { one: '{count} cambio', many: '{count} de cambios', other: '{count} cambios' },
-  summary: '{changes} en {files}. No se escribe nada hasta que guardes; un solo paso de deshacer lo revierte todo.',
+  summary: 'No se escribe nada hasta que guardes; un solo paso de deshacer lo revierte todo.',
   before: 'Antes:',
   after: 'Después:',
   'remaining.title': 'Sin cambiar: revísalas a mano',

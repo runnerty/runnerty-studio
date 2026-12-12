@@ -144,7 +144,8 @@ export function ChainBottomPanel({
   return (
     <Tabs value={current} onValueChange={change} className="overflow-hidden rounded-card border border-line bg-card">
       <div className="flex items-center gap-2 border-b border-line px-2 py-1.5">
-        <TabsList aria-label={t('panel.tabs')}>
+        {/* (a click on the tab already chosen opens a collapsed panel too: it changes no value) */}
+        <TabsList aria-label={t('panel.tabs')} onClick={() => setOpen(true)}>
           <TabsTrigger value="problems" count={problemCount}>
             {t('panel.problems')}
           </TabsTrigger>

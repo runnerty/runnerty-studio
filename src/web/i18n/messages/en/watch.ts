@@ -28,8 +28,6 @@ export default {
 
   // Connect.
   'connect.title': 'Connect to a running instance',
-  'connect.description': 'An instance of this project already running with its HTTP API, on this machine.',
-  'connect.about': 'What this is, and what it is not',
   'form.address': 'Address of its API',
   'form.kind': 'Kind of address',
   'form.kind.url': 'Local URL',

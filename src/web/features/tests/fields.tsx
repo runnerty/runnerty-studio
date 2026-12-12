@@ -6,7 +6,7 @@ import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { TestLevel } from '../../../shared/model/index.ts';
-import { Button, IconButton, Input, SegmentedControl, Select, Textarea, Tooltip, cn } from '../../ui/index.ts';
+import { Button, IconButton, InfoTip, Input, SegmentedControl, Select, Textarea, Tooltip, cn } from '../../ui/index.ts';
 import { JsonWidget } from '../forms/index.ts';
 import { useT } from '../../i18n/index.ts';
 
@@ -243,7 +243,7 @@ export function TextValue({
   );
 }
 
-/** A labelled row of the editor: label left (with what it is), control below, actions right. */
+/** A labelled row of the editor: label left (what it is behind an ⓘ), control below, actions right. */
 export function Row({
   label,
   help,
@@ -270,11 +270,12 @@ export function Row({
         <span id={`${id}-label`} className="min-w-0 truncate text-xs font-medium text-fg-2">
           {label}
         </span>
+        {help && <InfoTip>{help}</InfoTip>}
         {actions && <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>}
       </div>
       {children}
       {help && (
-        <p id={`${id}-help`} className="text-2xs text-fg-3">
+        <p id={`${id}-help`} className="sr-only">
           {help}
         </p>
       )}

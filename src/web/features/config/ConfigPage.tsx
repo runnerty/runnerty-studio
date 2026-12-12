@@ -437,7 +437,6 @@ function SectionProblems({
     <Card className="mb-4 overflow-hidden">
       <header className="flex items-center gap-2 px-4 pt-3 pb-2">
         <h3 className="text-xs font-semibold text-fg">{t('problems.title')}</h3>
-        <span className="text-2xs text-fg-3">{t('problems.source')}</span>
       </header>
       <ul className="divide-y divide-line border-t border-line">
         {unplaced.map((d, index) => (

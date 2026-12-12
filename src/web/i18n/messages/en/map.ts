@@ -22,7 +22,6 @@ export default {
   'summary.links': { one: '{count} depends_chains link', other: '{count} depends_chains links' },
   'summary.queues': { one: '{count} queue', other: '{count} queues' },
   'summary.namespaces': { one: '{count} namespace', other: '{count} namespaces' },
-  'preview.label': 'Map of {chains} and {links}',
 
   // The links.
   'edge.unknownProcess': '› {process} · unknown',
@@ -60,7 +59,7 @@ export default {
   'node.iterable': 'iterable · {mode}',
   'node.processes': 'Processes',
   'node.proc': '<n>{count}</n> proc',
-  'node.noTests': 'No test runs it',
+  'node.tests': 'Tests',
   'group.queue': 'queue',
   'group.namespace': 'namespace',
   'group.atATime': '{count} at a time',
@@ -78,21 +77,16 @@ export default {
   'panel.howItStarts': 'How it starts',
   'panel.legacyIterable': 'Legacy iterable chain ({mode}): it runs once per row of <code>{source}</code>.',
   'panel.startsAfter': 'Starts after',
-  'panel.noDepends': 'No depends_chains',
   'panel.startsNext': 'Starts next',
-  'panel.nothingWaits': 'No chain waits for it',
   'panel.details': 'Details',
   'panel.file': 'File',
   'panel.state': 'State',
   'panel.stateNew': 'new · not on disk yet',
   'panel.stateUnsaved': 'unsaved changes',
   'panel.stateDisabled': 'disabled',
-  'panel.stateSaved': 'saved',
   'panel.queue': 'Queue',
   'panel.namespace': 'Namespace',
   'panel.processes': 'Processes',
   'panel.problems': 'Problems',
-  'panel.none': 'none',
-  'panel.tests': 'Tests ({count})',
-  'panel.noTests': 'No test runs it'
+  'panel.tests': 'Tests ({count})'
 } as const satisfies SourceCatalog;

@@ -108,6 +108,12 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   are projects of their own (with their own `package.json` or `.git`), and on exit it leaves its file watchers to
   the system: closing thousands of them one by one blocked Node for half a minute, and a second Ctrl+C with it.
 - **The Runnerty logo.** The sidebar and the browser tab show the Runnerty hexagon instead of a blue "R".
+- **A calmer interface.** Every screen shows its data first: what a page, a card or a field is for is behind an ⓘ
+  next to its title or label, counters and tiles at zero are gone (an all-clear is one quiet line), and nothing is
+  said twice on a screen. The overview is one row of figures and the table of chains, with strips only for what
+  needs attention; the blocks of the canvas show their id, executor and summary, with badges only for what changes
+  how they run (the rest is in the inspector and in what they say to screen readers); the inspector no longer
+  explains every field under it. Errors, warnings and safety notes stay in view.
 - **The cascade of a block.** Selecting a block lights, along its links, what it sets in motion and in which order,
   again and again while the block stays selected; what runs only if it fails is ringed in red. Still with reduced
   motion.

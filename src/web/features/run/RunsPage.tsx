@@ -205,7 +205,7 @@ function RunRow({ item, now }: { item: HistoryRun; now: number }) {
       <Td>
         <ModeCell run={run} />
       </Td>
-      <Td className="w-[28%]">
+      <Td className="w-[28%] max-w-0">
         <StatesBar run={run} />
       </Td>
     </Tr>
@@ -240,7 +240,6 @@ export function RunsPage() {
   }, [shown]);
   const anyActive = shown.some(item => isActive(item.run));
   const now = useNow(anyActive);
-  const earlier = all.filter(item => !item.session).length;
   const chainOptions = useMemo(() => {
     const ids = new Set(chains.map(chain => chain.id));
     for (const item of all) ids.add(item.run.chain);
@@ -264,18 +263,17 @@ export function RunsPage() {
 
   return (
     <Page>
-      <PageHeader title={t('runs.title')} description={t('runs.description')} actions={<RunChainMenu />} />
+      <PageHeader
+        title={t('runs.title')}
+        description={
+          <>
+            {t('runs.description')} {t('runs.history.description')}
+          </>
+        }
+        actions={<RunChainMenu />}
+      />
       <Card>
-        <CardHeader
-          title={t('runs.history')}
-          description={t('runs.history.description')}
-          actions={
-            all.length ? (
-              <Badge>{filtered ? t('runs.shownOf', { shown: shown.length, total: all.length }) : all.length}</Badge>
-            ) : undefined
-          }
-        />
-        <div role="group" aria-label={t('runs.filters')} className="flex flex-wrap items-center gap-2 px-4 pb-3">
+        <div role="group" aria-label={t('runs.filters')} className="flex flex-wrap items-center gap-2 px-4 pt-3.5 pb-3">
           <Select
             size="sm"
             label={t('runs.filter.chain')}
@@ -312,12 +310,15 @@ export function RunsPage() {
               {t('runs.filter.clear')}
             </Button>
           )}
+          {/* How many the filters leave, and a failure to read earlier sessions; the rows say the rest. */}
           <span className="ml-auto text-2xs text-fg-3">
-            {historyStatus === 'error'
-              ? t('runs.earlierFailed', { error: historyError ?? t('runs.noAnswer') })
-              : historyStatus === 'ready'
-                ? t('runs.earlier', { count: earlier })
-                : ''}
+            {historyStatus === 'error' ? (
+              <span className="text-warning">
+                {t('runs.earlierFailed', { error: historyError ?? t('runs.noAnswer') })}
+              </span>
+            ) : filtered && all.length ? (
+              t('runs.shownOf', { shown: shown.length, total: all.length })
+            ) : null}
           </span>
         </div>
         {loading ? (
@@ -529,20 +530,7 @@ function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
     <Page>
       <PageHeader
         title={run.chain}
-        description={
-          <>
-            {runOf(run.startedAt)} · <span className="font-mono">{run.id}</span>
-            {values && (
-              <>
-                {' · '}
-                {t.rich('detail.customValues', {
-                  values,
-                  code: text => <span className="font-mono text-fg-2">{text}</span>
-                })}
-              </>
-            )}
-          </>
-        }
+        aside={<span className="truncate text-sm text-fg-3">{runOf(run.startedAt)}</span>}
         actions={
           <>
             <Button icon={<Network />} onClick={() => navigate(paths.chain(run.chain))}>
@@ -557,6 +545,14 @@ function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
       {!session && <EarlierSessionNote run={run} />}
       <Card className="flex flex-col gap-2.5 px-4 py-3">
         <RunHeader run={run} size="md" />
+        {values && (
+          <p className="min-w-0 truncate text-xs text-fg-3">
+            {t.rich('detail.customValues', {
+              values,
+              code: text => <span className="font-mono text-fg-2">{text}</span>
+            })}
+          </p>
+        )}
         <DependentsList run={run} className="border-t border-line pt-2.5" />
       </Card>
       {run.observation === 'logs' && <LogsOnlyBanner />}
@@ -566,11 +562,7 @@ function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
       </Card>
       {missing.length > 0 && (
         <Card>
-          <CardHeader
-            title={t('detail.missing')}
-            description={t('detail.missing.description')}
-            actions={<Badge tone="warning">{missing.length}</Badge>}
-          />
+          <CardHeader title={t('detail.missing')} description={t('detail.missing.description')} />
           <ul className="flex flex-wrap gap-1.5 px-4 pb-3.5" aria-label={t('detail.missing.label')}>
             {missing.map(id => (
               <li
@@ -590,7 +582,7 @@ function RunDetail({ run, session }: { run: RunSnapshot; session: boolean }) {
         </div>
       </Card>
       <Card className="flex h-[520px] flex-col overflow-hidden">
-        <CardHeader title={t('detail.log')} description={t('detail.log.description')} />
+        <CardHeader title={t('detail.log')} />
         <LogView lines={lines} emptyText={emptyText} className="min-h-0 flex-1 border-t border-line" />
       </Card>
     </Page>

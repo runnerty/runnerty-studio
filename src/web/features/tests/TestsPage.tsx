@@ -4,6 +4,7 @@
  * the last run, filters, and the coverage of the plan. `?file=&case=` opens a case (CaseView).
  */
 import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   ArrowUpRight,
   CircleAlert,
@@ -29,10 +30,10 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   IconButton,
-  KpiCard,
   SegmentedControl,
   Select,
   Skeleton,
+  Spinner,
   TBody,
   THead,
   Table,
@@ -62,11 +63,7 @@ export function TestsPage(props: { file?: string; case?: string; tab?: string; c
     return (
       <Page>
         <Skeleton className="h-7 w-48" />
-        <div className="grid grid-cols-4 gap-3">
-          {[0, 1, 2, 3].map(i => (
-            <Skeleton key={i} className="h-[200px]" />
-          ))}
-        </div>
+        <Skeleton className="h-[74px]" />
         <Skeleton className="h-80" />
       </Page>
     );
@@ -78,113 +75,88 @@ export function TestsPage(props: { file?: string; case?: string; tab?: string; c
 const percent = (part: number, total: number): string =>
   formatNumber(total ? Math.round((part / total) * 100) / 100 : 0, { style: 'percent' });
 
-function Kpis({ data }: { data: TestsData }) {
+function Stat({
+  label,
+  value,
+  unit,
+  children
+}: {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-3">
+      <dt className="text-2xs text-fg-3">{label}</dt>
+      <dd className="tabular flex items-baseline gap-1.5 text-lg font-semibold leading-6 text-fg">
+        {value}
+        {unit && <span className="text-xs font-medium text-fg-3">{unit}</span>}
+      </dd>
+      {children && <dd className="flex flex-wrap gap-x-2 text-2xs text-fg-3">{children}</dd>}
+    </div>
+  );
+}
+
+/** One quiet row of numbers: cases, how they did, what they simulate and which chains they leave out. */
+function Summary({ data, view }: { data: TestsData; view: 'cases' | 'coverage' }) {
   const t = useT('tests');
   const { project, files, states } = data;
   const last = useTestResults(s => s.last);
   const counts = countStates(states.values());
   const total = counts.passed + counts.failed + counts['not-run'] + counts.stale;
+  const ran = total - counts['not-run'];
   const coverage = useMemo(() => {
     const results = freshResults(states);
     return testCoverage(project, results.length ? results : undefined);
   }, [project, states]);
   const chains = coverage.chains.length;
-  const tested = chains - coverage.untested.length;
+  const untested = coverage.untested.length;
   const processes = coverage.chains.flatMap(c => c.processes);
   const simulated = processes.filter(p => p.simulated > 0).length;
   const asserted = processes.filter(p => p.asserted > 0).length;
-  const neverRun = coverage.chains.reduce((n, c) => n + (c.cases.length ? (c.neverRun?.length ?? 0) : 0), 0);
-  const lastRan = last ? last.passed + last.failed + last.skipped : 0;
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-      <KpiCard
-        title={t('kpi.cases')}
-        marker="accent"
-        label={t('kpi.cases.label', { count: files.length })}
-        value={total}
-        bar={{
-          label: t('kpi.cases.bar'),
-          value: t('kpi.of', { value: tested, total: chains }),
-          parts: [{ value: tested, tone: 'accent', label: t('kpi.cases.tested') }],
-          total: chains
-        }}
-        tiles={[
-          { label: t('kpi.files'), value: files.length },
-          { label: t('kpi.chains'), value: tested },
-          { label: t('kpi.notRun'), value: counts['not-run'] }
-        ]}
-      />
-      <KpiCard
-        title={t('kpi.passed')}
-        marker="end"
-        label={t('kpi.passed.label')}
-        value={counts.passed}
-        unit={t('kpi.unitOf', { total })}
-        bar={{
-          label: t('kpi.passed.bar'),
-          value: percent(counts.passed, total),
-          parts: [
-            { value: counts.passed, tone: 'end', label: t('kpi.passed') },
-            { value: counts.failed, tone: 'error', label: t('kpi.failed') },
-            { value: counts.stale, tone: 'warning', label: t('kpi.stale') }
-          ],
-          total: Math.max(total, 1)
-        }}
-        tiles={[
-          { label: t('kpi.passed'), value: counts.passed, tone: 'end' },
-          { label: t('kpi.stale'), value: counts.stale, tone: 'warning' },
-          { label: t('kpi.notRun'), value: counts['not-run'], tone: 'muted' }
-        ]}
-      />
-      <KpiCard
-        title={t('kpi.failed')}
-        marker={counts.failed ? 'error' : 'white'}
-        label={last?.error ? t('run.couldNotRun') : t('kpi.failed.label')}
-        value={counts.failed}
-        bar={{
-          label: last
-            ? t(last.draft ? 'kpi.failed.barDraft' : 'kpi.failed.bar', { time: relative(new Date(last.at)) })
-            : t('kpi.failed.nothing'),
-          value: last ? t('kpi.failed.value', { failed: last.failed, count: lastRan }) : undefined,
-          parts: [
-            { value: last?.passed ?? 0, tone: 'end', label: t('kpi.passed') },
-            { value: last?.failed ?? 0, tone: 'error', label: t('kpi.failed') },
-            { value: last?.skipped ?? 0, tone: 'muted', label: t('kpi.skipped') }
-          ],
-          total: Math.max(lastRan, 1)
-        }}
-        tiles={[
-          { label: t('kpi.failing'), value: counts.failed, tone: 'error' },
-          {
-            label: t('kpi.lastRun'),
-            value: last ? t('kpi.lastRun.value', { passed: last.passed, count: lastRan }) : '—',
-            tone: 'end'
-          },
-          { label: t('kpi.skipped'), value: last?.skipped ?? '—', tone: 'muted' }
-        ]}
-      />
-      <KpiCard
-        title={t('kpi.coverage')}
-        marker="cyan"
-        label={t('kpi.coverage.label')}
-        value={simulated}
-        unit={t('kpi.unitOf', { total: processes.length })}
-        bar={{
-          label: t('kpi.coverage.bar'),
-          value: t('kpi.coverage.value', { percent: percent(asserted, processes.length) }),
-          parts: [
-            { value: asserted, tone: 'cyan', label: t('kpi.asserted') },
-            { value: simulated - asserted, tone: 'accent', label: t('kpi.simulatedOnly') }
-          ],
-          total: Math.max(processes.length, 1)
-        }}
-        tiles={[
-          { label: t('kpi.untested'), value: coverage.untested.length, tone: 'warning' },
-          { label: t('kpi.asserted'), value: asserted, tone: 'cyan' },
-          { label: t('kpi.neverRun'), value: coverage.chains.some(c => c.neverRun) ? neverRun : '—' }
-        ]}
-      />
-    </div>
+    <Card>
+      <dl className="flex flex-wrap divide-x divide-line">
+        <Stat label={t('kpi.cases')} value={total}>
+          {t('kpi.cases.files', { count: files.length })}
+        </Stat>
+        <Stat
+          label={t('kpi.passed')}
+          value={ran ? counts.passed : <span className="text-sm font-medium text-fg-3">{t('kpi.notRun')}</span>}
+          unit={ran ? t('kpi.unitOf', { total }) : undefined}
+        >
+          {counts.failed > 0 && <span className="text-error">{t('file.failed', { count: counts.failed })}</span>}
+          {counts.stale > 0 && <span className="text-warning">{t('kpi.staleCount', { count: counts.stale })}</span>}
+          {last && last.skipped > 0 && <span>{t('kpi.skippedCount', { count: last.skipped })}</span>}
+          {last && (
+            <span>
+              {t(last.draft ? 'kpi.failed.barDraft' : 'kpi.failed.bar', { time: relative(new Date(last.at)) })}
+            </span>
+          )}
+        </Stat>
+        <Stat label={t('kpi.coverage.label')} value={simulated} unit={t('kpi.unitOf', { total: processes.length })}>
+          {processes.length > 0 && t('kpi.coverage.value', { percent: percent(asserted, processes.length) })}
+        </Stat>
+        <Stat label={t('kpi.chains')} value={chains - untested} unit={t('kpi.unitOf', { total: chains })}>
+          {untested > 0 &&
+            (view === 'coverage' ? (
+              <span className="text-warning">{t('kpi.untestedCount', { count: untested })}</span>
+            ) : (
+              <a
+                href={paths.tests({ tab: 'coverage' })}
+                onClick={event => {
+                  event.preventDefault();
+                  navigate(paths.tests({ tab: 'coverage' }));
+                }}
+                className="text-warning hover:underline hover:underline-offset-2"
+              >
+                {t('kpi.untestedCount', { count: untested })}
+              </a>
+            ))}
+        </Stat>
+      </dl>
+    </Card>
   );
 }
 
@@ -192,15 +164,18 @@ function CaseRow({
   file,
   info,
   state,
-  project
+  project,
+  showChain,
+  showLastRun
 }: {
   file: TestFileInfo;
   info: TestCaseInfo;
   state: CaseState;
   project: ProjectModel;
+  showChain: boolean;
+  showLastRun: boolean;
 }) {
   const t = useT('tests');
-  const common = useT('common');
   const running = useTestResults(s => s.running);
   const scope = { kind: 'case' as const, fileId: file.fileId, name: info.name };
   const href = paths.tests({ file: file.fileId, case: info.index });
@@ -233,36 +208,34 @@ function CaseRow({
           </p>
         )}
       </Td>
-      <Td mono className="w-[220px] align-top pt-2.5 text-fg-2">
-        {info.target ?? <span className="font-sans text-error">{t('word.noChain')}</span>}
-      </Td>
-      <Td className="w-[150px] align-top pt-2.5 text-2xs text-fg-3">
-        {state.stored ? (
-          <>
-            {relative(new Date(state.stored.at))}
-            {state.stored.draft && <span className="ml-1 text-fg-3">· {t('row.draft')}</span>}
-          </>
-        ) : (
-          '—'
-        )}
-      </Td>
-      <Td align="right" className="w-[150px] align-top pt-1.5" onClick={event => event.stopPropagation()}>
-        <div className="flex justify-end gap-1">
-          <Button
+      {showChain && (
+        <Td mono className="w-[220px] align-top pt-2.5 text-fg-2">
+          {info.target ?? <span className="font-sans text-error">{t('word.noChain')}</span>}
+        </Td>
+      )}
+      {showLastRun && (
+        <Td className="w-[150px] align-top pt-2.5 text-2xs text-fg-3">
+          {state.stored ? (
+            <>
+              {relative(new Date(state.stored.at))}
+              {state.stored.draft && <span className="ml-1 text-fg-3">· {t('row.draft')}</span>}
+            </>
+          ) : (
+            '—'
+          )}
+        </Td>
+      )}
+      <Td align="right" className="w-[52px] align-top pt-1.5" onClick={event => event.stopPropagation()}>
+        <Tooltip content={t('row.run', { name: modelField(info, 'name') })}>
+          <IconButton
             size="sm"
-            variant="subtle"
-            icon={<Play />}
+            variant="ghost"
+            icon={running === scopeKey(scope) ? <Spinner /> : <Play />}
             disabled={running !== null}
-            loading={running === scopeKey(scope)}
             onClick={() => void useTestResults.getState().run(scope, project)}
-            aria-label={t('row.run', { name: modelField(info, 'name') })}
-          >
-            {common('action.run')}
-          </Button>
-          <Button size="sm" variant="subtle" trailing={<ArrowUpRight />} onClick={() => navigate(href)}>
-            {common('action.open')}
-          </Button>
-        </div>
+            label={t('row.run', { name: modelField(info, 'name') })}
+          />
+        </Tooltip>
       </Td>
     </Tr>
   );
@@ -294,25 +267,24 @@ function FileCard({
         ? String(file.cases[0].own.description)
         : undefined;
   const fileProblems = file.problems.filter(p => p.caseIndex === undefined);
+  // One chain for the whole file: it is said once, in the header, not on every row.
+  const oneChain = targets.length === 1 && file.cases.every(c => c.target);
+  const ran = cases.some(info => states.get(caseKey(file.fileId, info.name))?.stored);
   return (
     <Card>
       <CardHeader
         title={
-          <span className="flex items-center gap-2">
-            <span className="font-mono text-[12.5px]">{file.fileId}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-mono text-[12.5px]">{file.fileId}</span>
+            {oneChain && <span className="font-mono text-[11.5px] font-normal text-fg-3">{targets[0]}</span>}
+            {failed > 0 && (
+              <span className="text-xs font-normal text-error">{t('file.failed', { count: failed })}</span>
+            )}
             {fileState === 'new' && <Badge tone="accent">{common('file.new')}</Badge>}
             {fileState === 'modified' && <Badge>{common('file.unsaved')}</Badge>}
           </span>
         }
-        description={
-          <>
-            <span className="font-mono text-[11.5px] text-fg-2">{targets.join(', ') || t('word.noChain')}</span>
-            {' · '}
-            {common('count.cases', { count: file.cases.length })}
-            {failed > 0 && <span className="text-error"> · {t('file.failed', { count: failed })}</span>}
-            {description && <span> · {description}</span>}
-          </>
-        }
+        description={description}
         actions={
           <>
             <Button
@@ -378,8 +350,8 @@ function FileCard({
             <tr>
               <Th>{t('col.state')}</Th>
               <Th>{t('col.case')}</Th>
-              <Th>{t('col.chain')}</Th>
-              <Th>{t('col.lastRun')}</Th>
+              {!oneChain && <Th>{t('col.chain')}</Th>}
+              {ran && <Th>{t('col.lastRun')}</Th>}
               <Th align="right">
                 <span className="sr-only">{t('col.actions')}</span>
               </Th>
@@ -393,6 +365,8 @@ function FileCard({
                 file={file}
                 info={info}
                 state={states.get(caseKey(file.fileId, info.name)) ?? { status: 'not-run' }}
+                showChain={!oneChain}
+                showLastRun={ran}
               />
             ))}
           </TBody>
@@ -492,7 +466,7 @@ function TestsList({ tab, chain, failed }: { tab?: string; chain?: string; faile
           </>
         }
       />
-      <Kpis data={data} />
+      <Summary data={data} view={view} />
       {last?.error && (
         <Card className="flex items-start gap-3 border-[color-mix(in_srgb,var(--rs-error)_35%,transparent)] px-4 py-3">
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-error" aria-hidden="true" />
@@ -519,12 +493,7 @@ function TestsList({ tab, chain, failed }: { tab?: string; chain?: string; faile
         </Card>
       ) : shown.length === 0 ? (
         <Card>
-          <EmptyState
-            compact
-            icon={<FlaskConical />}
-            title={failed ? t('page.noFailed') : t('page.noCase')}
-            description={failed ? t('page.noFailed.description') : t('page.noCase.description')}
-          />
+          <EmptyState compact icon={<FlaskConical />} title={failed ? t('page.noFailed') : t('page.noCase')} />
         </Card>
       ) : (
         shown.map(({ file, cases }) => (

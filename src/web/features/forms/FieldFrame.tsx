@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
 import { pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
 import { useT } from '../../i18n/index.ts';
-import { EngineText, cn } from '../../ui/index.ts';
+import { EngineText, InfoTip, cn } from '../../ui/index.ts';
 import type { FieldDiagnostic } from './types.ts';
 
 /** What every field of a form needs from around it. */
@@ -61,7 +61,9 @@ export interface FieldFrameProps {
   required?: boolean;
   /** The value is missing (a required field shows a light "Required"). */
   missing?: boolean;
+  /** What the field is for: behind an ⓘ next to the label (and the description of the control). */
   help?: ReactNode;
+  /** A note: a warning stays visible under the control; an info note joins the help behind the ⓘ. */
   note?: ReactNode;
   noteTone?: 'info' | 'warning';
   /** Diagnostics inside the value too (tables, lists, JSON). */
@@ -76,7 +78,10 @@ export interface FieldFrameProps {
   children: (ids: ControlIds) => ReactNode;
 }
 
-/** A label, a control, its help, notes and the diagnostics of `runnerty validate` at its path. */
+/**
+ * A label, a control, its help, notes and the diagnostics of `runnerty validate` at its path. The help (and an
+ * info note) waits behind an ⓘ next to the label; warnings and diagnostics stay visible under the control.
+ */
 export function FieldFrame({
   label,
   path,
@@ -93,6 +98,7 @@ export function FieldFrame({
   children
 }: FieldFrameProps) {
   const common = useT('common');
+  const t = useT('forms');
   const id = useId();
   const diagnostics = useFieldDiagnostics(path, deep);
   const invalid = diagnostics.some(d => d.level === 'error');
@@ -110,11 +116,20 @@ export function FieldFrame({
   ) : (
     own
   );
+  const quietNote = note && noteTone === 'info' ? note : undefined;
+  const loudNote = note && noteTone !== 'info' ? note : undefined;
+  const tip =
+    (help || quietNote) && !labelHidden ? (
+      <InfoTip label={typeof label === 'string' ? t('field.about', { name: label }) : undefined}>
+        {help && <p>{help}</p>}
+        {quietNote && <p className={cn(help && 'mt-1.5')}>{quietNote}</p>}
+      </InfoTip>
+    ) : null;
   const labelNode = (
     <label
       id={`${id}-label`}
       htmlFor={id}
-      className={cn('min-w-0 truncate text-xs font-medium text-fg-2', labelHidden && 'sr-only')}
+      className={cn('min-w-0 text-xs font-medium text-fg-2', !inline && 'truncate', labelHidden && 'sr-only')}
     >
       {label}
       {required && (
@@ -129,6 +144,7 @@ export function FieldFrame({
       {inline ? (
         <div className="flex min-h-7 items-center gap-2">
           {labelNode}
+          {tip}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {actions}
             {control}
@@ -142,7 +158,10 @@ export function FieldFrame({
       ) : (
         <>
           <div className="flex min-h-5 items-center gap-2">
-            {labelNode}
+            <span className="flex min-w-0 items-center gap-1.5">
+              {labelNode}
+              {tip}
+            </span>
             {showRequired && (
               <span id={`${id}-required`} className="text-2xs text-warning">
                 {common('word.required')}
@@ -155,8 +174,9 @@ export function FieldFrame({
       )}
       {(help || note || diagnostics.length > 0) && (
         <div id={`${id}-help`} className="flex flex-col gap-1">
-          {help && <p className="text-2xs text-fg-3">{help}</p>}
-          {note && <Note tone={noteTone}>{note}</Note>}
+          {help && <p className={cn('text-2xs text-fg-3', !labelHidden && 'sr-only')}>{help}</p>}
+          {quietNote && <p className={cn('text-2xs text-fg-3', !labelHidden && 'sr-only')}>{quietNote}</p>}
+          {loudNote && <Note tone={noteTone}>{loudNote}</Note>}
           {diagnostics.map(d => (
             <DiagnosticNote key={`${d.code}:${d.message}`} diagnostic={d} />
           ))}

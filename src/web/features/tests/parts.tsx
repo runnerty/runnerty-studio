@@ -19,17 +19,13 @@ const DOT: Record<CaseState['status'], DotStatus> = {
   stale: 'warning'
 };
 
-/** The last result of a case: passed / failed / not run / stale (changed since it ran). */
+/**
+ * The last result of a case: passed / failed / not run / stale (changed since it ran). Only the states that ask for
+ * something (failed, stale) are a badge; passed and not run are a dot and a word.
+ */
 export function CaseStatusBadge({ state, className }: { state: CaseState; className?: string }) {
   const t = useT('tests');
-  const tone =
-    state.status === 'passed'
-      ? 'success'
-      : state.status === 'failed'
-        ? 'error'
-        : state.status === 'stale'
-          ? 'warning'
-          : 'outline';
+  const tone = state.status === 'failed' ? 'error' : state.status === 'stale' ? 'warning' : null;
   const help =
     state.status === 'stale'
       ? t(state.passedBefore ? 'case.staleHelp.passed' : 'case.staleHelp.failed', {
@@ -41,12 +37,24 @@ export function CaseStatusBadge({ state, className }: { state: CaseState; classN
   return (
     <Tooltip content={help}>
       <span tabIndex={0} className={cn('inline-flex', className)}>
-        <Badge tone={tone} icon={<StatusDot status={DOT[state.status]} size="xs" label={null} />}>
-          {t(LABEL[state.status])}
-          {state.status === 'stale' && (
-            <span className="text-fg-3">{t(state.passedBefore ? 'case.wasPassed' : 'case.wasFailed')}</span>
-          )}
-        </Badge>
+        {tone ? (
+          <Badge tone={tone} icon={<StatusDot status={DOT[state.status]} size="xs" label={null} />}>
+            {t(LABEL[state.status])}
+            {state.status === 'stale' && (
+              <span className="text-fg-3">{t(state.passedBefore ? 'case.wasPassed' : 'case.wasFailed')}</span>
+            )}
+          </Badge>
+        ) : (
+          <span
+            className={cn(
+              'inline-flex h-5 items-center gap-1.5 whitespace-nowrap text-2xs font-medium',
+              state.status === 'passed' ? 'text-end' : 'text-fg-3'
+            )}
+          >
+            <StatusDot status={DOT[state.status]} size="xs" label={null} />
+            {t(LABEL[state.status])}
+          </span>
+        )}
       </span>
     </Tooltip>
   );

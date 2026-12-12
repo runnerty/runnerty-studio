@@ -2,6 +2,7 @@ import type { Translation } from '../../types.ts';
 import type en from '../en/ui.ts';
 
 export default {
+  'info.more': 'Más información',
   'dialog.close': 'Cerrar',
   'toast.region': 'Notificaciones',
   'toast.viewport': 'Notificaciones ({hotkey})',

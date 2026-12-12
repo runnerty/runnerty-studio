@@ -14,6 +14,11 @@ import { readProjectFile, startStudio, writeProjectFile } from './support/studio
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 /** Every answer of /api the page gets (the event stream aside), to check that a value never comes back. */
+/** The ⓘ next to the title of the page, which holds what the page says about itself. */
+function pageInfo(page: Page) {
+  return page.getByRole('main').locator('header').first().getByRole('button', { name: 'More information' });
+}
+
 function collectAnswers(page: Page): () => Promise<string> {
   const answers: Response[] = [];
   page.on('response', response => {
@@ -147,10 +152,13 @@ test.describe('the Environment page', () => {
 
   test('does not name --env-file when it was not given', async ({ page, studio }) => {
     await openApp(page, studio, '/environment');
+    // What the page says about its values is behind the ⓘ of its title.
+    await pageInfo(page).click();
+    const about = page.getByRole('dialog');
     await expect(
-      page.getByRole('main').getByText('Fields are write only: a value is never shown again.', { exact: false })
+      about.getByText('Fields are write only: a value is never shown again.', { exact: false })
     ).toBeVisible();
-    await expect(page.getByRole('main').getByText('given with --env-file')).toHaveCount(0);
+    await expect(about.getByText('given with --env-file')).toHaveCount(0);
   });
 });
 
@@ -164,7 +172,11 @@ test.describe('the env file given at start', () => {
     try {
       await openApp(page, own, '/environment');
       const main = page.getByRole('main');
-      await expect(main.getByText(/Values are written to .env, the env file given with --env-file/)).toBeVisible();
+      await pageInfo(page).click();
+      await expect(
+        page.getByRole('dialog').getByText(/Values are written to .env, the env file given with --env-file/)
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
       await main.getByRole('button', { name: 'Change value of WEBHOOK_PORT' }).click();
       await main.getByRole('textbox', { name: 'Value of WEBHOOK_PORT' }).fill('9099');
       await main.getByRole('textbox', { name: 'Value of WEBHOOK_PORT' }).press('Enter');

@@ -206,7 +206,6 @@ export default {
 
   // The Run chain dialog.
   'dialog.title': 'Run {chain}',
-  'dialog.description': 'A forced run of the chain as it is saved on disk, followed live in the Studio.',
   'dialog.unsupported': 'This project cannot be run from the Studio.',
   'dialog.unsupportedReason': 'The engine does not allow a forced run here.',
   'dialog.real':
@@ -234,7 +233,6 @@ export default {
   'dialog.values': 'Custom values',
   'dialog.values.hint': 'A JSON object. Values are data: they are not evaluated as expressions.',
   'dialog.chainDependents': 'Also run the chains that depend on it',
-  'dialog.chainDependents.none': 'No chain of the plan depends on {chain} (depends_chains).',
   'dialog.chainDependents.after': 'after {chain}',
   'dialog.chainDependents.afterProcess': 'after {chain} › {process}',
   'dialog.chainDependents.perElement': '· once per element',
@@ -270,7 +268,7 @@ export default {
   'parse.inputsEmpty': 'The list is empty: give at least one element, or clear the field.',
   'parse.inputsNotObject': 'Element {index} is not an object: each element is { "field": value }.',
   'preview.title': 'Preview',
-  'preview.subtitle': 'what runnerty would run, from the files on disk',
+  'preview.subtitle': 'What runnerty would run, from the files on disk.',
   'preview.runs': 'Runs',
   'preview.skipped': 'Does not run',
   'preview.ignored': {
@@ -290,7 +288,6 @@ export default {
     'Chains run from the Studio, in this session and earlier ones: states, rows, log, outputs and files.',
   'runs.runChain': 'Run a chain',
   'runs.chains': 'Chains',
-  'runs.history': 'History',
   'runs.history.description':
     'Only states the engine reported are shown: what could not be learnt is unknown, with why.',
   'runs.shownOf': '{shown} of {total}',
@@ -306,12 +303,10 @@ export default {
   'runs.filter.clear': 'Clear filters',
   'runs.earlierFailed': 'Earlier sessions could not be loaded: {error}',
   'runs.noAnswer': 'no answer',
-  'runs.earlier': { one: '{count} run of earlier sessions', other: '{count} runs of earlier sessions' },
   'runs.loadFailed': 'Runs could not be loaded',
   'runs.tryAgain': 'Try again',
   'runs.empty': 'No runs yet',
-  'runs.empty.description':
-    'Runs started from the Studio appear here, with those of earlier sessions. A run executes what is saved on disk.',
+  'runs.empty.description': 'Chains you run from the Studio appear here.',
   'runs.empty.action': 'Choose a chain',
   'runs.noMatch': 'No run matches these filters',
   'runs.noMatch.description': { one: '{count} run in the history.', other: '{count} runs in the history.' },
@@ -339,7 +334,7 @@ export default {
     '<strong>From an earlier session.</strong> The Studio was started again since this run and it had not recorded its end: what is shown is what was recorded then.',
   'detail.changed':
     'The chain has changed since: processes that no longer exist are listed below the graph. The graph is the chain as it is now.',
-  'detail.customValues': 'custom values <code>{values}</code>',
+  'detail.customValues': 'Custom values: <code>{values}</code>',
   'detail.openChain': 'Open chain',
   'detail.runAgain': 'Run again',
   'detail.missing': 'No longer in the chain',
@@ -361,7 +356,6 @@ export default {
     one: '{names} is required and empty: the chain fails without it.',
     other: '{count} required values are empty ({names}): the chain fails without them.'
   },
-  'values.dataNote': 'Values are data: they are not evaluated as expressions.',
   'values.others': 'Other values (JSON)',
   'values.others.hint': 'A JSON object with any other value to give.',
   'values.others.invalid': 'Not a JSON object: it is not used until it is one.',
@@ -394,6 +388,5 @@ export default {
     'Saved by the Studio in <code>.runnerty/studio/</code> of this project, never in its files. They may hold real data: keep <code>.runnerty/</code> in .gitignore.',
   'detail.processes': 'Processes',
   'detail.processes.description': 'In the order of the chain file. Click a process for its output.',
-  'detail.log': 'Log',
-  'detail.log.description': "What the engine printed, and the Studio's own notes."
+  'detail.log': 'Log'
 } as const satisfies SourceCatalog;

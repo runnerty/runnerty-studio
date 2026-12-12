@@ -20,7 +20,18 @@ import type { RunRequest } from '../../../../shared/api.ts';
 import { errorMessage } from '../../../client/client.ts';
 import { useProject } from '../../../client/queries.ts';
 import { hasUnsavedChanges, useDocuments, useDirtyCount } from '../../../store/documents.ts';
-import { Badge, Button, Dialog, Field, Input, SegmentedControl, Select, Skeleton, cn } from '../../../ui/index.ts';
+import {
+  Badge,
+  Button,
+  Dialog,
+  Field,
+  InfoTip,
+  Input,
+  SegmentedControl,
+  Select,
+  Skeleton,
+  cn
+} from '../../../ui/index.ts';
 import { announce } from '../../../ui/announce.tsx';
 import { useT } from '../../../i18n/index.ts';
 import { applyProjectResult, useProjectModel } from '../../chain-editor/useChainEditor.ts';
@@ -187,10 +198,13 @@ function WebhookWizard({ chainId }: { chainId: string }) {
       </>
     );
 
-  const heading = (text: string) => (
-    <h3 ref={headingRef} tabIndex={-1} className="text-sm font-medium text-fg outline-none">
-      {text}
-    </h3>
+  const heading = (text: string, about?: ReactNode) => (
+    <div className="flex items-center gap-1.5">
+      <h3 ref={headingRef} tabIndex={-1} className="text-sm font-medium text-fg outline-none">
+        {text}
+      </h3>
+      {about && <InfoTip label={text}>{about}</InfoTip>}
+    </div>
   );
 
   return (
@@ -297,7 +311,7 @@ function WebhookWizard({ chainId }: { chainId: string }) {
 
         {step === 'route' && (
           <section className="flex flex-col gap-3">
-            {heading(t('webhook.route.title'))}
+            {heading(t('webhook.route.title'), t('webhook.route.note'))}
             <div className="grid grid-cols-[minmax(0,1fr)_10rem] items-start gap-3">
               <Field
                 label={t('webhook.route.path')}
@@ -346,7 +360,6 @@ function WebhookWizard({ chainId }: { chainId: string }) {
                 )}
               </Field>
             </div>
-            <Note>{t('webhook.route.note')}</Note>
           </section>
         )}
 

@@ -17,13 +17,13 @@ import {
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Badge,
   Button,
   Card,
   CardHeader,
   Chip,
   EmptyState,
   IconButton,
+  InfoTip,
   SegmentedControl,
   Select,
   Skeleton,
@@ -78,11 +78,7 @@ function NotScheduled() {
   if (!unscheduled.length) return null;
   return (
     <Card>
-      <CardHeader
-        title={t('notScheduled.title')}
-        description={t('notScheduled.description')}
-        actions={<Badge>{unscheduled.length}</Badge>}
-      />
+      <CardHeader title={t('notScheduled.title')} />
       <ul className="flex flex-col divide-y divide-line border-t border-line">
         {unscheduled.map(r => (
           <li key={r.chain.id} className="flex items-center gap-4 px-4 py-2.5">
@@ -183,12 +179,6 @@ export function SchedulesPage({
       .filter(z => z !== localTimeZone)
       .map(z => ({ value: z, label: z, hint: zoneName(new Date(), z) }))
   ];
-  const zoneText =
-    choice.kind === 'chain'
-      ? t('zone.textChain')
-      : choice.kind === 'zone'
-        ? choice.tz
-        : t('zone.textLocal', { zone: localTimeZone });
   const periodView = view === 'list' ? 'day' : view;
   const period = periodLabel(periodView, day);
   const computingText =
@@ -308,10 +298,12 @@ export function SchedulesPage({
         <Skeleton className="h-96" />
       ) : view === 'list' ? (
         <div className="flex min-w-0 flex-col gap-3">
-          <p className="flex items-center gap-2 text-2xs text-fg-3">
-            <Badge>{t('source.savedFiles')}</Badge>
-            {hasDrafts ? t('list.hasDrafts') : t('list.cliLimit')}
-          </p>
+          {hasDrafts && (
+            <p className="flex items-center gap-2 text-2xs text-fg-3">
+              <span className="size-1.5 rounded-full bg-fg" aria-hidden="true" />
+              {t('list.hasDrafts')}
+            </p>
+          )}
           <ListView chains={scheduled} zone={choice} focus={focus} />
         </div>
       ) : (
@@ -348,28 +340,7 @@ export function SchedulesPage({
                 })}
                 {busy && !lanes.length && <Skeleton className="h-7 w-72" />}
               </div>
-              <Legend
-                items={[
-                  { mark: <OccurrenceMark tone="accent" runs />, label: t('legend.runs') },
-                  { mark: <OccurrenceMark tone="accent" runs={false} />, label: t('legend.skipped') },
-                  { mark: <DeadlineMark />, label: t('legend.deadlineDue') },
-                  ...(view === 'day'
-                    ? [
-                        {
-                          mark: (
-                            <span className="inline-block h-1.5 w-3 rounded-b-[2px] border-x border-b border-warning/70" />
-                          ),
-                          label: t('legend.triggerDeadline')
-                        },
-                        { mark: <span className="inline-block h-3 w-px bg-accent" />, label: t('legend.now') }
-                      ]
-                    : [])
-                ]}
-              />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-2xs text-fg-3">{t('period.timesIn', { zone: zoneText })}</p>
-              {hasDrafts ? (
+              {hasDrafts && (
                 <span className="flex items-center gap-2 text-2xs text-fg-3">
                   <span className="size-1.5 rounded-full bg-fg" aria-hidden="true" />
                   {t('source.unsaved')}
@@ -384,12 +355,37 @@ export function SchedulesPage({
                     ]}
                   />
                 </span>
-              ) : (
-                <Badge>{t('source.savedFiles')}</Badge>
               )}
+              <InfoTip label={t('legend.label')} align="end">
+                <div className="flex flex-col gap-2">
+                  <Legend
+                    className="flex-col items-start"
+                    items={[
+                      { mark: <OccurrenceMark tone="accent" runs />, label: t('legend.runs') },
+                      { mark: <OccurrenceMark tone="accent" runs={false} />, label: t('legend.skipped') },
+                      { mark: <DeadlineMark />, label: t('legend.deadlineDue') },
+                      ...(view === 'day'
+                        ? [
+                            {
+                              mark: (
+                                <span className="inline-block h-1.5 w-3 rounded-b-[2px] border-x border-b border-warning/70" />
+                              ),
+                              label: t('legend.triggerDeadline')
+                            },
+                            { mark: <span className="inline-block h-3 w-px bg-accent" />, label: t('legend.now') }
+                          ]
+                        : [])
+                    ]}
+                  />
+                  <p>
+                    {t('legend.chips')}{' '}
+                    {effectiveSource === 'draft' ? t('legend.sourceDraft') : t('legend.sourceSaved')}
+                  </p>
+                </div>
+              </InfoTip>
             </div>
             {result && !result.error && !occurrences.isError && !busy && (
-              <CoverageLine lanes={lanes} view={periodView} period={period} source={effectiveSource} />
+              <CoverageLine lanes={lanes} view={periodView} period={period} />
             )}
           </div>
           {busy ? (

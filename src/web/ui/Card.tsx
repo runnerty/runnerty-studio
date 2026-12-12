@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from './cn.ts';
+import { InfoTip } from './InfoTip.tsx';
 
 /** The surface of the app: one step lighter than the page, hairline border, 12 px radius. */
 export function Card({ className, ...rest }: ComponentProps<'section'>) {
@@ -8,6 +9,7 @@ export function Card({ className, ...rest }: ComponentProps<'section'>) {
 
 export interface CardHeaderProps {
   title: ReactNode;
+  /** What the card shows, for whoever asks: behind an ⓘ next to the title, not a line under it. */
   description?: ReactNode;
   /** Right side: a badge, ghost buttons. */
   actions?: ReactNode;
@@ -39,13 +41,14 @@ export function CardHeader({
 }: CardHeaderProps) {
   return (
     <header className={cn('flex items-start gap-3 px-4 pt-3.5 pb-3', className)}>
-      <div className="min-w-0 flex-1">
-        <Heading className="flex items-center gap-2 text-[13px] font-semibold leading-5 text-fg">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <Heading className="flex min-w-0 items-center gap-2 text-[13px] font-semibold leading-5 text-fg">
           {marker && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-[2px]', markers[marker])} />}
           {icon && <span className="flex text-fg-3 [&_svg]:size-4">{icon}</span>}
           <span className="truncate">{title}</span>
         </Heading>
-        {description && <p className="mt-0.5 text-xs text-fg-3">{description}</p>}
+        {/* (outside the heading: its button must not become part of the heading's name) */}
+        {description && <InfoTip>{description}</InfoTip>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
     </header>

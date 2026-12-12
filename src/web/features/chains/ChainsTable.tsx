@@ -92,9 +92,6 @@ export function ChainState({ row }: { row: ChainRow }) {
         )
       )}
       {row.chain.disabled && <Badge tone="outline">{t('state.disabled')}</Badge>}
-      {!p?.error && !p?.warning && !row.dirty && !row.chain.parseError && !row.chain.disabled && (
-        <span className="text-2xs text-fg-3">{t('state.ok')}</span>
-      )}
     </div>
   );
 }
@@ -160,7 +157,13 @@ export function ChainsTable({
               <Td>
                 <NextCell row={row} />
               </Td>
-              <Td>{row.chain.queue ? <Badge mono>{row.chain.queue}</Badge> : <span className="text-fg-3">—</span>}</Td>
+              <Td>
+                {row.chain.queue ? (
+                  <span className="font-mono text-[11.5px] text-fg-2">{row.chain.queue}</span>
+                ) : (
+                  <span className="text-fg-4">—</span>
+                )}
+              </Td>
               <Td align="right" className="tabular text-fg">
                 {row.processCount}
                 {row.rowProcessCount > 0 && (

@@ -87,7 +87,19 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
           )}
         </FieldFrame>
       </div>
-      <FieldFrame label={t('forEach.onError')} path={['for_each', 'on_error']}>
+      <FieldFrame
+        label={t('forEach.onError')}
+        path={['for_each', 'on_error']}
+        help={
+          <>
+            {(['abort', 'continue', 'ignore'] as const).map(item => (
+              <span key={item} className="block not-first:mt-1">
+                <span className="font-mono text-fg">{item}</span>: {t(ON_ERROR[item])}
+              </span>
+            ))}
+          </>
+        }
+      >
         {() => (
           <div className="flex flex-col gap-1.5">
             <SegmentedControl
@@ -98,12 +110,14 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
               onValueChange={next => change('on_error', next as ForEachChange['on_error'])}
               options={['abort', 'continue', 'ignore'].map(item => ({ value: item, label: item, disabled }))}
             />
-            <Muted>
-              {onError === undefined && <span className="text-fg-3">{getT('common')('word.byDefault')} · </span>}
-              {Object.hasOwn(ON_ERROR, onError ?? 'abort')
-                ? t(ON_ERROR[(onError ?? 'abort') as keyof typeof ON_ERROR])
-                : t('forEach.onError.unknown', { value: String(onError) })}
-            </Muted>
+            {onError === undefined && (
+              <Muted>
+                {getT('common')('word.byDefault')}: <span className="font-mono">abort</span>
+              </Muted>
+            )}
+            {onError !== undefined && !Object.hasOwn(ON_ERROR, onError) && (
+              <Muted>{t('forEach.onError.unknown', { value: onError })}</Muted>
+            )}
           </div>
         )}
       </FieldFrame>
@@ -117,7 +131,6 @@ export function ForEachSection({ nodeKey, nodes }: { nodeKey: string; nodes: Gra
             valueLabel={t('forEach.rowField')}
             addLabel={t('forEach.addAlias')}
             newKey="VALUE_NAME"
-            empty={t('forEach.noAliases')}
           />
         )}
       </FieldFrame>

@@ -1,9 +1,18 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { isObject, parsePathString, type JsonPath } from '../../../../shared/jsonedit.ts';
-import type { StartNode, StartRow } from '../../../../shared/model/index.ts';
+import type { StartNode } from '../../../../shared/model/index.ts';
 import { PenLine } from 'lucide-react';
-import { getT, modelField, useT } from '../../../i18n/index.ts';
-import { Badge, Button, SegmentedControl, Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/index.ts';
+import { getT, useT } from '../../../i18n/index.ts';
+import {
+  Badge,
+  IconButton,
+  InfoTip,
+  SegmentedControl,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger
+} from '../../../ui/index.ts';
 import { openRenameChain } from '../../chain-actions/actions.tsx';
 import type { ChainEditor } from '../../chain-editor/useChainEditor.ts';
 import { useEditorSelection } from '../../chain-editor/selection.ts';
@@ -34,7 +43,7 @@ import {
   useElementDiagnostics
 } from '../model.ts';
 import { CHAIN_EVENTS, NotificationsEditor, PROCESS_EVENTS } from '../NotificationsEditor.tsx';
-import { LinkButton, Muted, ReadOnlyNote, Section } from '../parts.tsx';
+import { LinkButton, ReadOnlyNote, Section } from '../parts.tsx';
 import { FlowFields } from '../process/FlowTab.tsx';
 import { chainTabFor, useFocusField } from '../useFocusField.ts';
 import { StartsTab } from './StartsTab.tsx';
@@ -64,17 +73,6 @@ const DEFAULT_KEYS = [
   'ignore_in_final_chain_status',
   'notificate_only_last_fail'
 ] as const;
-
-/** How a chain starts, in words: a trigger as the model writes it, "after ORDERS", "on demand". */
-function startRowText(row: StartRow): string {
-  const t = getT('inspector');
-  if (row.kind === 'on-demand') return t('chain.onDemand');
-  if (row.kind === 'after-chain')
-    return row.process
-      ? t('chain.afterProcess', { chain: row.chain, process: row.process })
-      : t('chain.after', { chain: row.chain });
-  return modelField(row, 'text');
-}
 
 /** The chain itself (selection `chain` or the Start node). */
 export function ChainInspector({
@@ -117,15 +115,28 @@ export function ChainInspector({
       <FormEnvProvider value={formEnv}>
         <ExprScopeProvider scope={scope}>
           <div ref={root} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex shrink-0 flex-col gap-1 px-3.5 pt-3.5 pb-2.5">
-              <div className="flex items-center gap-2">
-                <h2 className="min-w-0 truncate font-mono text-[13px] font-semibold text-fg">{editor.chain.id}</h2>
-                <Badge tone="outline">{t('chain.badge')}</Badge>
-                {errors > 0 && <Badge tone="error">{errors}</Badge>}
-              </div>
-              <p className="truncate text-2xs text-fg-3">
-                {node.rows.map(startRowText).join(' · ')} · <span className="font-mono">{editor.file.id}</span>
-              </p>
+            <div className="flex shrink-0 items-center gap-1 px-3.5 pt-3.5 pb-2.5">
+              <h2 className="min-w-0 truncate font-mono text-[13px] font-semibold text-fg">{editor.chain.id}</h2>
+              <IconButton
+                size="sm"
+                label={t('chain.rename')}
+                icon={<PenLine />}
+                disabled={!editor.writable || !editor.chain.id}
+                onClick={() => {
+                  const chainId = editor.chain.id;
+                  if (!chainId) return;
+                  void openRenameChain(chainId).then(next => {
+                    if (next) useEditorSelection.getState().select(next, { kind: 'chain' });
+                  });
+                }}
+                className="size-6"
+              />
+              <span className="text-2xs text-fg-3">{t('chain.badge')}</span>
+              {errors > 0 && (
+                <Badge tone="error" className="ml-auto">
+                  {getT('common')('count.errors', { count: errors })}
+                </Badge>
+              )}
             </div>
             {disabledReason && <ReadOnlyNote reason={disabledReason} />}
             <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
@@ -206,29 +217,6 @@ function GeneralSection() {
   const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : undefined);
   return (
     <Section title={t('chain.title')}>
-      <FieldFrame label={t('chain.id')} path={['id']} help={t('chain.idHelp')}>
-        {() => (
-          <div className="flex min-w-0 items-center gap-1.5">
-            <code className="min-w-0 flex-1 truncate rounded-control border border-dashed border-line px-2.5 py-1.5 font-mono text-xs text-fg-2">
-              {editor.chain.id}
-            </code>
-            <Button
-              size="sm"
-              icon={<PenLine />}
-              disabled={disabled || !editor.chain.id}
-              onClick={() => {
-                const chainId = editor.chain.id;
-                if (!chainId) return;
-                void openRenameChain(chainId).then(next => {
-                  if (next) useEditorSelection.getState().select(next, { kind: 'chain' });
-                });
-              }}
-            >
-              {t('chain.rename')}
-            </Button>
-          </div>
-        )}
-      </FieldFrame>
       <FieldFrame label={t('field.name')} path={['name']}>
         {ids => (
           <TextWidget
@@ -253,7 +241,7 @@ function GeneralSection() {
             />
           )}
         </FieldFrame>
-        <FieldFrame label={t('chain.execId')} path={['execId']} help={t('chain.execIdHelp')}>
+        <FieldFrame label={t('chain.execId')} path={['execId']}>
           {ids => (
             <TextWidget
               label={t('chain.execId')}
@@ -332,7 +320,12 @@ function GeneralSection() {
       <FieldFrame
         label={t('chain.concurrence')}
         path={['ignore_on_concurrence']}
-        help={t(value.ignore_on_concurrence === false ? 'chain.concurrence.wait' : 'chain.concurrence.discard')}
+        help={
+          <>
+            <span className="block">{t('chain.concurrence.discard')}</span>
+            <span className="mt-1 block">{t('chain.concurrence.wait')}</span>
+          </>
+        }
       >
         {() => (
           <SegmentedControl
@@ -370,6 +363,12 @@ function GeneralSection() {
           />
         )}
       </FieldFrame>
+      <div className="flex min-w-0 items-baseline gap-2 text-2xs">
+        <span className="shrink-0 text-fg-3">{t('chain.file')}</span>
+        <code className="min-w-0 truncate font-mono text-fg-2" title={editor.file.id}>
+          {editor.file.id}
+        </code>
+      </div>
     </Section>
   );
 }
@@ -391,7 +390,6 @@ function CustomValues() {
               valueLabel={t('field.value')}
               addLabel={t('custom.add')}
               newKey="NAME"
-              empty={t('custom.none')}
             />
           ) : (
             <JsonWidget value={custom} label={t('custom.title')} onChange={next => set(['custom_values'], next)} />
@@ -438,8 +436,9 @@ function DefaultsTab() {
   return (
     <ElementProvider value={element}>
       <FormEnvProvider value={defaultsEnv}>
-        <div className="px-3.5 pt-3">
-          <Muted>{t('defaults.intro')}</Muted>
+        <div className="flex items-center gap-1.5 px-3.5 pt-3.5 text-2xs text-fg-3">
+          {t('defaults.title')}
+          <InfoTip label={t('defaults.title')}>{t('defaults.intro')}</InfoTip>
         </div>
         <FlowFields
           keys={DEFAULT_KEYS}
@@ -516,13 +515,11 @@ function MoreTab({ otherKeys }: { otherKeys: string[] }) {
           />
         </Section>
       )}
-      <Section title={t('otherProperties.title')} description={t('more.othersDescription')}>
-        {otherKeys.length === 0 ? (
-          <Muted>{t('none.properties')}</Muted>
-        ) : (
+      {otherKeys.length > 0 && (
+        <Section title={t('otherProperties.title')} description={t('more.othersDescription')}>
           <OtherProperties value={value} keys={otherKeys} path={[]} onSet={set} />
-        )}
-      </Section>
+        </Section>
+      )}
     </>
   );
 }
