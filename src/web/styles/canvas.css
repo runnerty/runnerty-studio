@@ -1067,7 +1067,7 @@ button.rs-issue[data-fixable]::after {
  * off at the end of this section: the same states are shown, still.
  */
 .rs-canvas {
-  --rs-cascade-travel: 300ms;
+  --rs-cascade-travel: 700ms; /* CASCADE_TRAVEL_MS of features/canvas/cascade.ts */
   --rs-cascade-down: var(--rs-edge-selected);
   --rs-cascade-up: var(--rs-edge-emph);
 }
@@ -1086,7 +1086,7 @@ button.rs-issue[data-fixable]::after {
   .react-flow__edge-chain[data-cascade='down'][data-cascade-tone='accent']
   .react-flow__edge-path {
   stroke: var(--rs-cascade-down) !important;
-  transition: stroke 220ms var(--rs-ease) var(--rs-cascade-lit, 0ms);
+  transition: stroke 400ms var(--rs-ease) var(--rs-cascade-lit, 0ms);
 }
 .rs-canvas:not([data-overlay])
   .react-flow__edge-chain[data-cascade='up'][data-cascade-tone='accent']
@@ -1099,8 +1099,8 @@ button.rs-issue[data-fixable]::after {
   fill: none;
   stroke: var(--rs-cascade-down);
   stroke-linecap: round;
-  stroke-dasharray: 0.08 2;
-  stroke-dashoffset: 0.08;
+  stroke-dasharray: 0.14 2;
+  stroke-dashoffset: 0.14;
   pointer-events: none;
   opacity: 0;
   animation: rs-cascade-spark var(--rs-cascade-travel) cubic-bezier(0.45, 0, 0.3, 1) var(--rs-cascade-delay, 0ms)
@@ -1114,7 +1114,7 @@ button.rs-issue[data-fixable]::after {
 }
 @keyframes rs-cascade-spark {
   0% {
-    stroke-dashoffset: 0.08;
+    stroke-dashoffset: 0.14;
     opacity: 0;
   }
   10%,
@@ -1149,7 +1149,7 @@ button.rs-issue[data-fixable]::after {
   box-shadow:
     0 0 0 1px var(--rs-cascade-ring),
     0 0 0 4px color-mix(in srgb, var(--rs-cascade-ring) 16%, transparent);
-  animation: rs-cascade-ring-b 380ms var(--rs-ease) var(--rs-cascade-delay, 0ms) backwards;
+  animation: rs-cascade-ring-b 600ms var(--rs-ease) var(--rs-cascade-delay, 0ms) backwards;
 }
 .react-flow__node[data-cascade='up'] :is(.rs-card, .rs-container, .rs-start)::after {
   box-shadow: 0 0 0 1px var(--rs-cascade-ring);

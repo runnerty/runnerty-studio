@@ -265,9 +265,9 @@ function walk(origin: string, next: (key: string) => Step[]): { depth: Map<strin
 // ───────────────────────────── Timing ─────────────────────────────
 
 /** How long the light takes along one link, and the longest the whole cascade may take (ms). */
-export const CASCADE_TRAVEL_MS = 300;
-export const CASCADE_TOTAL_MS = 900;
-const STEP_MAX_MS = 170;
+export const CASCADE_TRAVEL_MS = 700;
+export const CASCADE_TOTAL_MS = 2400;
+const STEP_MAX_MS = 420;
 
 /**
  * When the light leaves the blocks at `depth` (ms after the selection): one step per depth, shorter when the

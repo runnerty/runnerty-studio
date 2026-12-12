@@ -207,9 +207,9 @@ test('the cascade of a chain of 150 processes keeps the frames short', async ({ 
     await page.waitForTimeout(1_000);
     // The first selection opens the inspector (layout of the page): measure a second one, the cascade alone.
     await selectBlock(page, key);
-    await page.waitForTimeout(1_500);
+    await page.waitForTimeout(3_000);
     const other = chain === 'BIG' ? 'P0_1' : 'PER_ORDER/SCORE';
-    const intervals = await frames(page, () => block(page, other).click({ position: { x: 60, y: 14 } }), 1_200);
+    const intervals = await frames(page, () => block(page, other).click({ position: { x: 60, y: 14 } }), 2_600);
     const result = stats(intervals);
     testInfo.annotations.push({ type: `frames ${chain}`, description: JSON.stringify(result) });
     console.log(`frames while the cascade of ${other} in ${chain} plays: ${JSON.stringify(result)}`);
