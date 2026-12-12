@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { watch, type FSWatcher } from 'chokidar';
 import type { FileDoc } from '../shared/api.ts';
@@ -57,6 +58,23 @@ export class ProjectWatcher {
     this.remember(docs);
   }
 
+  /** Folders inside the project that are projects of their own, by path. */
+  private readonly nested = new Map<string, boolean>();
+
+  /**
+   * A folder with its own package.json or .git is another project (a repository cloned inside, an app with its
+   * own dependencies): it is not watched. Watching thousands of files costs memory, and closing that many
+   * watchers blocks Node for tens of seconds. A document of the Studio inside one is still seen by the poll.
+   */
+  private nestedProject(dir: string): boolean {
+    let known = this.nested.get(dir);
+    if (known === undefined) {
+      known = existsSync(path.join(dir, 'package.json')) || existsSync(path.join(dir, '.git'));
+      this.nested.set(dir, known);
+    }
+    return known;
+  }
+
   private ignored = (file: string): boolean => {
     const root = this.project.root;
     if (!isInside(root, file)) return false;
@@ -64,6 +82,7 @@ export class ProjectWatcher {
     if (!parts.length) return false;
     if (parts[0] === 'node_modules')
       return !(parts.length === 1 || (parts.length === 2 && parts[1] === '.package-lock.json'));
+    let dir = root;
     for (let index = 0; index < parts.length; index++) {
       const part = parts[index];
       if (part === 'node_modules') return true;
@@ -71,6 +90,9 @@ export class ProjectWatcher {
         // Dot-folders (.git, .runnerty) and dot-files (the Studio's temp files) are not watched, but for these.
         if (index < parts.length - 1 || !ALLOWED_DOT_FILES.test(part)) return true;
       }
+      dir = path.join(dir, part);
+      // Every folder on the way, the last part included (it may be the folder itself), but a file is no project.
+      if ((index < parts.length - 1 || !path.extname(part)) && this.nestedProject(dir)) return true;
     }
     return false;
   };
@@ -174,10 +196,11 @@ export class ProjectWatcher {
     }
   }
 
-  async close(): Promise<void> {
+  /** Stops reacting at once; `release: false` leaves the watchers to the system (the process is ending). */
+  async close({ release = true }: { release?: boolean } = {}): Promise<void> {
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     if (this.poll) clearInterval(this.poll);
-    await this.watcher?.close();
+    if (release) await this.watcher?.close();
   }
 }

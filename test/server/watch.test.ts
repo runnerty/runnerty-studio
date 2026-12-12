@@ -109,3 +109,27 @@ describe('events and watching', () => {
     stream.close();
   });
 });
+
+describe('what the watcher leaves out', () => {
+  it('a folder that is a project of its own (package.json or .git) is not watched; the project itself is', async () => {
+    const { mkdirSync } = await import('node:fs');
+    const { ProjectWatcher } = await import('../../src/server/watch.ts');
+    const app = path.join(demo.dir, 'portal');
+    mkdirSync(path.join(app, 'src'), { recursive: true });
+    writeFileSync(path.join(app, 'package.json'), '{}');
+    const repo = path.join(demo.dir, 'vendor', 'clone');
+    mkdirSync(path.join(repo, '.git'), { recursive: true });
+    mkdirSync(path.join(demo.dir, 'sql'), { recursive: true });
+    const watcher = new ProjectWatcher(demo.project, { load: async () => [], onFiles: () => {}, onProject: () => {} });
+    const ignored = (file: string): boolean =>
+      (watcher as unknown as { ignored: (file: string) => boolean }).ignored(path.join(demo.dir, file));
+    expect(ignored('portal')).toBe(true);
+    expect(ignored('portal/src/index.ts')).toBe(true);
+    expect(ignored('vendor/clone')).toBe(true);
+    expect(ignored('vendor')).toBe(false);
+    expect(ignored('sql')).toBe(false);
+    expect(ignored('chains/stock-alerts.json')).toBe(false);
+    expect(ignored('package.json')).toBe(false);
+    expect(ignored('config.json')).toBe(false);
+  });
+});

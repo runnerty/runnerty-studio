@@ -87,6 +87,9 @@ async function createRuns(project: ProjectContext): Promise<RunService> {
   return new module.RunManager(project);
 }
 
+/** How long the server and the file watcher get to close after the runs are stopped. */
+const CLOSE_GRACE_MS = 2000;
+
 async function main(): Promise<void> {
   let args: ReturnType<typeof parse>;
   try {
@@ -159,9 +162,15 @@ async function main(): Promise<void> {
     process.stdout.write(`\n  ${signal}: stopping...\n`);
     void (async () => {
       try {
+        // The runs it started are stopped first and waited for: no engine is left behind.
         await runs.dispose();
       } finally {
-        await studio.close();
+        // The rest gets a moment. The file watchers are not closed one by one (in a large project that blocks Node
+        // for tens of seconds): the system frees them when the process ends.
+        await Promise.race([
+          studio.close({ exiting: true }),
+          new Promise(resolve => setTimeout(resolve, CLOSE_GRACE_MS).unref())
+        ]);
         process.exit(0);
       }
     })();

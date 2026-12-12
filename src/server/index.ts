@@ -100,7 +100,8 @@ export interface StudioServer {
   port: number;
   token: string;
   recovered: Recovery;
-  close(): Promise<void>;
+  /** `exiting`: the process ends right after, so the file watchers are left to the system (see watch.ts). */
+  close(options?: { exiting?: boolean }): Promise<void>;
 }
 
 const PORT_ATTEMPTS = 50;
@@ -596,7 +597,7 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
     port,
     token,
     recovered,
-    close: async () => {
+    close: async ({ exiting = false } = {}) => {
       if (closed) return;
       closed = true;
       for (const stop of unsubscribe) stop();
@@ -605,7 +606,7 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       await connections.close();
       await adder.close();
       hub.close();
-      await watcher.close();
+      await watcher.close({ release: !exiting });
       await new Promise<void>(resolve => {
         server.close(() => resolve());
         server.closeAllConnections();
