@@ -14,6 +14,7 @@ import {
   inspectorTab,
   openChain,
   replaceText,
+  saveAfterTestInstall,
   saveState,
   selectBlock
 } from './support/app.ts';
@@ -185,11 +186,7 @@ test.describe('the executor picker installs an official executor', () => {
     await expect(saveState(page)).toHaveText('2 unsaved files');
 
     // Saved as usual: the executor is declared from the sample (secret as @ENV) and CLOSE uses it.
-    await page.keyboard.press('ControlOrMeta+S');
-    const anyway = page.getByRole('dialog').getByRole('button', { name: 'Save anyway' });
-    await expect(saveState(page).or(anyway)).toBeVisible();
-    if (await anyway.isVisible()) await anyway.click();
-    await expectAllSaved(page);
+    await saveAfterTestInstall(page);
     const config = JSON.parse(readProjectFile(studio.dir, 'config.json')) as { executors: Record<string, unknown>[] };
     expect(config.executors.at(-1)).toEqual({
       id: 'http_default',

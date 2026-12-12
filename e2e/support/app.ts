@@ -35,6 +35,26 @@ export async function expectAllSaved(page: Page): Promise<void> {
   await expect(saveState(page)).toHaveText('All saved');
 }
 
+/**
+ * In the picker fixtures npm creates a local node_modules with just the fake package. The engine can then
+ * report a missing demo module from the parent project. Wait for the save outcome before checking the dialog.
+ */
+export async function saveAfterTestInstall(page: Page): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+S');
+  const dialog = page.getByRole('dialog');
+  const anyway = dialog.getByRole('button', { name: 'Save anyway' });
+  await expect(
+    saveState(page)
+      .filter({ hasText: /^All saved$/ })
+      .or(anyway)
+  ).toBeVisible();
+  if (await anyway.isVisible()) {
+    await expect(dialog).toContainText(/Module @runnerty\/[a-z-]+ not found/);
+    await anyway.click();
+  }
+  await expectAllSaved(page);
+}
+
 export async function expectUnsaved(page: Page): Promise<void> {
   await expect(saveState(page)).toHaveText('1 unsaved file');
   await expect(page.getByRole('main').getByText('unsaved', { exact: true })).toBeVisible();

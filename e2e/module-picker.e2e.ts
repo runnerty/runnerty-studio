@@ -6,7 +6,16 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import path from 'node:path';
 import { test, expect } from './support/fixtures.ts';
-import { expectAllSaved, inspector, inspectorTab, openApp, openChain, saveState, selectBlock } from './support/app.ts';
+import {
+  expectAllSaved,
+  inspector,
+  inspectorTab,
+  openApp,
+  openChain,
+  saveAfterTestInstall,
+  saveState,
+  selectBlock
+} from './support/app.ts';
 import { startFakeRegistry, type FakePackage, type FakeRegistry } from './support/fake-registry.ts';
 import { REPO, fixtureFile, readProjectFile } from './support/studio.ts';
 
@@ -125,14 +134,6 @@ function useNpmEnv(env: () => Record<string, string>) {
   });
 }
 
-async function saveAll(page: Page) {
-  await page.keyboard.press('ControlOrMeta+S');
-  const anyway = page.getByRole('dialog').getByRole('button', { name: 'Save anyway' });
-  await expect(saveState(page).or(anyway)).toBeVisible();
-  if (await anyway.isVisible()) await anyway.click();
-  await expectAllSaved(page);
-}
-
 test.describe('the notifier and trigger pickers install an official module', () => {
   test.use({ studioArgs: ['--offline'] });
   let registry: FakeRegistry;
@@ -176,7 +177,7 @@ test.describe('the notifier and trigger pickers install an official module', () 
     await expect(saveState(page)).toHaveText('2 unsaved files');
     expect(readProjectFile(studio.dir, 'config.json')).toBe(fixtureFile('config.json'));
 
-    await saveAll(page);
+    await saveAfterTestInstall(page);
     const config = JSON.parse(readProjectFile(studio.dir, 'config.json')) as { notifiers: unknown[] };
     expect(config.notifiers.at(-1)).toEqual({
       id: 'mail_default',
@@ -216,7 +217,7 @@ test.describe('the notifier and trigger pickers install an official module', () 
     );
     await expect(saveState(page)).toHaveText('2 unsaved files');
 
-    await saveAll(page);
+    await saveAfterTestInstall(page);
     const chain = JSON.parse(readProjectFile(studio.dir, CHAIN_FILE)) as { triggers: unknown[] };
     expect(chain.triggers).toEqual([{ id: 'immediate_default' }]);
   });
