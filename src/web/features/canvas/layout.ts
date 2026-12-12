@@ -6,7 +6,6 @@
  * Every node has a fixed size computed here from the graph (the node components fill exactly that box), so the
  * handles measured by React Flow are where the layout expects them.
  */
-import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 import type { ChainGraph, GraphNode, StartNode } from '../../../shared/model/index.ts';
 import { getT, modelField } from '../../i18n/index.ts';
@@ -139,8 +138,6 @@ const ROOT_OPTIONS: Record<string, string> = {
   'elk.randomSeed': '1'
 };
 
-const elk = new ELK();
-
 /**
  * The nodes in an order that follows the edges (a node after what it waits for), ties broken by the order of the
  * file. ELK reads the model order (cycle breaking, crossing minimisation): giving it the file order as it is
@@ -267,6 +264,7 @@ export async function layoutGraph(graph: ChainGraph, options: LayoutOptions = {}
 
   const rects = new Map<string, Rect>();
   try {
+    const { elk } = await import('../../lib/elk.ts');
     const result = await elk.layout(root);
     const visit = (node: ElkNode) => {
       for (const child of node.children ?? []) {

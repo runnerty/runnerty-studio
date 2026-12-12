@@ -2,7 +2,6 @@
  * Auto-layout of the map of chains with ELK (layered, left → right, groups as hierarchical nodes). Pure and
  * deterministic: the same chains, edges and grouping give the same picture; nothing is stored.
  */
-import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 import { groupOf, unknownKey, type MapChain, type MapData, type MapGrouping } from './model.ts';
 
@@ -62,8 +61,6 @@ const LAYERED: Record<string, string> = {
 /** Room between blocks that do not depend on each other. */
 const GAP = 36;
 
-const elk = new ELK();
-
 interface Box {
   id: string;
   width: number;
@@ -117,6 +114,7 @@ async function arrange(boxes: Box[], edges: [string, string][], aspect: number):
         .filter(([a, b]) => ids.has(a) && ids.has(b))
         .map(([a, b], index): ElkExtendedEdge => ({ id: `e${index}`, sources: [a], targets: [b] }))
     };
+    const { elk } = await import('../../lib/elk.ts');
     const result: ElkNode = await elk.layout(graph);
     const positions = new Map<string, { x: number; y: number }>();
     for (const child of result.children ?? [])
@@ -190,7 +188,7 @@ export async function layoutMap(data: MapData, grouping: MapGrouping): Promise<M
     unitOf.set(chain.id, key);
   }
   for (const id of data.unknown) unitOf.set(unknownKey(id), unknownKey(id));
-  const sourceOf = (from: string) => (data.chains.some(c => c.id === from) ? from : unknownKey(from));
+  const sourceOf = (from: string) => (unitOf.has(from) ? from : unknownKey(from));
   const chainBox = (chain: MapChain): Box => ({
     id: chain.id,
     width: MAP_SIZES.chain.width,
