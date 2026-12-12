@@ -46,7 +46,7 @@ import { announce } from '../../ui/announce.tsx';
 import { inTextField, matches } from '../../app/keymap.ts';
 import { dependencyName, describeNode, edgeName, moveFrom, nodeTitle } from './a11y.ts';
 import type { Move } from './a11y.ts';
-import { executorKind, executorLabel } from './executors.ts';
+import { executorName } from './executors.ts';
 import type { ChainCanvasProps } from '../chain-editor/contracts.ts';
 import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts';
 import { useChainEditor } from '../chain-editor/useChainEditor.ts';
@@ -777,7 +777,7 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
     const out = new Map<string, { id: string; text: string }>();
     if (!graph) return out;
     graph.nodes.forEach((node, i) => {
-      const kind = node.kind === 'process' ? executorKind(node.executor?.type, node.executor?.id) : null;
+      const execName = node.kind === 'process' ? executorName(node.executor?.type, node.executor?.id) : undefined;
       const words = cascadeWords.get(node.key);
       out.set(node.key, {
         id: `${descBase}-d${i}`,
@@ -786,7 +786,7 @@ function CanvasInner({ chainId, readOnly, overlay, overlayNote }: ChainCanvasPro
             graph,
             issues: issues.get(node.key),
             run: overlay?.nodes[node.key],
-            executorLabel: kind ? executorLabel(kind) : undefined
+            executorLabel: execName
           }) + (words ? ` ${words}.` : '')
       });
     });

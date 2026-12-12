@@ -138,6 +138,7 @@ export default {
   'executor.ftp': 'FTP executor',
   'executor.csv': 'CSV executor',
   'executor.other': 'Executor',
+  'executor.brand': '{name} executor',
   'executor.withType': '{label} ({type})',
 
   // The blocks.

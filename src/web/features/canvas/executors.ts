@@ -17,6 +17,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { ModuleInfo } from '../../../shared/api.ts';
 import { getT } from '../../i18n/index.ts';
+import { executorBrand } from './brands.ts';
 
 export type ExecutorKind = 'shell' | 'sql' | 'js' | 'http' | 'wait' | 'mail' | 's3' | 'ftp' | 'csv' | 'other';
 
@@ -78,6 +79,15 @@ const EXECUTOR_LABEL = {
 /** `shell executor` / `executor shell`: the name of a kind of executor. */
 export function executorLabel(kind: ExecutorKind): string {
   return getT('canvas')(EXECUTOR_LABEL[kind]);
+}
+
+/**
+ * What an executor is, in words: `MySQL executor` when its technology is known, else the name of its kind
+ * (`SQL executor`).
+ */
+export function executorName(type: string | null | undefined, id?: string): string {
+  const brand = executorBrand(type, id);
+  return brand ? getT('canvas')('executor.brand', { name: brand.title }) : executorLabel(executorKind(type, id));
 }
 
 /**

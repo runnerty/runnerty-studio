@@ -6,7 +6,7 @@
  * a package outside the official list (its metadata and a typed confirmation first).
  */
 import { useCallback, useEffect, useId, useMemo } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Cog, Download, PackageCheck, PackageSearch } from 'lucide-react';
 import type { CatalogModule, ModuleInfo } from '../../../shared/api.ts';
 import type { ModuleRef } from '../../../shared/model/index.ts';
@@ -32,7 +32,8 @@ import {
   wantModuleCatalog
 } from '../modules/ModuleInstallDialog.tsx';
 import { addProcessAt } from './add-process.ts';
-import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, minimalExec } from './executors.ts';
+import { minimalExec } from './executors.ts';
+import { ExecutorIcon } from './ExecutorIcon.tsx';
 import type { AddAnchor } from './state.ts';
 import { canvasCommands } from './state.ts';
 import { announce } from '../../ui/announce.tsx';
@@ -164,21 +165,11 @@ export function ExecutorMenuItems({
   useEffect(() => wantModuleCatalog(), []);
   const grouped = adder.installed.length + adder.official.length > 0 || adder.canAddOther;
   const declared = adder.executors.map(executor => {
-    const kind = executorKind(executor.type, executor.id);
-    const Icon = EXECUTOR_ICON[kind];
     return (
       <DropdownMenuItem
         key={executor.id}
         onSelect={() => adder.add(anchor, executor)}
-        icon={
-          <span
-            className="rs-exec-icon"
-            style={{ '--rs-exec': EXECUTOR_COLOR[kind] } as CSSProperties}
-            aria-hidden="true"
-          >
-            <Icon />
-          </span>
-        }
+        icon={<ExecutorIcon type={executor.type} id={executor.id} aria-hidden="true" />}
       >
         {compact ? (
           <span className="font-mono text-[11.5px] text-fg">{executor.id}</span>
@@ -209,23 +200,13 @@ export function ExecutorMenuItems({
       {adder.installed.length > 0 && (
         <MenuGroup label={t('add.group.installed')} icon={<PackageCheck />}>
           {adder.installed.map(module => {
-            const kind = executorKind(module.type);
-            const Icon = EXECUTOR_ICON[kind];
             const name = shortModuleName(module.name);
             return (
               <DropdownMenuItem
                 key={module.name}
                 className={item}
                 onSelect={() => adder.addWithModule(anchor, module)}
-                icon={
-                  <span
-                    className="rs-exec-icon"
-                    style={{ '--rs-exec': EXECUTOR_COLOR[kind] } as CSSProperties}
-                    aria-hidden="true"
-                  >
-                    <Icon />
-                  </span>
-                }
+                icon={<ExecutorIcon type={module.type} aria-hidden="true" />}
               >
                 <span className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate font-mono text-[11.5px] text-fg">{name}</span>

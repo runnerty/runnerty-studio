@@ -33,7 +33,8 @@ import { fullDateTime, relative, time } from '../../lib/format.ts';
 import type { NodeRunState } from '../chain-editor/contracts.ts';
 import { AddProcessMenu } from './AddProcessMenu.tsx';
 import { BadgeRow, badgeSpecs } from './badges.tsx';
-import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, executorLabel } from './executors.ts';
+import { EXECUTOR_COLOR, executorKind, executorName } from './executors.ts';
+import { ExecutorIcon } from './ExecutorIcon.tsx';
 import { SIZES, cardHeight, startCounters } from './layout.ts';
 import { useEntering, useSettle } from './motion.tsx';
 import { RUN_ORDER, runLabel, runText, runTitle } from './run.ts';
@@ -397,7 +398,7 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
   const H = cardHeight(node);
   const link = useLinkState(node.key);
   const kind = executorKind(node.executor?.type, node.executor?.id);
-  const Icon = EXECUTOR_ICON[kind];
+  const execName = executorName(node.executor?.type, node.executor?.id);
   const label = node.id || t('node.noId');
   const specs = badgeSpecs(node.badges, inspected);
   const graphLevel = node.problems.some(p => p.level === 'error') ? 'error' : node.problems.length ? 'warning' : null;
@@ -434,14 +435,16 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         <div className="rs-row1">
           <Tooltip
             content={
-              node.executor?.type
-                ? t('executor.withType', { label: executorLabel(kind), type: node.executor.type })
-                : executorLabel(kind)
+              node.executor?.type ? t('executor.withType', { label: execName, type: node.executor.type }) : execName
             }
           >
-            <span tabIndex={-1} className="rs-exec-icon" role="img" aria-label={executorLabel(kind)}>
-              <Icon />
-            </span>
+            <ExecutorIcon
+              type={node.executor?.type}
+              id={node.executor?.id}
+              tabIndex={-1}
+              role="img"
+              aria-label={execName}
+            />
           </Tooltip>
           <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold text-fg">{label}</span>
           <IssuesDot issues={issues} label={label} active={data.active} />

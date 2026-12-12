@@ -133,6 +133,28 @@
   width: 12px;
   height: 12px;
 }
+/*
+  A brand logo (ExecutorIcon.tsx): its colour for the theme. A logo stands alone, without the tinted box of the
+  line icons: a mark that fills its square (JavaScript) would touch the border of the box. It takes the room of
+  the box instead, so the blocks stay aligned.
+*/
+.rs-exec-icon.is-brand {
+  color: var(--rs-brand-dark);
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.rs-outline-icon.is-brand {
+  color: var(--rs-brand-dark);
+}
+:root[data-theme='light'] .rs-exec-icon.is-brand,
+:root[data-theme='light'] .rs-outline-icon.is-brand {
+  color: var(--rs-brand-light);
+}
+.rs-exec-icon.is-brand svg {
+  width: 18px;
+  height: 18px;
+}
 
 .rs-mini-tag {
   display: inline-flex;

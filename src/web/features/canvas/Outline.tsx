@@ -5,7 +5,7 @@
  * change.
  */
 import { useId, useState } from 'react';
-import type { CSSProperties, DragEvent } from 'react';
+import type { DragEvent } from 'react';
 import { ListOrdered, Play, Plus, Repeat } from 'lucide-react';
 import { START_KEY, reorderProcess, type GraphNode } from '../../../shared/model/index.ts';
 import { useT } from '../../i18n/index.ts';
@@ -15,7 +15,8 @@ import { useEditorSelection, useSelectionOf } from '../chain-editor/selection.ts
 import type { AddProcess } from './AddProcessMenu.tsx';
 import { AddProcessMenu } from './AddProcessMenu.tsx';
 import { useNodeIssues } from './decorations.ts';
-import { EXECUTOR_COLOR, EXECUTOR_ICON, executorKind, executorLabel } from './executors.ts';
+import { executorName } from './executors.ts';
+import { ExecutorIcon } from './ExecutorIcon.tsx';
 import { runOperation, shiftResult } from './actions.ts';
 import { canvasCommands } from './state.ts';
 import { describeNode } from './a11y.ts';
@@ -105,12 +106,12 @@ export function ChainOutline({
       >
         {graph.nodes.map((node, index) => {
           const descId = `${descBase}-${index}`;
-          const execKind = node.kind === 'process' ? executorKind(node.executor?.type, node.executor?.id) : undefined;
+          const execName = node.kind === 'process' ? executorName(node.executor?.type, node.executor?.id) : undefined;
           const description = describeNode(node, {
             graph,
             issues: issues.get(node.key),
             run: overlay?.nodes[node.key],
-            executorLabel: execKind ? executorLabel(execKind) : undefined
+            executorLabel: execName
           });
           const issue = issues.get(node.key);
           const active = selectedKey === node.key;
@@ -154,13 +155,7 @@ export function ChainOutline({
             label = node.id;
             trailing = t('outline.perRowCount', { count: node.children.length });
           } else {
-            const kind = executorKind(node.executor?.type, node.executor?.id);
-            const Icon = EXECUTOR_ICON[kind];
-            icon = (
-              <span className="rs-outline-icon" style={{ color: EXECUTOR_COLOR[kind] } as CSSProperties}>
-                <Icon />
-              </span>
-            );
+            icon = <ExecutorIcon plain type={node.executor?.type} id={node.executor?.id} />;
             label = node.id || t('node.noId');
             trailing = node.perRow ? t('outline.perRow') : node.executor?.id;
             if (node.parent || node.placement.kind === 'sequence') depth = 1;

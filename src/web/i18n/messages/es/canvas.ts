@@ -142,6 +142,7 @@ export default {
   'executor.ftp': 'executor FTP',
   'executor.csv': 'executor CSV',
   'executor.other': 'Executor',
+  'executor.brand': 'executor {name}',
   'executor.withType': '{label} ({type})',
 
   'issues.label': {
