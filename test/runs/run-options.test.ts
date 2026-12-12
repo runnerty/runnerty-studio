@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ProjectContext } from '../../src/server/context.ts';
@@ -246,6 +246,13 @@ describe('the history keeps the newest and drops the old', () => {
       const later = new Date(now + 10_000);
       utimesSync(file, later, later);
       expect((await history.list()).length).toBe(3);
+      writeFileSync(file, '{');
+      utimesSync(file, new Date(now + 20_000), new Date(now + 20_000));
+      expect((await history.list()).map(item => item.id)).toEqual(['run-3', 'run-2']);
+
+      const withoutLogs = new RunHistory(dir, { logLines: 0 });
+      await withoutLogs.record(run('no-log', new Date(now).toISOString()));
+      expect((await withoutLogs.get('no-log'))?.log).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

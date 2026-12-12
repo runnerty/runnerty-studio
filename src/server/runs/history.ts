@@ -51,7 +51,7 @@ export class RunHistory {
       if (!RUN_ID.test(run.id)) return;
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
       await chmod(this.dir, 0o700).catch(() => undefined);
-      const stored: RunSnapshot = { ...run, log: (run.log ?? []).slice(-this.logLines) };
+      const stored: RunSnapshot = { ...run, log: this.logLines > 0 ? (run.log ?? []).slice(-this.logLines) : [] };
       const file = path.join(this.dir, RunHistory.fileName(run));
       await writeFile(file, JSON.stringify(stored), { mode: 0o600 });
       await chmod(file, 0o600).catch(() => undefined);
@@ -85,19 +85,23 @@ export class RunHistory {
 
   /** Every stored run, without its log, newest first. */
   async list(): Promise<RunSnapshot[]> {
-    const names = await this.#names();
-    for (const name of [...this.#index.keys()]) if (!names.includes(name)) this.#index.delete(name);
+    const names = new Set(await this.#names());
+    for (const name of this.#index.keys()) if (!names.has(name)) this.#index.delete(name);
     for (const name of names) {
       const file = path.join(this.dir, name);
       let mtimeMs: number;
       try {
         mtimeMs = (await stat(file)).mtimeMs;
       } catch {
+        this.#index.delete(name);
         continue;
       }
       if (this.#index.get(name)?.mtimeMs === mtimeMs) continue;
       const run = await this.#read(file);
-      if (!run) continue;
+      if (!run) {
+        this.#index.delete(name);
+        continue;
+      }
       delete run.log;
       this.#index.set(name, { mtimeMs, run });
     }
