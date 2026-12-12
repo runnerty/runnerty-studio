@@ -10,6 +10,7 @@ import {
   FolderTree,
   KeyRound,
   LayoutGrid,
+  Languages,
   Monitor,
   Moon,
   Network,
@@ -358,41 +359,30 @@ function ChainList({ route }: { route: Route }) {
 
 const THEME_ICON: Record<ThemeSetting, ReactNode> = { system: <Monitor />, light: <Sun />, dark: <Moon /> };
 
-/** A setting of the foot of the sidebar: its name, then a compact radio group. */
-function SettingRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-2xs text-fg-3">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-/** System / Light / Dark, at the foot of the sidebar. */
+/** System / Light / Dark, at the foot of the sidebar: icons only, named by their tooltip and to screen readers. */
 function ThemeControl() {
   const setting = useTheme(s => s.setting);
   const setTheme = useTheme(s => s.setTheme);
   const t = useT('app');
   return (
-    <SettingRow label={t('theme.label')}>
-      <SegmentedControl
-        label={t('theme.label')}
-        size="sm"
-        value={setting}
-        onValueChange={setTheme}
-        options={(['system', 'light', 'dark'] as const).map(value => ({
-          value,
-          label: THEME_ICON[value],
-          ariaLabel: themeLabel(value)
-        }))}
-        className="[&>button]:h-5 [&>button]:px-2"
-      />
-    </SettingRow>
+    <SegmentedControl
+      label={t('theme.label')}
+      size="sm"
+      value={setting}
+      onValueChange={setTheme}
+      options={(['system', 'light', 'dark'] as const).map(value => ({
+        value,
+        label: THEME_ICON[value],
+        ariaLabel: themeLabel(value),
+        tooltip: `${t('theme.label')}: ${themeLabel(value)}`
+      }))}
+      className="[&>button]:h-5 [&>button]:px-2"
+    />
   );
 }
 
 /**
- * System / English / Español, under the theme: the same kind of radio group. The languages show their code and are
+ * System / English / Español, beside the theme: the same kind of radio group. The languages show their code and are
  * named in their own language (with its `lang`, so a screen reader says them right).
  */
 function LanguageControl() {
@@ -401,34 +391,33 @@ function LanguageControl() {
   const t = useT('app');
   const options: LanguageSetting[] = ['system', ...LANGUAGE_CODES];
   return (
-    <SettingRow label={t('language.label')}>
-      <SegmentedControl
-        label={t('language.label')}
-        size="sm"
-        value={setting}
-        onValueChange={setLanguage}
-        options={options.map(value => ({
-          value,
-          label:
-            value === 'system' ? (
-              <Monitor />
-            ) : (
-              <span lang={value} className="font-mono text-[10px] uppercase tracking-[0.02em]">
-                {value}
-              </span>
-            ),
-          ariaLabel: languageSettingLabel(value),
-          lang: value === 'system' ? undefined : value
-        }))}
-        className="[&>button]:h-5 [&>button]:px-2"
-      />
-    </SettingRow>
+    <SegmentedControl
+      label={t('language.label')}
+      size="sm"
+      value={setting}
+      onValueChange={setLanguage}
+      options={options.map(value => ({
+        value,
+        label:
+          value === 'system' ? (
+            <Languages />
+          ) : (
+            <span lang={value} className="font-mono text-[10px] uppercase tracking-[0.02em]">
+              {value}
+            </span>
+          ),
+        ariaLabel: languageSettingLabel(value),
+        lang: value === 'system' ? undefined : value,
+        tooltip: `${t('language.label')}: ${languageSettingLabel(value)}`
+      }))}
+      className="[&>button]:h-5 [&>button]:px-2"
+    />
   );
 }
 
 function Settings() {
   return (
-    <div className="mt-2 flex flex-col gap-1.5 border-t border-line pt-2">
+    <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
       <ThemeControl />
       <LanguageControl />
     </div>

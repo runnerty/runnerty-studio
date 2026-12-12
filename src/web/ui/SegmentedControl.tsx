@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ToggleGroup } from 'radix-ui';
 import { cn } from './cn.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 export interface SegmentOption<T extends string> {
   value: T;
@@ -10,6 +11,8 @@ export interface SegmentOption<T extends string> {
   ariaLabel?: string;
   /** The language of the option's name, when it is not the page's (a language named in its own: `es`). */
   lang?: string;
+  /** A hint shown on hover and focus, for an option that is only an icon. */
+  tooltip?: ReactNode;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -48,24 +51,33 @@ export function SegmentedControl<T extends string>({
       aria-describedby={describedBy}
       className={cn('inline-flex rounded-control border border-line bg-tile p-[3px]', fill && 'flex w-full', className)}
     >
-      {options.map(option => (
-        <ToggleGroup.Item
-          key={option.value}
-          value={option.value}
-          disabled={option.disabled}
-          aria-label={option.ariaLabel}
-          lang={option.lang}
-          className={cn(
-            'inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium text-fg-2 transition-colors duration-(--rs-fast)',
-            'hover:text-fg disabled:opacity-40 [&_svg]:size-3.5',
-            'data-[state=on]:bg-pill data-[state=on]:text-on-light data-[state=on]:shadow-pill',
-            size === 'sm' ? 'h-6 px-2.5 text-2xs' : 'h-7 px-3 text-xs',
-            fill && 'flex-1'
-          )}
-        >
-          {option.label}
-        </ToggleGroup.Item>
-      ))}
+      {options.map(option => {
+        const item = (
+          <ToggleGroup.Item
+            key={option.value}
+            value={option.value}
+            disabled={option.disabled}
+            aria-label={option.ariaLabel}
+            lang={option.lang}
+            className={cn(
+              'inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium text-fg-2 transition-colors duration-(--rs-fast)',
+              'hover:text-fg disabled:opacity-40 [&_svg]:size-3.5',
+              'data-[state=on]:bg-pill data-[state=on]:text-on-light data-[state=on]:shadow-pill',
+              size === 'sm' ? 'h-6 px-2.5 text-2xs' : 'h-7 px-3 text-xs',
+              fill && 'flex-1'
+            )}
+          >
+            {option.label}
+          </ToggleGroup.Item>
+        );
+        return option.tooltip ? (
+          <Tooltip key={option.value} content={option.tooltip}>
+            {item}
+          </Tooltip>
+        ) : (
+          item
+        );
+      })}
     </ToggleGroup.Root>
   );
 }
