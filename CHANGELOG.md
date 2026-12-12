@@ -85,6 +85,10 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
 - **Tests.** `runnerty test` on the draft, each case painted on the chain's graph with its failures as the CLI words
   them; cases written with forms (simulations and expectations); new test files scaffolded from a chain;
   expectations recorded from the last run of a case; and what the tests cover.
+- **Theme and language.** System, light or dark theme, and the interface in English or Spanish (System follows the
+  browser), from the sidebar or the command palette. Engine and module messages keep their own words.
+- **The cascade of a block.** Selecting a block lights once, along its links, what it sets in motion and in which
+  order; what runs only if it fails is ringed in red. Still with reduced motion.
 - **Keyboard and accessibility.** Every task works with the keyboard: on the canvas the arrow keys follow the graph,
   Enter opens the inspector and Escape comes back, Shift+F10 opens the actions, `A` adds a process after a block and
   `L` links it without dragging; `?` lists the shortcuts. Blocks and links describe themselves to screen readers

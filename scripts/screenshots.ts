@@ -147,6 +147,12 @@ async function go(page: Page, href: string): Promise<void> {
     window.dispatchEvent(new PopStateEvent('popstate'));
   }, href);
   await settle(page);
+  // The page moves the focus to its <h1>; navigating by script (no click) makes Chrome draw that focus as if it came
+  // from the keyboard. A click in the sidebar would not show it: take it away so the shot looks like a click.
+  await page.evaluate(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.matches('#main h1')) active.blur();
+  });
 }
 
 async function settle(page: Page, ms = 600): Promise<void> {

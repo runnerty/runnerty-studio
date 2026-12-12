@@ -144,11 +144,10 @@ Releases: [CHANGELOG.md](CHANGELOG.md), and the checklist to publish in [docs/re
 3. **Schedules and runs (done)** — day/week/month views computed by the engine, the durable registry (firings,
    missed, interrupted, recover, backfill), run history and options, watching a running instance.
 4. **Tests (done)** — run `runnerty test`, each case on the graph, test files written with forms, coverage.
-5. **Polish**
-   - Light theme and accessibility: in progress.
-   - Keyboard and screen readers: what was checked is in [docs/accessibility.md](docs/accessibility.md).
-   - Docs and release preparation: done.
-   - Published to npm: no.
+5. **Polish (done)** — light theme, accessibility ([docs/accessibility.md](docs/accessibility.md)), English and
+   Spanish, the cascade of a block, docs and release preparation; for development: write-only secrets, input values
+   as a form, test connection, notifier and trigger pickers, packages outside the official list, the webhook wizard.
+   Published to npm: not yet.
 
 What the engine does not expose today, and what the Studio does meanwhile: [docs/engine-proposals.md](docs/engine-proposals.md).
 
