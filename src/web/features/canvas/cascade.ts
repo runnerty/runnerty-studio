@@ -267,6 +267,12 @@ function walk(origin: string, next: (key: string) => Step[]): { depth: Map<strin
 /** How long the light takes along one link, and the longest the whole cascade may take (ms). */
 export const CASCADE_TRAVEL_MS = 700;
 export const CASCADE_TOTAL_MS = 2400;
+/**
+ * The cascade repeats while its block is selected: every link sends its light again each cycle. The cycle leaves a
+ * pause after the deepest light (`--rs-cascade-cycle` in styles/canvas.css, whose keyframes travel in its first
+ * fifth: CASCADE_TRAVEL_MS / CASCADE_CYCLE_MS).
+ */
+export const CASCADE_CYCLE_MS = 3500;
 const STEP_MAX_MS = 420;
 
 /**

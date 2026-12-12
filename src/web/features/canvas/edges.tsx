@@ -226,11 +226,11 @@ export function ChainEdgeView({
       {data.flowing && <path d={path} className="rs-edge-flow" aria-hidden="true" />}
       {cascade?.direction === 'down' && (
         <path
-          // (a new selection mounts it again: its light plays again)
+          // (a new selection mounts it again: its light starts again from the selected block)
           key={cascade.run}
           d={path}
           pathLength={1}
-          className="rs-cascade-spark"
+          className="rs-cascade-spark rs-cascade-loop"
           data-tone={cascade.tone}
           style={{ '--rs-cascade-delay': `${cascade.delay}ms`, strokeWidth: width + 1.25 } as CSSProperties}
           aria-hidden="true"

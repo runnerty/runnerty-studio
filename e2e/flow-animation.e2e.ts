@@ -41,7 +41,7 @@ async function expectCascadeOfGetPending(page: Page): Promise<void> {
   await expect(edge(page, 'start:@start->GET_PENDING')).toHaveAttribute('data-cascade', 'up');
 }
 
-test('selecting a block marks what it sets in motion and what it waits for, and plays its light once', async ({
+test('selecting a block marks what it sets in motion and what it waits for, and its light flows while it is selected', async ({
   page,
   studio
 }) => {
@@ -63,8 +63,13 @@ test('selecting a block marks what it sets in motion and what it waits for, and 
   expect(await delay(edge(page, 'dependency:REPORT->RECORD_RUN').locator('.rs-cascade-spark'))).toBeGreaterThan(
     await delay(edge(page, 'rows:GET_PENDING->PER_ORDER').locator('.rs-cascade-spark'))
   );
-  expect(await canvasAnimations(page)).toEqual(expect.arrayContaining(['rs-cascade-spark']));
-  // Once: after it, nothing of the canvas is animating any more.
+  expect(await canvasAnimations(page)).toEqual(expect.arrayContaining(['rs-cascade-spark-loop']));
+  // It does not stop while the block is selected: a whole cycle later the light is still running.
+  await page.waitForTimeout(4_000);
+  expect(await canvasAnimations(page)).toEqual(expect.arrayContaining(['rs-cascade-spark-loop']));
+  // Without a selection, nothing of the canvas is animating any more.
+  await page.keyboard.press('Escape');
+  await expect(canvas(page)).not.toHaveAttribute('data-cascade');
   await expect.poll(() => canvasAnimations(page), { timeout: 3_000 }).toEqual([]);
 
   // The links outside the cascade recede; the blocks outside it keep their text as it was.
@@ -141,7 +146,7 @@ test('selecting with the keyboard shows the same cascade', async ({ page, studio
   await page.keyboard.press('ArrowRight');
   await expect(block(page, 'GET_PENDING')).toBeFocused();
   await expectCascadeOfGetPending(page);
-  expect(await canvasAnimations(page)).toEqual(expect.arrayContaining(['rs-cascade-spark']));
+  expect(await canvasAnimations(page)).toEqual(expect.arrayContaining(['rs-cascade-spark-loop']));
 });
 
 /** A chain of 150 processes: 15 layers of 10, each waiting for one or two of the layer before. */

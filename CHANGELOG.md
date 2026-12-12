@@ -108,8 +108,9 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   are projects of their own (with their own `package.json` or `.git`), and on exit it leaves its file watchers to
   the system: closing thousands of them one by one blocked Node for half a minute, and a second Ctrl+C with it.
 - **The Runnerty logo.** The sidebar and the browser tab show the Runnerty hexagon instead of a blue "R".
-- **The cascade of a block.** Selecting a block lights once, along its links, what it sets in motion and in which
-  order; what runs only if it fails is ringed in red. Still with reduced motion.
+- **The cascade of a block.** Selecting a block lights, along its links, what it sets in motion and in which order,
+  again and again while the block stays selected; what runs only if it fails is ringed in red. Still with reduced
+  motion.
 - **Keyboard and accessibility.** Every task works with the keyboard: on the canvas the arrow keys follow the graph,
   Enter opens the inspector and Escape comes back, Shift+F10 opens the actions, `A` adds a process after a block and
   `L` links it without dragging; `?` lists the shortcuts. Blocks and links describe themselves to screen readers
