@@ -251,14 +251,16 @@ function shortName(fileId: string): string {
 
 export const useDocuments = create<DocumentsState>((set, get) => {
   function scheduleValidation(delay = VALIDATE_DEBOUNCE_MS): void {
+    // Invalidate the previous answer immediately, including during the debounce window.
+    validateSeq++;
+    validateAbort?.abort();
     if (validateTimer) clearTimeout(validateTimer);
     validateTimer = setTimeout(runValidation, delay);
   }
 
   async function runValidation(): Promise<void> {
     validateTimer = null;
-    const seq = ++validateSeq;
-    validateAbort?.abort();
+    const seq = validateSeq;
     const abort = new AbortController();
     validateAbort = abort;
     const payload = currentDraftSet(get());
@@ -267,13 +269,16 @@ export const useDocuments = create<DocumentsState>((set, get) => {
     try {
       const result = await api.validate(payload.removed.length ? payload : { drafts: payload.drafts }, abort.signal);
       if (seq !== validateSeq) return; // a newer validation is on its way: this answer is stale
+      if (result.error) {
+        set(state => ({ validation: { ...state.validation, status: 'failed', error: result.error } }));
+        return;
+      }
       set({
         validation: {
-          status: result.error ? 'failed' : 'ok',
+          status: 'ok',
           diagnostics: result.diagnostics,
           chains: result.chains,
           processes: result.processes,
-          error: result.error,
           ofDrafts
         }
       });
@@ -292,6 +297,7 @@ export const useDocuments = create<DocumentsState>((set, get) => {
       removed: f.removed,
       order: f.order,
       conflicts: f.conflicts,
+      saveReview: null,
       revision: s.revision + 1,
       diskRevision: diskChanged ? s.diskRevision + 1 : s.diskRevision,
       ...extra
@@ -374,6 +380,10 @@ export const useDocuments = create<DocumentsState>((set, get) => {
       }
       if (current.hash === doc.hash) {
         f.docs[doc.id] = doc; // same content (our own save): flags may still change
+        if (f.conflicts[doc.id]) {
+          delete f.conflicts[doc.id];
+          touched = true;
+        }
         continue;
       }
       touched = true;
@@ -481,23 +491,24 @@ export const useDocuments = create<DocumentsState>((set, get) => {
     if (result.ok) {
       const removedIds = result.removed ?? remove.map(r => r.id);
       const f = copyFiles(get());
+      const sentById = new Map(files.map(file => [file.id, file]));
+      const requestedRemovals = new Set(remove.map(file => file.id));
       for (const doc of result.files) {
-        const sent = files.find(x => x.id === doc.id);
-        const wasNew = !f.docs[doc.id];
+        const sent = sentById.get(doc.id);
+        // Read before replacing the base: undo can have restored the old disk text (no draft).
+        const editorText = currentText(f, doc.id);
         f.docs[doc.id] = doc;
         if (!f.order.includes(doc.id)) f.order.push(doc.id);
         delete f.conflicts[doc.id];
         delete f.created[doc.id];
-        const draft = f.drafts[doc.id];
-        // Drop the draft unless the user changed the file while saving.
-        if (draft === sent?.text || draft === doc.text) delete f.drafts[doc.id];
-        else if (wasNew && draft === undefined && sent) f.removed[doc.id] = true; // its creation was undone meanwhile
+        if (sent) writeText(f, doc.id, editorText === sent.text ? doc.text : (editorText ?? null), doc.kind);
       }
       for (const id of removedIds) {
         const doc = f.docs[id];
         if (!doc) continue;
-        // The removal was undone while saving: what the editor has becomes a new file.
-        const text = f.removed[id] ? undefined : (f.drafts[id] ?? doc.text);
+        // A plan edit can also drop a document without deleting it. Only recreate an undone removal.
+        const undone = !f.removed[id] && requestedRemovals.has(id);
+        const text = f.drafts[id] ?? (undone ? doc.text : undefined);
         delete f.docs[id];
         delete f.removed[id];
         delete f.conflicts[id];
@@ -523,17 +534,17 @@ export const useDocuments = create<DocumentsState>((set, get) => {
         true
       );
       const createdCount = files.filter(x => x.baseHash === null).length;
-      const total = files.length + removedIds.length;
+      const total = files.length + remove.length;
       const details = [
         createdCount ? t('saved.created', { count: createdCount }) : '',
-        removedIds.length ? t('saved.removed', { count: removedIds.length }) : ''
+        remove.length ? t('saved.removed', { count: remove.length }) : ''
       ].filter(Boolean);
       toast({
         title:
           total === 1
             ? files.length
               ? t('saved.file', { file: shortName(files[0].id) })
-              : t('saved.removedFile', { file: shortName(removedIds[0]) })
+              : t('saved.removedFile', { file: shortName(remove[0].id) })
             : t('saved.files', { count: total }),
         description: details.length && total > 1 ? details.join(', ') : undefined,
         tone: 'success'
@@ -544,10 +555,16 @@ export const useDocuments = create<DocumentsState>((set, get) => {
     }
 
     if (result.reason === 'validation') {
+      if (get().revision !== state.revision) {
+        set({ saving: false });
+        flushQueuedEvents();
+        toast({ title: t('saveError.title'), description: t('saveError.edited'), tone: 'warning' });
+        return 'blocked';
+      }
       set(s => ({
         saving: false,
         saveReview: { newErrors: result.newErrors },
-        validation: { ...s.validation, status: 'ok', diagnostics: result.diagnostics, ofDrafts: true }
+        validation: { ...s.validation, status: 'ok', diagnostics: result.diagnostics, error: undefined, ofDrafts: true }
       }));
       flushQueuedEvents();
       return 'validation';
@@ -557,8 +574,12 @@ export const useDocuments = create<DocumentsState>((set, get) => {
       let disk: FileDoc[] = [];
       try {
         disk = (await api.documents()).files;
-      } catch {
-        // keep going: the conflict state is still right, the disk text arrives with the next event
+      } catch (error) {
+        // A failed read is not a deletion. Never offer to discard a draft against an unknown base.
+        set({ saving: false });
+        flushQueuedEvents();
+        toast({ title: t('saveError.title'), description: errorMessage(error), tone: 'error' });
+        return 'error';
       }
       const f = copyFiles(get());
       let real = 0;
@@ -584,9 +605,17 @@ export const useDocuments = create<DocumentsState>((set, get) => {
         }
         real++;
       }
-      commitFiles(f, { saving: false }, adopted);
+      const edited = get().revision !== state.revision;
+      const settled = settle(
+        f,
+        result.conflicts.map(c => c.id)
+      );
+      commitFiles(f, { saving: false }, adopted || settled);
+      if (adopted || settled) scheduleValidation(0);
       if (!real) {
+        const revision = get().revision;
         flushQueuedEvents();
+        if (edited || get().revision !== revision) return 'blocked';
         return doSave(force); // only removals of files that were gone already: save the rest
       }
       toast({
@@ -643,6 +672,7 @@ export const useDocuments = create<DocumentsState>((set, get) => {
           created: {},
           removed: {},
           conflicts: {},
+          saveReview: null,
           revision: s.revision + 1,
           diskRevision: s.diskRevision + 1
         }));
@@ -715,7 +745,7 @@ export const useDocuments = create<DocumentsState>((set, get) => {
     },
 
     save: options => doSave(Boolean(options?.force)),
-    confirmSaveAnyway: () => doSave(true),
+    confirmSaveAnyway: () => (get().saveReview ? doSave(true) : Promise.resolve('blocked')),
     dismissSaveReview: () => set({ saveReview: null }),
 
     loadDiskVersion(fileId) {
@@ -776,10 +806,10 @@ export const useDocuments = create<DocumentsState>((set, get) => {
       try {
         const { files } = await api.documents();
         const { docs, conflicts } = get();
-        const changed = files.filter(f => docs[f.id]?.hash !== f.hash);
-        const removed = Object.keys(docs).filter(id => !files.some(f => f.id === id));
-        for (const [id, c] of Object.entries(conflicts))
-          if (c.kind === 'created' && !files.some(f => f.id === id)) removed.push(id);
+        const ids = new Set(files.map(f => f.id));
+        const changed = files.filter(f => docs[f.id]?.hash !== f.hash || conflicts[f.id]);
+        const removed = Object.keys(docs).filter(id => !ids.has(id));
+        for (const [id, c] of Object.entries(conflicts)) if (c.kind === 'created' && !ids.has(id)) removed.push(id);
         get().handleFiles(changed, removed);
       } catch {
         // the next reconnection tries again

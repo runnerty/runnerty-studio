@@ -261,6 +261,8 @@ export default {
   'dialog.conflict':
     'No se ha guardado: un fichero cambió en el disco. Resuelve el conflicto y vuelve a ejecutar. No se ha ejecutado nada.',
   'dialog.notSaved': 'No se ha guardado, así que no se ha ejecutado nada.',
+  'dialog.editedDuringSave':
+    'El borrador cambió durante el guardado. Revisa los cambios pendientes antes de ejecutar la cadena.',
   'dialog.didNotStart': 'La ejecución no se inició: {error}',
   'parse.json': 'JSON no válido: {error}',
   'parse.values': 'Los valores personalizados deben ser un objeto JSON: { "nombre": valor }.',

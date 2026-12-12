@@ -305,7 +305,21 @@ test.describe('the webhook wizard in Spanish', () => {
     await check('valores');
     await dialog.getByRole('button', { name: 'Siguiente' }).click();
     await check('revisión');
-    await dialog.getByRole('button', { name: 'Añadir webhook' }).click();
+    // Hold the response so axe checks the loading state even on a fast machine.
+    const reads = Promise.withResolvers<void>();
+    await page.route('**/api/chains/WEBHOOK_NEW_ORDER/reads', async route => {
+      await reads.promise;
+      await route.continue();
+    });
+    const loading = dialog.getByRole('status', { name: 'Leyendo qué lee la cadena' });
+    try {
+      await dialog.getByRole('button', { name: 'Añadir webhook' }).click();
+      await expect(loading).toBeVisible();
+      await check('cargando valores');
+    } finally {
+      reads.resolve();
+    }
+    await expect(loading).toBeHidden();
     await expect(dialog.locator('pre').filter({ hasText: 'curl' })).toContainText('$HOOKS_APIKEY');
     await check('llamada');
     expect(leftovers).toEqual([]);

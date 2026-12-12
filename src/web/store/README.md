@@ -64,13 +64,14 @@ eol }` for `applyEdits` (a new file takes the plan's).
 `save({ force? }): Promise<SaveOutcome>` — one `POST /api/save` with `files` (modified with their `baseHash`, new
 with `baseHash: null`) and `remove` (`{ id, baseHash }`). Refuses (`blocked`) while a pending file has a conflict.
 
-- `saved` → returned docs replace/add, removed docs go, drafts dropped (kept if changed during the save; a
-  creation undone meanwhile becomes a removal, a removal undone meanwhile becomes a new file). Toast `Saved x` /
-  `Removed x` / `Saved N files` (+ `N created, N removed`).
+- `saved` → returned docs become the new base. Edits and undo during a save stay pending, even when undo restores
+  the previous disk text. Undoing a creation queues a removal. Undoing a removal queues a creation. A chain that
+  simply left the plan drops out of the editor and does not count as a file deletion.
 - `validation` → `saveReview` set (the app shows _Keep editing_ / _Save anyway_ and the files to write, create and
-  remove). `confirmSaveAnyway()` = `save({ force: true })`; `dismissSaveReview()`.
+  remove). `confirmSaveAnyway()` forces the save only while that review is current. Edits, disk changes and
+  `dismissSaveReview()` invalidate it. If the draft changed during validation, the save returns `blocked`.
 - `conflict` → disk versions fetched, `conflicts` set, nothing written. A removed file already gone from disk is
-  adopted silently and the rest saved again.
+  adopted silently and the rest saved again if unchanged. A failed refresh returns `error` and keeps the drafts.
 - `failed` → error toast saying whether the project was restored.
 
 ## Conflicts
@@ -94,6 +95,7 @@ the TopBar's unsaved popover lists every conflict.
 - A path created on disk where the editor has a new file → `created` (adopted silently when the texts are equal;
   the conflict goes if the file goes away again).
 - A file the editor marked removed: removed on disk → adopted silently; changed on disk → `removed`.
+- If the disk returns to the original hash, the conflict clears and the editor keeps the pending change.
 
 `resync()` — after the event stream reconnects: refetch documents and feed the differences to `handleFiles`.
 `validateNow()`, `load()` (drafts, new files and removals are lost).

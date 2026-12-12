@@ -19,7 +19,7 @@ import { create } from 'zustand';
 import type { RunRequest } from '../../../../shared/api.ts';
 import { errorMessage } from '../../../client/client.ts';
 import { useProject } from '../../../client/queries.ts';
-import { useDocuments, useDirtyCount } from '../../../store/documents.ts';
+import { hasUnsavedChanges, useDocuments, useDirtyCount } from '../../../store/documents.ts';
 import { Badge, Button, Dialog, Field, Input, SegmentedControl, Select, Skeleton, cn } from '../../../ui/index.ts';
 import { announce } from '../../../ui/announce.tsx';
 import { useT } from '../../../i18n/index.ts';
@@ -535,11 +535,13 @@ function CallStep({
 
   const tryIt = async (saveFirst: boolean) => {
     if (!body) return;
+    const wizard = useWebhookWizard.getState();
     setError(null);
     if (saveFirst) {
       setBusy('save');
       const outcome = await useDocuments.getState().save();
-      if (outcome !== 'saved' && outcome !== 'nothing') {
+      if (useWebhookWizard.getState() !== wizard) return;
+      if ((outcome !== 'saved' && outcome !== 'nothing') || hasUnsavedChanges()) {
         setBusy(null);
         setError(t('webhook.try.notSaved'));
         return;
@@ -550,6 +552,7 @@ function CallStep({
       const values = valuesOfRequest(body, method);
       const run: RunRequest = { chain: chainId, ...(Object.keys(values).length ? { customValues: values } : {}) };
       const snapshot = await useRunStore.getState().start(run);
+      if (useWebhookWizard.getState() !== wizard) return;
       const store = useRunStore.getState();
       store.show(chainId, null);
       store.setHidden(chainId, false);

@@ -13,6 +13,7 @@ export default {
     other: '{files} changed on disk while you edited them.'
   },
   'saveError.title': 'Could not save',
+  'saveError.edited': 'The draft changed during validation. Save again to check the latest changes.',
   'saved.file': 'Saved {file}',
   'saved.removedFile': 'Removed {file}',
   'saved.files': { one: 'Saved {count} file', other: 'Saved {count} files' },

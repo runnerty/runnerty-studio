@@ -274,6 +274,44 @@ test('5. undo and redo', async ({ page, studio }) => {
   expect(readProjectFile(studio.dir, RETRIES_FILE)).toBe(original);
 });
 
+test('cancelling Save and run while saving finishes the save without starting a run', async ({ page, studio }) => {
+  const chain = 'RETRIES_AND_TIMEOUTS';
+  await openChain(page, studio, chain);
+  await setJsonText(page, chain, fixtureFile(RETRIES_FILE).replace('echo closed', 'echo edited'));
+  await expectUnsaved(page);
+
+  const save = Promise.withResolvers<void>();
+  await page.route('**/api/save', async route => {
+    await save.promise;
+    await route.continue();
+  });
+  let runs = 0;
+  await page.route('**/api/runs', route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    runs++;
+    return route.abort();
+  });
+  const open = page.getByRole('main').getByRole('button', { name: 'Run chain' }).first();
+  const dialog = page.getByRole('dialog', { name: `Run ${chain}` });
+  try {
+    await open.click();
+    const started = page.waitForRequest('**/api/save');
+    await dialog.getByRole('button', { name: 'Save and run' }).click();
+    await started;
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await open.click();
+    await expect(dialog).toBeVisible();
+  } finally {
+    save.resolve();
+  }
+  await expect(dialog.getByRole('button', { name: 'Run', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expectAllSaved(page);
+  expect(readProjectFile(studio.dir, RETRIES_FILE)).toContain('echo edited');
+  expect(runs).toBe(0);
+});
+
 test('6. save is refused when validate finds a new error, and can be fixed', async ({ page, studio }) => {
   const original = fixtureFile(RETRIES_FILE);
   const closeExec = '"exec": { "id": "shell_default", "command": "echo closed" }';

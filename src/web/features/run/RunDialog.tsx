@@ -13,7 +13,7 @@ import type { ProjectModel } from '../../../shared/model/index.ts';
 import { isObject } from '../../../shared/jsonedit.ts';
 import { ApiError, errorMessage, request } from '../../client/client.ts';
 import { queryClient, useProject } from '../../client/queries.ts';
-import { useDirtyCount, useDocuments } from '../../store/documents.ts';
+import { hasUnsavedChanges, useDirtyCount, useDocuments } from '../../store/documents.ts';
 import {
   Badge,
   Button,
@@ -387,10 +387,13 @@ function RunDialog({ chainId }: { chainId: string }) {
 
   const run = async (saveFirst: boolean) => {
     if (!ready) return;
+    const dialog = useRunDialog.getState();
     setError(null);
     if (saveFirst) {
       setBusy('save');
       const outcome = await useDocuments.getState().save();
+      // Closing or reopening the dialog cancels the pending run, even if the save succeeds.
+      if (useRunDialog.getState() !== dialog) return;
       if (outcome === 'validation') {
         // The store's own review dialog takes over; nothing was run.
         setBusy(null);
@@ -400,7 +403,12 @@ function RunDialog({ chainId }: { chainId: string }) {
       }
       if (outcome !== 'saved' && outcome !== 'nothing') {
         setBusy(null);
-        setError(outcome === 'conflict' || outcome === 'blocked' ? t('dialog.conflict') : t('dialog.notSaved'));
+        setError(outcome === 'conflict' ? t('dialog.conflict') : t('dialog.notSaved'));
+        return;
+      }
+      if (hasUnsavedChanges()) {
+        setBusy(null);
+        setError(t('dialog.editedDuringSave'));
         return;
       }
     }
@@ -412,6 +420,7 @@ function RunDialog({ chainId }: { chainId: string }) {
         ...(parsed.ok && parsed.value ? { customValues: parsed.value } : {})
       };
       const snapshot = await useRunStore.getState().start(body);
+      if (useRunDialog.getState() !== dialog) return;
       const store = useRunStore.getState();
       store.show(chainId, null);
       store.setHidden(chainId, false);

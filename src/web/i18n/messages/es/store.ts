@@ -22,6 +22,7 @@ export default {
     other: '{files} han cambiado en disco mientras los editabas.'
   },
   'saveError.title': 'No se ha podido guardar',
+  'saveError.edited': 'El borrador cambió durante la validación. Vuelve a guardar para comprobar los últimos cambios.',
   'saved.file': '{file} guardado',
   'saved.removedFile': '{file} eliminado',
   'saved.files': {

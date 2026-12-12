@@ -248,6 +248,41 @@ describe('the editor view of new and removed files', () => {
   });
 });
 
+describe('live validation', () => {
+  it('ignores a stale result even while the next validation is debounced', async () => {
+    const { api } = await import('../../src/web/client/client.ts');
+    const response = Promise.withResolvers<Awaited<ReturnType<typeof api.validate>>>();
+    let signal: AbortSignal | undefined;
+    vi.mocked(api.validate).mockImplementationOnce((_request, abort) => {
+      signal = abort;
+      return response.promise;
+    });
+    store().validateNow();
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    store().applyChange('chains/a.json', A + ' ', opts);
+    expect(signal?.aborted).toBe(true);
+    response.resolve({ diagnostics: [], chains: 99, processes: 87 });
+    await response.promise;
+    expect(store().validation.chains).not.toBe(99);
+  });
+
+  it('keeps the previous diagnostics and counts when the CLI fails', async () => {
+    const { api } = await import('../../src/web/client/client.ts');
+    const last = {
+      diagnostics: [{ level: 'error' as const, code: 'missing', message: 'Missing' }],
+      chains: 2,
+      processes: 3
+    };
+    vi.mocked(api.validate).mockResolvedValueOnce(last);
+    store().validateNow();
+    await vi.waitFor(() => expect(store().validation.status).toBe('ok'));
+    vi.mocked(api.validate).mockResolvedValueOnce({ diagnostics: [], chains: 0, processes: 0, error: 'Timeout' });
+    store().validateNow();
+    await vi.waitFor(() => expect(store().validation.status).toBe('failed'));
+    expect(store().validation).toMatchObject({ ...last, error: 'Timeout' });
+  });
+});
+
 describe('revert', () => {
   it('a modified file loses its draft, a new file is dropped, a removed file comes back', () => {
     mixedChange();
@@ -264,6 +299,74 @@ describe('revert', () => {
 });
 
 describe('save', () => {
+  it('keeps an undo during a save, including a return to the original disk text', async () => {
+    mixedChange();
+    const saved = doc('plan.json', 'plan', PLAN.replace('chains/b.json', 'chains/c.json'));
+    server.saveResult = {
+      ok: true,
+      files: [saved, doc('chains/c.json', 'chain', C)],
+      removed: ['chains/b.json'],
+      diagnostics: []
+    };
+    const saving = store().save();
+    store().undo();
+    store().handleFiles(server.saveResult.files, ['chains/b.json']);
+    expect(await saving).toBe('saved');
+    expect(store().docs['plan.json']).toEqual(saved);
+    expect(currentDraftSet()).toEqual({
+      drafts: [
+        { id: 'plan.json', text: PLAN },
+        { id: 'chains/b.json', text: B }
+      ],
+      removed: ['chains/c.json']
+    });
+    store().redo();
+    expect(pendingFiles(store())).toEqual([]);
+  });
+
+  it('drops a clean chain when a plan edit stops referencing it without deleting the file', async () => {
+    const plan = '{ "chains": [{ "chain_path": "chains/a.json" }] }';
+    store().applyChange('plan.json', plan, opts);
+    server.saveResult = {
+      ok: true,
+      files: [doc('plan.json', 'plan', plan)],
+      removed: ['chains/b.json'],
+      diagnostics: []
+    };
+    await store().save();
+    expect(fileState(store(), 'chains/b.json')).toBeUndefined();
+    expect(pendingFiles(store())).toEqual([]);
+    expect(server.toasts.at(-1)?.title).toBe('Saved plan.json');
+  });
+
+  it('keeps the draft and its base if the conflict refresh fails', async () => {
+    const { api } = await import('../../src/web/client/client.ts');
+    const id = 'chains/a.json';
+    store().applyChange(id, A + ' ', opts);
+    server.saveResult = { ok: false, reason: 'conflict', conflicts: [{ id, diskHash: 'changed' }] };
+    vi.mocked(api.documents).mockRejectedValueOnce(new Error('Offline'));
+    expect(await store().save()).toBe('error');
+    expect(store().saving).toBe(false);
+    expect(store().conflicts).toEqual({});
+    expect(store().docs[id].text).toBe(A);
+    expect(currentText(store(), id)).toBe(A + ' ');
+  });
+
+  it('does not force a different revision after a validation response', async () => {
+    store().applyChange('chains/a.json', A + ' ', opts);
+    server.saveResult = { ok: false, reason: 'validation', newErrors: [], diagnostics: [] };
+    const saving = store().save();
+    store().applyChange('chains/b.json', B + ' ', opts);
+    await saving;
+    expect(store().saveReview).toBeNull();
+    expect(await store().save()).toBe('validation');
+    expect(store().saveReview).not.toBeNull();
+    store().undo();
+    expect(store().saveReview).toBeNull();
+    expect(await store().confirmSaveAnyway()).toBe('blocked');
+    expect(server.saves).toHaveLength(2);
+  });
+
   it('sends one request with modified, new (baseHash null) and removed files; ok applies it', async () => {
     mixedChange();
     const planText = PLAN.replace('chains/b.json', 'chains/c.json');
@@ -390,6 +493,19 @@ describe('save', () => {
 });
 
 describe('external changes (files events)', () => {
+  it('clears a conflict when the disk returns to the base, also after reconnecting', async () => {
+    store().applyChange('chains/a.json', A + ' ', opts);
+    store().applyChanges([{ fileId: 'chains/b.json', text: null }], opts);
+    store().handleFiles([doc('chains/b.json', 'chain', B + ' ')], ['chains/a.json']);
+    expect(Object.keys(store().conflicts)).toHaveLength(2);
+    store().handleFiles([doc('chains/b.json', 'chain', B)], []);
+    expect(store().conflicts['chains/b.json']).toBeUndefined();
+    await store().resync();
+    expect(store().conflicts).toEqual({});
+    expect(currentText(store(), 'chains/a.json')).toBe(A + ' ');
+    expect(fileState(store(), 'chains/b.json')).toBe('removed');
+  });
+
   it('a file created on disk where the editor has a new file: conflict (or adopted when equal)', () => {
     store().applyChanges([{ fileId: 'chains/c.json', text: C, kind: 'chain' }], opts);
     store().handleFiles([doc('chains/c.json', 'chain', '{}\n')], []);

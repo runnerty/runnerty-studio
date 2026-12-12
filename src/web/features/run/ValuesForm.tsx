@@ -275,7 +275,7 @@ export function CustomValuesEditor({
       ) : (
         <>
           {reads.isPending ? (
-            <div className="flex flex-col gap-1.5" aria-busy="true" aria-label={t('values.reading')}>
+            <div className="flex flex-col gap-1.5" role="status" aria-busy="true" aria-label={t('values.reading')}>
               <Skeleton className="h-7" />
               <Skeleton className="h-7" />
             </div>

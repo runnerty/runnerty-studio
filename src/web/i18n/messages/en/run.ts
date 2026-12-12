@@ -262,6 +262,7 @@ export default {
   'dialog.notRun.description': 'Saving needs your review first. Run the chain again once it is saved.',
   'dialog.conflict': 'Not saved: a file changed on disk. Resolve the conflict, then run again. Nothing was run.',
   'dialog.notSaved': 'Not saved, so nothing was run.',
+  'dialog.editedDuringSave': 'The draft changed while saving. Review the pending changes before running the chain.',
   'dialog.didNotStart': 'The run did not start: {error}',
   'parse.json': 'Not valid JSON: {error}',
   'parse.values': 'Custom values must be a JSON object: { "name": value }.',
