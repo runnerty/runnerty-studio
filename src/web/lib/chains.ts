@@ -186,12 +186,3 @@ export function ownerChain(engineChainId: string, known: Set<string>): string {
   if (cut > 0 && known.has(engineChainId.slice(0, cut))) return engineChainId.slice(0, cut);
   return engineChainId;
 }
-
-/** A short word for how a chain starts, for narrow places (the sidebar). */
-export function startWord(chain: ChainInfo): string {
-  if (chain.triggers.some(t => t.kind === 'schedule')) return 'cron';
-  if (chain.triggers.some(t => t.kind === 'server')) return 'hook';
-  if (chain.dependsChains.length) return 'after';
-  if (chain.triggers.length) return 'trigger';
-  return 'manual';
-}

@@ -93,6 +93,8 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   keep a line icon of what they do. The logos are trademarks of their owners.
 - **A sidebar that hides.** The button at the left of the top bar, ⌘B (Ctrl+B) or the command palette hide the
   sidebar and give its width to the page; the choice is kept in the browser.
+- **How a chain starts, at a glance.** In the sidebar each chain has an icon for how it starts (a schedule, a
+  webhook, another chain, a trigger, on demand) and a tooltip that says it in full.
 - **The cascade of a block.** Selecting a block lights once, along its links, what it sets in motion and in which
   order; what runs only if it fails is ringed in red. Still with reduced motion.
 - **Keyboard and accessibility.** Every task works with the keyboard: on the canvas the arrow keys follow the graph,

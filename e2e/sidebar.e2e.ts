@@ -70,3 +70,29 @@ test('hiding with the focus inside the sidebar moves it to the toggle', async ({
   await expect(sidebar(page)).toHaveCount(0);
   await expect(toggle(page)).toBeFocused();
 });
+
+test('each chain of the sidebar shows how it starts as an icon that says it', async ({ page, studio }) => {
+  await openApp(page, studio);
+  const link = (chain: string) => sidebar(page).getByRole('link', { name: new RegExp(`^${chain}\\b`) });
+
+  await expect(link('ORDERS_PIPELINE').getByRole('img')).toHaveAccessibleName(
+    'Runs on a schedule: schedule */10 * * * * (Europe/Madrid)'
+  );
+  await expect(link('WEBHOOK_NEW_ORDER').getByRole('img')).toHaveAccessibleName(/^Starts with an HTTP request/);
+  await expect(link('DEMO_RESET').getByRole('img')).toHaveAccessibleName(/^On demand/);
+  // The words of before are gone.
+  await expect(link('ORDERS_PIPELINE')).not.toContainText('cron');
+  await expect(link('DEMO_RESET')).not.toContainText('manual');
+
+  // The description on hover; the actions button shows beside the icon, not over it.
+  const icon = link('ORDERS_PIPELINE').getByRole('img');
+  await icon.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Runs on a schedule');
+  const actions = sidebar(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: /^ORDERS_PIPELINE\b/ }) })
+    .getByRole('button');
+  await expect(actions).toBeVisible();
+  const [iconBox, actionsBox] = [await icon.boundingBox(), await actions.boundingBox()];
+  expect(actionsBox!.x + actionsBox!.width).toBeLessThanOrEqual(iconBox!.x);
+});

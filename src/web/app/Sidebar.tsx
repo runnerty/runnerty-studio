@@ -54,7 +54,8 @@ import { languageSettingLabel, useLanguageSetting } from '../lib/language.ts';
 import type { LanguageSetting } from '../lib/language.ts';
 import { SIDEBAR_ID, useSidebar } from '../lib/sidebar.ts';
 import { useFailedCount } from '../features/tests/index.ts';
-import { LANGUAGE_CODES, useT } from '../i18n/index.ts';
+import { LANGUAGE_CODES, startLineText, useT } from '../i18n/index.ts';
+import { StartIcon } from '../features/chains/ChainsTable.tsx';
 
 function NavItem({
   href,
@@ -219,13 +220,14 @@ function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
   ]
     .filter(Boolean)
     .join(', ');
+  const startTitle = t(`chainList.start.${item.primaryStart}`);
+  const startLines = item.starts.map(start => startLineText(start.text));
   return (
     <li className="group/item relative">
       <ChainContextMenu chainId={chain.id}>
         <a
           href={paths.chain(chain.id)}
           aria-current={active ? 'page' : undefined}
-          title={chain.name ? `${chain.id} — ${chain.name}` : chain.id}
           className={cn(
             'group flex h-[30px] items-center gap-2.5 rounded-control px-2.5 text-[12.5px] transition-colors',
             active ? 'bg-pill font-medium text-on-light' : 'text-fg-2 hover:bg-tile hover:text-fg'
@@ -241,9 +243,19 @@ function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
               )}
             />
           </span>
-          <span className="min-w-0 flex-1 truncate">{chain.id}</span>
+          <span
+            // The actions button shows over the end of the name (hover, focus, its menu open): the name makes room.
+            className={cn(
+              'min-w-0 flex-1 truncate',
+              state !== 'new' &&
+                'group-hover/item:pr-6 group-focus-within/item:pr-6 group-has-[[data-state=open]]/item:pr-6'
+            )}
+            title={chain.name ? `${chain.id} — ${chain.name}` : chain.id}
+          >
+            {chain.id}
+          </span>
           {label && <span className="sr-only">({label})</span>}
-          {state === 'new' ? (
+          {state === 'new' && (
             <span
               aria-hidden="true"
               className={cn(
@@ -253,21 +265,29 @@ function ChainLink({ item, active }: { item: ChainListItem; active: boolean }) {
             >
               {t('chainList.new')}
             </span>
-          ) : (
-            <span
-              className={cn(
-                'text-2xs group-hover/item:invisible group-focus-within/item:invisible',
-                active ? 'text-on-light/70' : 'text-fg-3'
-              )}
-            >
-              {item.start}
-            </span>
           )}
+          <Tooltip
+            side="right"
+            content={
+              <span className="flex flex-col gap-0.5">
+                <span>{startTitle}</span>
+                {startLines.map((line, index) => (
+                  <span key={index} className="font-mono font-normal text-fg-2">
+                    {line}
+                  </span>
+                ))}
+              </span>
+            }
+          >
+            <span role="img" aria-label={[startTitle, ...startLines].join(': ')} className="flex shrink-0">
+              <StartIcon kind={item.primaryStart} className={active ? 'text-on-light/70' : undefined} />
+            </span>
+          </Tooltip>
         </a>
       </ChainContextMenu>
       <span
         className={cn(
-          'absolute right-1 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity',
+          'absolute right-7 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity',
           'group-hover/item:opacity-100 group-focus-within/item:opacity-100 has-[[data-state=open]]:opacity-100'
         )}
       >

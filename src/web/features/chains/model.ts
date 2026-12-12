@@ -1,7 +1,7 @@
 /** The chains of the project joined with what the server knows of them: one row per chain for tables. */
 import { useMemo } from 'react';
 import type { ExplainOccurrence, InspectedChain } from '../../../shared/api.ts';
-import { chainsOfText, startWord } from '../../lib/chains.ts';
+import { chainsOfText } from '../../lib/chains.ts';
 import type { ChainInfo } from '../../lib/chains.ts';
 import { useExplainMany, useInspect } from '../../client/queries.ts';
 import { useDocuments } from '../../store/documents.ts';
@@ -155,11 +155,15 @@ export function useAllChains(): ChainInfo[] {
   }, [fromFiles, project]);
 }
 
+const START_ORDER: StartKind[] = ['schedule', 'webhook', 'after', 'trigger'];
+
 /** One chain as the sidebar lists it. */
 export interface ChainListItem {
   chain: ChainInfo;
-  /** `cron`, `hook`, `after`, `trigger`, `manual`. */
-  start: string;
+  /** How it starts, from its file (one line per way; none: on demand). */
+  starts: StartLine[];
+  /** The way shown when there is room for one: a schedule first, then a webhook, another chain, any trigger. */
+  primaryStart: StartKind;
   fileState: Exclude<FileState, 'removed'>;
   namespace?: string;
   problems?: ProblemCount;
@@ -174,14 +178,18 @@ export function useChainList(): ChainListItem[] {
   const namespaces = useNamespaces();
   return useMemo(
     () =>
-      chains.map(chain => ({
-        chain,
-        start: startWord(chain),
-        fileState:
-          created[chain.fileId] !== undefined ? 'new' : drafts[chain.fileId] !== undefined ? 'modified' : 'clean',
-        namespace: namespaces.get(chain.id),
-        problems: problems.get(chain.id)
-      })),
+      chains.map(chain => {
+        const starts = startsFromFile(chain);
+        return {
+          chain,
+          starts,
+          primaryStart: START_ORDER.find(kind => starts.some(start => start.kind === kind)) ?? 'manual',
+          fileState:
+            created[chain.fileId] !== undefined ? 'new' : drafts[chain.fileId] !== undefined ? 'modified' : 'clean',
+          namespace: namespaces.get(chain.id),
+          problems: problems.get(chain.id)
+        };
+      }),
     [chains, problems, drafts, created, namespaces]
   );
 }
