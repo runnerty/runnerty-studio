@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import type { ProjectContext } from './server/context.ts';
 import { createStudioServer } from './server/index.ts';
 import { locateProject, StartError, STUDIO_VERSION } from './server/project.ts';
+import { isBadPort } from './shared/bad-ports.ts';
 import type { RunService } from './server/runs/service.ts';
 
 const HELP = `Usage: runnerty-studio [dir] [options]
@@ -62,6 +63,10 @@ function parse(argv: string[]): Args | 'help' | 'version' {
   if (values.port !== undefined) {
     port = Number(values.port);
     if (!/^\d+$/.test(values.port) || port < 1 || port > 65535) throw new StartError(`Invalid port: ${values.port}`);
+    if (isBadPort(port))
+      throw new StartError(
+        `Port ${port} is one that browsers refuse to open (Chrome says ERR_UNSAFE_PORT): choose another, such as 4400.`
+      );
   }
   const catalog = values.catalog;
   if (catalog !== undefined) {

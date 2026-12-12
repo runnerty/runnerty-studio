@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { isBadPort } from '../../src/shared/bad-ports.ts';
 
 export const REPO = path.resolve(import.meta.dirname, '..', '..');
 export const FIXTURE = path.join(REPO, 'test', 'fixtures', 'demo');
@@ -55,7 +56,7 @@ export function portRange(variable: string): [number, number] | undefined {
 }
 
 /**
- * A free port in 4600–5599 (the ones below are for other Studios of the machine), or in the range of
+ * A free port in 4600–5599 (the ones below are for other Studios of the machine; never a port browsers block), or in the range of
  * `STUDIO_E2E_PORTS` / `E2E_PORT_RANGE` (`4710-4719`) when suites run side by side and each keeps to its own.
  */
 export async function freePort(): Promise<number> {
@@ -66,6 +67,8 @@ export async function freePort(): Promise<number> {
     portRange('STUDIO_E2E_PORTS') ?? portRange('E2E_PORT_RANGE') ?? (base ? [base, base + 999] : [4600, 5599]);
   for (let i = 0; i < 200; i++) {
     const port = low + Math.floor(Math.random() * (high - low + 1));
+    // (never one that the browser refuses to open: 5060 and 5061 are in the default range)
+    if (isBadPort(port)) continue;
     if (await portIsFree(port)) return port;
   }
   throw new Error(`No free port in ${low}-${high}`);

@@ -39,6 +39,10 @@ describe('runnerty-studio CLI', () => {
     const http = cli(['--catalog', 'http://example.com/modules.json']);
     expect(http.status).toBe(2);
     expect(http.stderr).toContain('only an https URL or a local file');
+    // A port that browsers refuse to open: the Studio would start where no browser can reach it.
+    const blocked = cli(['--port=5060']);
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).toContain('browsers refuse to open');
     const version = cli(['-v']);
     expect(version.status).toBe(0);
     expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);

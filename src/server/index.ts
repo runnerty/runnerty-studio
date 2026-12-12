@@ -58,6 +58,7 @@ import { recoverInterruptedSaves, transactionalWrite, type Recovery, type TxHook
 import { draftSetOf, newErrors, Validator } from './validate.ts';
 import { ValueSetStore } from './value-sets.ts';
 import { ProjectWatcher } from './watch.ts';
+import { isBadPort } from '../shared/bad-ports.ts';
 
 export interface StudioServerOptions {
   project: ProjectContext;
@@ -122,9 +123,21 @@ function listen(server: ReturnType<typeof createServer>, port: number): Promise<
   });
 }
 
+/**
+ * Listens on `first`, or on the next free port after it; never on a port that browsers refuse to open (BAD_PORTS):
+ * those are skipped, and a port the system picks (`0`) that is one of them is given back for another.
+ */
 async function listenFrom(server: ReturnType<typeof createServer>, first: number): Promise<number> {
-  if (first === 0) return listen(server, 0);
+  if (first === 0) {
+    for (let attempt = 0; attempt < PORT_ATTEMPTS; attempt++) {
+      const port = await listen(server, 0);
+      if (!isBadPort(port)) return port;
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+    throw new Error('The system kept giving a port that browsers refuse to open.');
+  }
   for (let port = first; port < first + PORT_ATTEMPTS && port <= 65535; port++) {
+    if (isBadPort(port)) continue;
     try {
       return await listen(server, port);
     } catch (error) {

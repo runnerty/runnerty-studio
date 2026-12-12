@@ -104,6 +104,8 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   with the Studio in another language, _Translate_ in Problems and in the chain's problems panel shows them in that
   language: the browser translates on the computer (it downloads its model the first time), and quoted values,
   expressions, variables, ids and paths stay exactly as runnerty wrote them. Other browsers show no button.
+- **Never a port the browser refuses.** The Studio skips the ports browsers will not open (5060, 5061, 6000…, the
+  "bad ports" of the Fetch standard) when it looks for a free one, and `--port` refuses them with why.
 - **Ctrl+C stops at once, also in a large project.** The Studio no longer watches folders inside the project that
   are projects of their own (with their own `package.json` or `.git`), and on exit it leaves its file watchers to
   the system: closing thousands of them one by one blocked Node for half a minute, and a second Ctrl+C with it.
