@@ -60,6 +60,43 @@ function expectClean(): void {
 }
 
 describe('transactional save', () => {
+  for (const op of ['write', 'remove']) {
+    it(`preserves an external edit just before a ${op} and rolls back earlier changes`, async () => {
+      const [a, b] = plan();
+      const outside = 'changed while saving';
+      const result = await transactionalWrite(
+        root,
+        [a, op === 'write' ? b : { path: b.path, baseHash: b.baseHash!, remove: true }],
+        {
+          beforeRename: index => {
+            if (index === 1) writeFileSync(b.path, outside);
+          }
+        }
+      );
+      expect(result).toEqual({
+        ok: false,
+        reason: 'conflict',
+        conflicts: [{ path: b.path, diskHash: hashText(outside) }]
+      });
+      expect(state()).toEqual({ ...original(), 'b.json': outside });
+      expectClean();
+    });
+  }
+
+  it('does not overwrite a later external edit on rollback', async () => {
+    const result = await transactionalWrite(root, plan(), {
+      beforeRename: index => {
+        if (index !== 2) return;
+        writeFileSync(path.join(root, 'a.json'), 'external edit');
+        throw new Error('disk full');
+      }
+    });
+    expect(result).toMatchObject({ ok: false, reason: 'failed', restored: false });
+    expect(state()).toEqual({ ...original(), 'a.json': 'external edit' });
+    expect(await recoverInterruptedSaves(root)).toEqual({ restored: [], untouched: ['a.json'] });
+    expectClean();
+  });
+
   it('writes every file, keeps their modes and leaves no journal', async () => {
     const result = await transactionalWrite(root, plan());
     expect(result.ok).toBe(true);

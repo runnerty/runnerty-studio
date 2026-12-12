@@ -232,7 +232,7 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
       ...creates.map(item => ({ path: item.path, baseHash: null, text: item.text, mode: item.mode })),
       ...removes.map(item => ({ path: item.path, baseHash: item.baseHash, remove: true as const }))
     ];
-    const ids = new Map(entries.map((entry, index) => [entry.path, [...writes, ...creates, ...removes][index].id]));
+    const ids = new Map([...writes, ...creates, ...removes].map(item => [item.path, item.id]));
     const outcome = await watcher.exclusive(async () => {
       const result = await transactionalWrite(project.root, entries, options.txHooks);
       if (!result.ok) return { result };
@@ -240,17 +240,17 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
         refreshPlanPath(project);
       if (writes.some(item => item.kind === 'config')) void scheduler.refreshWatch();
       const now = await loadDocuments(project);
+      const byId = new Map(now.map(doc => [doc.id, doc]));
       const written = await Promise.all(
         [...writes, ...creates].map(
-          async item => now.find(doc => doc.id === item.id) ?? (await readFileDoc(project.root, item.path, item.kind))
+          async item => byId.get(item.id) ?? (await readFileDoc(project.root, item.path, item.kind))
         )
       );
       // A plan that names other chain files now: they are documents too; and the ones it no longer names (removed
       // or not) are gone from the documents.
-      const extra = now.filter(
-        doc => !written.some(item => item.id === doc.id) && !docs.some(item => item.id === doc.id)
-      );
-      const removed = docs.filter(doc => !now.some(item => item.id === doc.id)).map(doc => doc.id);
+      const knownIds = new Set([...docs, ...written].map(doc => doc.id));
+      const extra = now.filter(doc => !knownIds.has(doc.id));
+      const removed = docs.filter(doc => !byId.has(doc.id)).map(doc => doc.id);
       watcher.remember([...written, ...extra], removed);
       return { result, now, written, extra, removed };
     });
@@ -384,11 +384,8 @@ export async function createStudioServer(options: StudioServerOptions): Promise<
 
   const router = new Router()
     .get('/api/project', () => info.info())
-    .get('/api/documents', async () => {
-      const files = await loadDocuments(project);
-      watcher.rememberAll(files);
-      return { files };
-    })
+    // Reading a snapshot for one tab must not acknowledge pending changes for every event subscriber.
+    .get('/api/documents', async () => ({ files: await loadDocuments(project) }))
     .post('/api/validate', async ({ body }) => {
       const live = validator.liveTicket();
       const request = draftSetOf(asObject(await body()));

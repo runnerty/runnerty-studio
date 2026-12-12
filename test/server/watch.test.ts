@@ -28,6 +28,21 @@ describe('events and watching', () => {
     stream.close();
   });
 
+  it('a second tab reading the documents does not consume an edit before the watcher announces it', async () => {
+    const stream = await listenEvents(studio);
+    try {
+      const file = path.join(demo.dir, 'chains', 'stock-alerts.json');
+      appendFileSync(file, ' ');
+      const docs: FileDoc[] = (await studio.api('GET', '/api/documents')).json.files;
+      const edited = docs.find(doc => doc.path === file)!;
+      expect(edited.text).toBe(readFileSync(file, 'utf8'));
+      const event = await waitFor(() => filesEvents(stream.events)[0], 3000);
+      expect(event.changed).toEqual([edited]);
+    } finally {
+      stream.close();
+    }
+  });
+
   it('announces an external edit once', async () => {
     const stream = await listenEvents(studio);
     const file = path.join(demo.dir, 'chains', 'stock-alerts.json');

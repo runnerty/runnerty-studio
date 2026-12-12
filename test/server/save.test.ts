@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import * as prettier from 'prettier';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -135,6 +135,16 @@ describe('save', () => {
     expect(result.diagnostics.filter((item: Diagnostic) => item.level === 'error')).toEqual([]);
     const journal = path.join(demo.dir, '.runnerty', 'studio', 'journal');
     expect(existsSync(journal) ? readdirSync(journal) : []).toEqual([]);
+  });
+
+  it('reports a deleted draft target as a conflict even before its file event arrives', async () => {
+    const chain = (await docs()).find(doc => doc.id === 'chains/stock-alerts.json')!;
+    unlinkSync(chain.path);
+    const res = await studio.api('POST', '/api/save', {
+      files: [{ id: chain.id, text: chain.text, baseHash: chain.hash }]
+    });
+    expect(res.json).toEqual({ ok: false, reason: 'conflict', conflicts: [{ id: chain.id, diskHash: null }] });
+    expect(existsSync(chain.path)).toBe(false);
   });
 
   it('a stale base hash is a conflict and nothing is written', async () => {

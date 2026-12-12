@@ -185,11 +185,18 @@ async function removeEmptyFolders(folders: string[]): Promise<boolean> {
 
 /** Undoes one entry that was put in place. Throws when it cannot. */
 async function undo(item: JournalFile): Promise<void> {
+  const current = await readHash(item.path);
+  const unreadable = current === null && (await exists(item.path));
+  if (!unreadable && current === item.originalHash) {
+    if (item.op === 'remove') await rm(item.temp, { force: true });
+    return;
+  }
+  if (unreadable || current !== item.newHash) {
+    throw new Error(`Cannot roll back ${item.path}: it changed during the save.`);
+  }
   if (item.op === 'create') {
-    // Only what this save created: a file changed since is left (the caller reports it).
-    if ((await readHash(item.path)) === item.newHash) await unlink(item.path);
+    await unlink(item.path);
   } else if (item.op === 'remove') {
-    if (await exists(item.path)) return;
     try {
       await rename(item.temp, item.path);
     } catch {
@@ -309,16 +316,24 @@ export async function transactionalWrite(root: string, entries: TxEntry[], hooks
     for (let index = 0; index < entries.length; index++) {
       const item = journal.files[index];
       await hooks.beforeRename?.(index, item.path);
+      // Staging a large save can take time. Recheck each target just before replacing it.
+      if (item.op !== 'create') {
+        const diskHash = await readHash(item.path);
+        if (diskHash !== item.originalHash) {
+          conflicts.push({ path: item.path, diskHash });
+          throw new Error(`${item.path} changed during the save.`);
+        }
+      }
       if (item.op === 'remove') {
         await rename(item.path, item.temp);
       } else if (item.op === 'create') {
         // A hard link fails when a file is there by then: a creation never replaces anything.
         await link(item.temp, item.path);
-        await unlink(item.temp);
       } else {
         await rename(item.temp, item.path);
       }
       done++;
+      if (item.op === 'create') await unlink(item.temp);
     }
   } catch (error) {
     if (error instanceof TxDeath) throw error;
@@ -334,6 +349,7 @@ export async function transactionalWrite(root: string, entries: TxEntry[], hooks
     if (!(await removeEmptyFolders(madeFolders))) restored = false;
     // Keep the journal if something could not be put back: the next start tries again.
     if (restored) await unlink(journalFile).catch(() => undefined);
+    if (restored && conflicts.length) return { ok: false, reason: 'conflict', conflicts };
     const failed = journal.files[done];
     if ((error as NodeJS.ErrnoException).code === 'EEXIST' && failed?.op === 'create' && restored) {
       return {

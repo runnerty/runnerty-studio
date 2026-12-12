@@ -45,7 +45,7 @@ export class ProjectWatcher {
     this.options = options;
   }
 
-  /** The documents the browser now has (after GET /api/documents or a save). */
+  /** The initial snapshot or changes announced to all subscribers. */
   remember(docs: FileDoc[], removed: string[] = []): void {
     for (const doc of docs) this.known.set(doc.id, doc.hash);
     for (const id of removed) this.known.delete(id);

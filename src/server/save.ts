@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FileDoc, FileKind } from '../shared/api.ts';
@@ -100,6 +100,7 @@ export async function prepareSave(
   if (!files.length && !remove.length) throw bad('Nothing to save: `files` and `remove` are empty.');
 
   const seen = new Set<string>();
+  const byId = new Map(docs.map(doc => [doc.id, doc]));
   const once = (id: string): void => {
     if (seen.has(id)) throw bad(`The file "${id}" is given twice.`);
     seen.add(id);
@@ -122,7 +123,7 @@ export async function prepareSave(
     once(item.id);
     // Outside the root (also through a link): 400/403 before anything else.
     resolveId(project.root, item.id);
-    const doc = docs.find(candidate => candidate.id === item.id);
+    const doc = byId.get(item.id);
     if (item.baseHash === null) {
       // A creation. A document there already is a conflict: it exists by now.
       if (doc) {
@@ -138,6 +139,10 @@ export async function prepareSave(
       continue;
     }
     if (!doc) {
+      if (!lstatSync(path.resolve(project.root, item.id), { throwIfNoEntry: false })) {
+        conflicts.push({ id: item.id, diskHash: null });
+        continue;
+      }
       throw new HttpError(
         404,
         `No file of the project has the id "${item.id}" (to create a chain or test file, give \`baseHash: null\`).`,
@@ -161,17 +166,10 @@ export async function prepareSave(
       throw bad('Every file to remove needs `id` and `baseHash`.');
     once(item.id);
     resolveId(project.root, item.id);
-    const doc = docs.find(candidate => candidate.id === item.id);
+    const doc = byId.get(item.id);
     if (!doc) {
       // Gone already (or never a document): a conflict when nothing is there, else not the Studio's to remove.
-      let exists = false;
-      try {
-        statSync(path.resolve(project.root, item.id));
-        exists = true;
-      } catch {
-        exists = false;
-      }
-      if (!exists) {
+      if (!lstatSync(path.resolve(project.root, item.id), { throwIfNoEntry: false })) {
         conflicts.push({ id: item.id, diskHash: null });
         continue;
       }
