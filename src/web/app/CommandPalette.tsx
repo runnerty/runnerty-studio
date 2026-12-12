@@ -12,6 +12,7 @@ import {
   History,
   KeyRound,
   Keyboard,
+  PanelLeft,
   Languages,
   LayoutGrid,
   Monitor,
@@ -38,6 +39,7 @@ import { LANGUAGE_CODES, useT } from '../i18n/index.ts';
 import type { Translator } from '../i18n/index.ts';
 import { keysOf, matches } from './keymap.ts';
 import { useShortcutsDialog } from './ShortcutsDialog.tsx';
+import { useSidebar } from '../lib/sidebar.ts';
 import type { ThemeSetting } from '../lib/theme.ts';
 import { useDocuments, useDirtyCount } from '../store/documents.ts';
 import {
@@ -134,6 +136,7 @@ function useCommands(): Command[] {
   const route = useRoute();
   const dirty = useDirtyCount();
   const theme = useTheme(s => s.setting);
+  const sidebarOpen = useSidebar(s => s.open);
   const language = useLanguageSetting(s => s.setting);
   const t = useT('app');
   const common = useT('common');
@@ -165,6 +168,15 @@ function useCommands(): Command[] {
         icon: <Keyboard />,
         keys: keysOf('shortcuts'),
         run: () => useShortcutsDialog.getState().setOpen(true)
+      },
+      {
+        id: 'action:sidebar',
+        section: 'actions',
+        label: sidebarOpen ? t('sidebar.hide') : t('sidebar.show'),
+        keywords: t('sidebar.keywords'),
+        icon: <PanelLeft />,
+        keys: keysOf('sidebar'),
+        run: () => useSidebar.getState().toggle()
       },
       {
         id: 'action:validate',
@@ -304,7 +316,7 @@ function useCommands(): Command[] {
       }
     }
     return list;
-  }, [chains, route, dirty, theme, language, t, common]);
+  }, [chains, route, dirty, theme, sidebarOpen, language, t, common]);
 }
 
 /** What the palette shows for a query: recent picks first, then by section, best matches first. */

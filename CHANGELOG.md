@@ -87,6 +87,8 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   expectations recorded from the last run of a case; and what the tests cover.
 - **Theme and language.** System, light or dark theme, and the interface in English or Spanish (System follows the
   browser), from the sidebar or the command palette. Engine and module messages keep their own words.
+- **A sidebar that hides.** The button at the left of the top bar, ⌘B (Ctrl+B) or the command palette hide the
+  sidebar and give its width to the page; the choice is kept in the browser.
 - **The cascade of a block.** Selecting a block lights once, along its links, what it sets in motion and in which
   order; what runs only if it fails is ringed in red. Still with reduced motion.
 - **Keyboard and accessibility.** Every task works with the keyboard: on the canvas the arrow keys follow the graph,

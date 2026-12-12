@@ -52,6 +52,7 @@ import { themeLabel, useTheme } from '../lib/theme.ts';
 import type { ThemeSetting } from '../lib/theme.ts';
 import { languageSettingLabel, useLanguageSetting } from '../lib/language.ts';
 import type { LanguageSetting } from '../lib/language.ts';
+import { SIDEBAR_ID, useSidebar } from '../lib/sidebar.ts';
 import { useFailedCount } from '../features/tests/index.ts';
 import { LANGUAGE_CODES, useT } from '../i18n/index.ts';
 
@@ -474,120 +475,132 @@ export function Sidebar() {
   const failedTests = useFailedCount();
   const t = useT('app');
   const common = useT('common');
+  const open = useSidebar(s => s.open);
   return (
-    <aside aria-label="Studio" className="flex h-full w-(--rs-sidebar-width) shrink-0 flex-col gap-3 py-2 pl-2 pr-1.5">
-      <Workspace />
-      <SearchButton />
-      <nav aria-label={t('sidebar.main')} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pt-1">
-        <ul className="flex flex-col gap-0.5">
-          <NavItem
-            href={paths.overview()}
-            icon={<LayoutGrid />}
-            label={t('page.overview')}
-            active={section === 'overview'}
-          />
-          <NavItem href={paths.chains()} icon={<Workflow />} label={t('page.chains')} active={section === 'chains'} />
-          <NavItem href={paths.map()} icon={<Network />} label={t('page.map')} active={section === 'map'} />
-          <NavItem
-            href={paths.schedules()}
-            icon={<CalendarClock />}
-            label={t('page.schedules')}
-            active={section === 'schedules'}
-          />
-          <NavItem
-            href={paths.scheduler()}
-            icon={<DatabaseZap />}
-            label={t('page.scheduler')}
-            active={section === 'scheduler'}
-          />
-          <NavItem href={paths.runs()} icon={<Play />} label={t('page.runs')} active={section === 'runs'} />
-          <NavItem href={paths.watch()} icon={<Binoculars />} label={t('page.watch')} active={section === 'watch'} />
-          <NavItem
-            href={paths.tests()}
-            icon={<FlaskConical />}
-            label={t('page.tests')}
-            active={section === 'tests'}
-            trailing={
-              failedTests > 0 ? (
-                <span
-                  className={cn(
-                    'tabular min-w-5 rounded-full px-1.5 text-center text-[10.5px] font-semibold leading-[18px]',
-                    section === 'tests' ? 'bg-on-light/10 text-on-light' : 'bg-error-soft text-error'
-                  )}
-                  aria-label={t('sidebar.failedTests', { count: failedTests })}
-                >
-                  {failedTests}
-                </span>
-              ) : undefined
-            }
-          />
-        </ul>
-        <div>
-          <SectionHeading
-            action={
-              <button
-                type="button"
-                aria-label={t('sidebar.newChain')}
-                title={t('sidebar.newChain')}
-                onClick={() => void openCreateChain()}
-                className="flex size-[24px] items-center justify-center rounded-[5px] text-fg-3 transition-colors hover:bg-tile-hover hover:text-fg"
-              >
-                <Plus className="size-3.5" />
-              </button>
-            }
-          >
-            {t('sidebar.chains')}
-          </SectionHeading>
-          <ChainList route={route} />
-        </div>
-        <div>
-          <SectionHeading>{t('sidebar.project')}</SectionHeading>
+    // Hidden, the outer box closes to no width (the aside keeps its own, so nothing reflows while it slides) and is
+    // inert and, once closed, invisible: out of the tab order and of the accessibility tree.
+    <div
+      id={SIDEBAR_ID}
+      inert={!open}
+      className={cn(
+        'h-full shrink-0 overflow-hidden transition-[width,visibility] duration-(--rs-medium) ease-(--rs-ease)',
+        open ? 'w-(--rs-sidebar-width)' : 'invisible w-0'
+      )}
+    >
+      <aside aria-label="Studio" className="flex h-full w-(--rs-sidebar-width) flex-col gap-3 py-2 pl-2 pr-1.5">
+        <Workspace />
+        <SearchButton />
+        <nav aria-label={t('sidebar.main')} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pt-1">
           <ul className="flex flex-col gap-0.5">
             <NavItem
-              href={paths.config()}
-              icon={<Settings2 />}
-              label={t('page.config')}
-              active={section === 'config'}
+              href={paths.overview()}
+              icon={<LayoutGrid />}
+              label={t('page.overview')}
+              active={section === 'overview'}
+            />
+            <NavItem href={paths.chains()} icon={<Workflow />} label={t('page.chains')} active={section === 'chains'} />
+            <NavItem href={paths.map()} icon={<Network />} label={t('page.map')} active={section === 'map'} />
+            <NavItem
+              href={paths.schedules()}
+              icon={<CalendarClock />}
+              label={t('page.schedules')}
+              active={section === 'schedules'}
             />
             <NavItem
-              href={paths.modules()}
-              icon={<Package />}
-              label={t('page.modules')}
-              active={section === 'modules'}
+              href={paths.scheduler()}
+              icon={<DatabaseZap />}
+              label={t('page.scheduler')}
+              active={section === 'scheduler'}
             />
+            <NavItem href={paths.runs()} icon={<Play />} label={t('page.runs')} active={section === 'runs'} />
+            <NavItem href={paths.watch()} icon={<Binoculars />} label={t('page.watch')} active={section === 'watch'} />
             <NavItem
-              href={paths.environment()}
-              icon={<KeyRound />}
-              label={t('page.environment')}
-              active={section === 'environment'}
-            />
-            <NavItem
-              href={paths.problems()}
-              icon={<TriangleAlert />}
-              label={t('page.problems')}
-              active={section === 'problems'}
+              href={paths.tests()}
+              icon={<FlaskConical />}
+              label={t('page.tests')}
+              active={section === 'tests'}
               trailing={
-                total > 0 ? (
+                failedTests > 0 ? (
                   <span
                     className={cn(
                       'tabular min-w-5 rounded-full px-1.5 text-center text-[10.5px] font-semibold leading-[18px]',
-                      section === 'problems'
-                        ? 'bg-on-light/10 text-on-light'
-                        : errors
-                          ? 'bg-error-soft text-error'
-                          : 'bg-tile-hover text-fg-2'
+                      section === 'tests' ? 'bg-on-light/10 text-on-light' : 'bg-error-soft text-error'
                     )}
-                    aria-label={common('count.problems', { count: total })}
+                    aria-label={t('sidebar.failedTests', { count: failedTests })}
                   >
-                    {total}
+                    {failedTests}
                   </span>
                 ) : undefined
               }
             />
           </ul>
-        </div>
-      </nav>
-      <EngineBlock />
-    </aside>
+          <div>
+            <SectionHeading
+              action={
+                <button
+                  type="button"
+                  aria-label={t('sidebar.newChain')}
+                  title={t('sidebar.newChain')}
+                  onClick={() => void openCreateChain()}
+                  className="flex size-[24px] items-center justify-center rounded-[5px] text-fg-3 transition-colors hover:bg-tile-hover hover:text-fg"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              }
+            >
+              {t('sidebar.chains')}
+            </SectionHeading>
+            <ChainList route={route} />
+          </div>
+          <div>
+            <SectionHeading>{t('sidebar.project')}</SectionHeading>
+            <ul className="flex flex-col gap-0.5">
+              <NavItem
+                href={paths.config()}
+                icon={<Settings2 />}
+                label={t('page.config')}
+                active={section === 'config'}
+              />
+              <NavItem
+                href={paths.modules()}
+                icon={<Package />}
+                label={t('page.modules')}
+                active={section === 'modules'}
+              />
+              <NavItem
+                href={paths.environment()}
+                icon={<KeyRound />}
+                label={t('page.environment')}
+                active={section === 'environment'}
+              />
+              <NavItem
+                href={paths.problems()}
+                icon={<TriangleAlert />}
+                label={t('page.problems')}
+                active={section === 'problems'}
+                trailing={
+                  total > 0 ? (
+                    <span
+                      className={cn(
+                        'tabular min-w-5 rounded-full px-1.5 text-center text-[10.5px] font-semibold leading-[18px]',
+                        section === 'problems'
+                          ? 'bg-on-light/10 text-on-light'
+                          : errors
+                            ? 'bg-error-soft text-error'
+                            : 'bg-tile-hover text-fg-2'
+                      )}
+                      aria-label={common('count.problems', { count: total })}
+                    >
+                      {total}
+                    </span>
+                  ) : undefined
+                }
+              />
+            </ul>
+          </div>
+        </nav>
+        <EngineBlock />
+      </aside>
+    </div>
   );
 }

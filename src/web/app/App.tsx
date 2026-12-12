@@ -14,6 +14,7 @@ import { PageFocus } from './PageFocus.tsx';
 import { Announcements } from './Announcements.tsx';
 import { ShortcutsDialog, useShortcutsDialogKey } from './ShortcutsDialog.tsx';
 import { CommandPalette, useCommandPaletteShortcut } from './CommandPalette.tsx';
+import { useSidebarShortcut } from '../lib/sidebar.ts';
 import { SaveReviewDialog } from './SaveReviewDialog.tsx';
 import { SessionExpired, Splash, Unreachable } from './StatusScreens.tsx';
 import { OverviewPage } from '../features/overview/OverviewPage.tsx';
@@ -83,6 +84,7 @@ function Page({ route }: { route: Route }) {
 function Studio() {
   const route = useRoute();
   useCommandPaletteShortcut();
+  useSidebarShortcut();
   useShortcutsDialogKey();
   useEffect(() => {
     void useDocuments.getState().load();

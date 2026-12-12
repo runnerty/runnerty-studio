@@ -24,6 +24,7 @@ export const SHORTCUTS = [
   { id: 'undo', keys: ['mod+z'], scope: 'Everywhere' },
   { id: 'redo', keys: ['mod+shift+z', 'mod+y'], scope: 'Everywhere' },
   { id: 'shortcuts', keys: ['?'], scope: 'Everywhere' },
+  { id: 'sidebar', keys: ['mod+b'], scope: 'Everywhere' },
   { id: 'canvas.next', keys: ['arrowright'], scope: 'Canvas' },
   { id: 'canvas.previous', keys: ['arrowleft'], scope: 'Canvas' },
   { id: 'canvas.sibling-down', keys: ['arrowdown'], scope: 'Canvas' },

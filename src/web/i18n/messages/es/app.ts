@@ -36,6 +36,9 @@ export default {
   'sidebar.chains': 'Cadenas',
   'sidebar.project': 'Proyecto',
   'sidebar.newChain': 'Nueva cadena',
+  'sidebar.hide': 'Ocultar el menú lateral',
+  'sidebar.show': 'Mostrar el menú lateral',
+  'sidebar.keywords': 'menú lateral barra navegación panel ocultar mostrar plegar',
   'sidebar.failedTests': {
     one: '{count} test fallido',
     many: '{count} de tests fallidos',
@@ -188,6 +191,7 @@ export default {
   'shortcut.undo': 'Deshacer (fuera de los campos de texto)',
   'shortcut.redo': 'Rehacer (fuera de los campos de texto)',
   'shortcut.shortcuts': 'Mostrar los atajos de teclado',
+  'shortcut.sidebar': 'Mostrar u ocultar el menú lateral',
   'shortcut.canvas.next': 'Bloque siguiente: uno que espera a este',
   'shortcut.canvas.previous': 'Bloque anterior: uno al que este espera',
   'shortcut.canvas.sibling-down': 'Hermano siguiente (mismas dependencias), o el bloque siguiente de la lista',

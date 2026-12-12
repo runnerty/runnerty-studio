@@ -1,4 +1,4 @@
-import { Check, ChevronDown, RefreshCw, WifiOff } from 'lucide-react';
+import { Check, ChevronDown, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { Breadcrumbs, Button, Kbd, Spinner, Tooltip, cn } from '../ui/index.ts';
 import type { Crumb } from '../ui/index.ts';
@@ -12,6 +12,8 @@ import { paths, useRoute } from './router.ts';
 import type { Route } from './router.ts';
 import { useTestCrumb } from '../features/tests/index.ts';
 import { formatList, getT, useT } from '../i18n/index.ts';
+import { SIDEBAR_ID, SIDEBAR_TOGGLE_ID, useSidebar } from '../lib/sidebar.ts';
+import { keysOf } from './keymap.ts';
 
 const titles = {
   overview: 'page.overview',
@@ -201,6 +203,29 @@ function tooltip(created: number, removed: number): string {
   return parts.length ? t('topbar.saveHintWith', { parts: formatList(parts) }) : t('topbar.saveHint');
 }
 
+/** Shows or hides the sidebar (also ⌘B and the command palette). */
+function SidebarToggle() {
+  const open = useSidebar(s => s.open);
+  const toggle = useSidebar(s => s.toggle);
+  const t = useT('app');
+  const label = open ? t('sidebar.hide') : t('sidebar.show');
+  return (
+    <Tooltip content={label} keys={keysOf('sidebar')} side="bottom">
+      <button
+        type="button"
+        id={SIDEBAR_TOGGLE_ID}
+        onClick={toggle}
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={SIDEBAR_ID}
+        className="-ml-2 flex size-7 shrink-0 items-center justify-center rounded-control text-fg-3 hover:bg-tile hover:text-fg [&_svg]:size-4"
+      >
+        {open ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
+      </button>
+    </Tooltip>
+  );
+}
+
 export function TopBar() {
   const route = useRoute();
   const project = useProject();
@@ -211,6 +236,7 @@ export function TopBar() {
   );
   return (
     <div className={cn('flex h-(--rs-topbar-height) shrink-0 items-center gap-4 border-b border-line px-5')}>
+      <SidebarToggle />
       <Breadcrumbs items={crumbs(route, project.data?.name ?? t('topbar.project'), testCase)} className="flex-1" />
       <ConnectionState />
       <SaveState />
