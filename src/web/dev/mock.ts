@@ -132,7 +132,13 @@ const project: ProjectInfo = {
   name: 'runnerty-4-demo',
   configFile: 'config.json',
   planFile: 'plan.json',
-  engine: { version: '4.0.0-alpha.1', tested: false, testedVersion: TESTED_ENGINE_VERSION },
+  engine: {
+    version: '4.0.0-alpha.1',
+    tested: false,
+    testedVersion: TESTED_ENGINE_VERSION,
+    source: 'project',
+    location: '/home/dev/orders/node_modules/runnerty'
+  },
   node: '24.15.0',
   studio: '0.1.0',
   env: {

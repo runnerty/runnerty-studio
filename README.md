@@ -12,8 +12,11 @@ between them, and the files of the project stay the source of truth.
 
 - Node.js `^24.15.0 || >=26.0.0`.
 - A Runnerty project with **Runnerty 4** installed in it (`npm i runnerty@next`). The Studio uses the project's own
-  `runnerty` (`node_modules/runnerty`), so what you see and run is what that version does. The first version it was
-  tested with is `4.0.0-alpha.0`; older versions (3.x) are refused and newer ones work with a notice.
+  `runnerty` (`node_modules/runnerty`), so what you see and run is what that version does. A project without one
+  (it relied on a global `runnerty`) uses the global Runnerty 4 — the `runnerty` on the PATH, or the one installed
+  globally for the Node that runs the Studio — and the Studio says so in the terminal and in the sidebar; a global
+  Runnerty 3 is refused. The first version it was tested with is `4.0.0-alpha.0`; older versions (3.x) are refused
+  and newer ones work with a notice.
 - A browser on the same machine.
 
 ## Start
@@ -97,7 +100,8 @@ The Studio can write files and run the project's commands, so:
   running chains can still use the network;
 - values of the env file never leave the server: the browser sees the names and whether each is set, and a value
   typed in the Studio is written to the env file and never sent back;
-- it runs nothing but the project's `runnerty`, without a shell and with fixed argument forms.
+- it runs nothing but the project's `runnerty` (or the global one, when the project has none), without a shell and
+  with fixed argument forms.
 
 It keeps its own files in `<project>/.runnerty/studio/` (shadow copies of drafts, the journal of a save, the
 config of a run); add `.runnerty/` to `.gitignore` if it is not there already.

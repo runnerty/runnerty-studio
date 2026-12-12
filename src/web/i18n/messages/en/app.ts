@@ -66,6 +66,10 @@ export default {
   'engine.version': 'Engine {version}',
   'engine.newer': 'Newer than the tested {tested}',
   'engine.newerHint': 'The Studio was tested with runnerty {tested}. Newer versions should work; report anything odd.',
+  'engine.global': 'Global runnerty',
+  'engine.globalShort': 'global',
+  'engine.globalHint':
+    'This project has no runnerty of its own: the Studio uses the global one, at {location}. To fix the version the project runs with, install it in the project: npm i -D runnerty@next',
   'engine.unavailable': 'Engine information is not available.',
 
   // Settings at the foot of the sidebar.

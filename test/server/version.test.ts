@@ -1,8 +1,10 @@
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TESTED_ENGINE_VERSION } from '../../src/shared/api.ts';
 import { checkEngineVersion, compareVersions, parseVersion, readPackageVersion } from '../../src/server/version.ts';
-import { findRunnerty } from '../../src/server/project.ts';
+import { findRunnerty, StartError } from '../../src/server/project.ts';
 import { REPO } from './helpers.ts';
 
 const cmp = (a: string, b: string): number => compareVersions(parseVersion(a)!, parseVersion(b)!);
@@ -66,5 +68,72 @@ describe('engine version', () => {
     const found = findRunnerty(path.join(REPO, 'test', 'fixtures', 'demo'));
     expect(found.version).toBe(version);
     expect(found.bin).toBe(path.join(REPO, 'node_modules', 'runnerty', 'dist', 'index.js'));
+  });
+});
+
+describe('a global runnerty when the project has none', () => {
+  /** A project without runnerty and a global prefix `<prefix>/bin/runnerty -> ../lib/node_modules/runnerty/...`. */
+  function setup(globalVersion: string | null): {
+    root: string;
+    env: NodeJS.ProcessEnv;
+    execPath: string;
+    pkg: string;
+  } {
+    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'studio-global-')));
+    const root = path.join(base, 'project');
+    mkdirSync(root);
+    writeFileSync(path.join(root, 'config.json'), '{}');
+    const prefix = path.join(base, 'prefix');
+    const pkg = path.join(prefix, 'lib', 'node_modules', 'runnerty');
+    mkdirSync(path.join(prefix, 'bin'), { recursive: true });
+    if (globalVersion) {
+      mkdirSync(path.join(pkg, 'dist'), { recursive: true });
+      writeFileSync(path.join(pkg, 'dist', 'index.js'), '#!/usr/bin/env node\n');
+      writeFileSync(
+        path.join(pkg, 'package.json'),
+        JSON.stringify({ name: 'runnerty', version: globalVersion, bin: { runnerty: 'dist/index.js' } })
+      );
+      symlinkSync('../lib/node_modules/runnerty/dist/index.js', path.join(prefix, 'bin', 'runnerty'));
+    }
+    // A Node of another prefix with nothing installed, so the real global of this machine never counts.
+    const execPath = path.join(base, 'other-node', 'bin', 'node');
+    return { root, env: { PATH: path.join(prefix, 'bin') }, execPath, pkg };
+  }
+
+  it('uses a global Runnerty 4 found on the PATH, and says it is the global one', () => {
+    const { root, env, execPath, pkg } = setup('4.0.0-alpha.0');
+    const found = findRunnerty(root, { env, execPath });
+    expect(found).toEqual({
+      packageDir: pkg,
+      bin: path.join(pkg, 'dist', 'index.js'),
+      version: '4.0.0-alpha.0',
+      source: 'global'
+    });
+  });
+
+  it('finds it in the global prefix of the Node that runs the Studio when it is not on the PATH', () => {
+    const { root, pkg } = setup('4.0.0-alpha.0');
+    const execPath = path.join(pkg, '..', '..', '..', 'bin', 'node');
+    expect(findRunnerty(root, { env: { PATH: '' }, execPath }).packageDir).toBe(pkg);
+  });
+
+  it('refuses a global Runnerty 3, naming its version', () => {
+    const { root, env, execPath } = setup('3.5.0');
+    expect(() => findRunnerty(root, { env, execPath })).toThrow(StartError);
+    expect(() => findRunnerty(root, { env, execPath })).toThrow(
+      /global one .* is 3\.5\.0: Runnerty Studio needs Runnerty 4/
+    );
+  });
+
+  it('says it is neither in the project nor global when there is none', () => {
+    const { root, env, execPath } = setup(null);
+    expect(() => findRunnerty(root, { env, execPath })).toThrow(/not installed in this project .*nor globally/);
+  });
+
+  it("prefers the project's own runnerty to a global one", () => {
+    const { env, execPath } = setup('4.9.9');
+    const found = findRunnerty(path.join(REPO, 'test', 'fixtures', 'demo'), { env, execPath });
+    expect(found.source).toBe('project');
+    expect(found.packageDir).toBe(path.join(REPO, 'node_modules', 'runnerty'));
   });
 });

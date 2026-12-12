@@ -22,7 +22,10 @@ function cli(args: string[], cwd = REPO): { status: number | null; stdout: strin
   const result = spawnSync(process.execPath, [CLI, ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' }
+    // No PATH: a project without runnerty must not find the global runnerty of the machine (it would start).
+    // The global prefix of this Node is still searched; the timeout turns a start there into a failure, not a hang.
+    env: { ...process.env, NO_COLOR: '1', PATH: '' },
+    timeout: 30_000
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }

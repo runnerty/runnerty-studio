@@ -106,7 +106,7 @@ async function main(): Promise<void> {
   }
 
   const located = locateProject({ dir: args.dir, config: args.config, envFile: args.envFile });
-  const { project, version } = located;
+  const { project, version, runnerty } = located;
   const runs = await createRuns(project);
   await runs.sweep();
 
@@ -125,6 +125,9 @@ async function main(): Promise<void> {
     `  Runnerty Studio ${STUDIO_VERSION}`,
     `  Project   ${project.root}`,
     `  Runnerty  ${project.engineVersion}${version.tested ? '' : `  (${version.message ?? 'not the tested version'})`}`,
+    ...(runnerty.source === 'global'
+      ? [`            global, at ${runnerty.packageDir}: the project has no runnerty of its own`]
+      : []),
     `  Server    http://127.0.0.1:${studio.port}`,
     ''
   ];

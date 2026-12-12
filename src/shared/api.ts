@@ -56,6 +56,9 @@
 export const STUDIO_HEADER = 'x-runnerty-studio';
 export const SESSION_COOKIE = 'runnerty_studio_session';
 
+/** Whose runnerty the Studio drives: the project's own, or the global one when the project has none. */
+export type EngineSource = 'project' | 'global';
+
 /** First engine version the Studio was tested with. Older versions are refused; newer ones get a notice. */
 export const TESTED_ENGINE_VERSION = '4.0.0-alpha.0';
 
@@ -345,6 +348,10 @@ export interface ProjectInfo {
     /** True when it is TESTED_ENGINE_VERSION. */
     tested: boolean;
     testedVersion: string;
+    /** `global`: the project has no runnerty of its own and the Studio drives the global one. */
+    source: EngineSource;
+    /** Folder of that runnerty package. */
+    location: string;
   };
   node: string;
   studio: string;

@@ -96,6 +96,9 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   sidebar and give its width to the page; the choice is kept in the browser.
 - **How a chain starts, at a glance.** In the sidebar each chain has an icon for how it starts (a schedule, a
   webhook, another chain, a trigger, on demand) and a tooltip that says it in full.
+- **A global Runnerty 4 when the project has none.** A project that relies on a global `runnerty` opens with the
+  global Runnerty 4 (the one on the PATH, or the one installed for the Node of the Studio); the terminal and the
+  sidebar say it is the global one and where it is. A global Runnerty 3 is still refused.
 - **The Runnerty logo.** The sidebar and the browser tab show the Runnerty hexagon instead of a blue "R".
 - **The cascade of a block.** Selecting a block lights once, along its links, what it sets in motion and in which
   order; what runs only if it fails is ringed in red. Still with reduced motion.

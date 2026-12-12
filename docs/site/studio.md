@@ -9,7 +9,7 @@ Runnerty Studio is a visual tool to build, understand and run the chains of a Ru
 It is a **development tool**, for the machine where the project is written:
 
 - It works on the files of the project: `config.json`, the plan, the chain files and the test files. They stay the source of truth. The Studio keeps no copy of its own, and stores nothing about the layout: the change that it saves to a file is the change you made.
-- It is **local**: it listens on `127.0.0.1` only, and it drives the project's own `runnerty` CLI (`validate`, `inspect`, `explain`, `expr`, `test`, `run`, `scheduler`, `add`). What you see and run is what that version of Runnerty does.
+- It is **local**: it listens on `127.0.0.1` only, and it drives the project's own `runnerty` CLI (`validate`, `inspect`, `explain`, `expr`, `test`, `run`, `scheduler`, `add`). What you see and run is what that version of Runnerty does. A project without its own `runnerty` uses the global Runnerty 4, and the Studio shows that it is the global one.
 - It is not a console for production. It does not deploy, it does not start the instance of the project, and it does not connect to remote engines. It can watch an instance that is running on the same machine, read-only.
 
 ![The overview of a project](./img/studio-overview.png)
@@ -227,19 +227,21 @@ What the engine does not expose yet, and what the Studio does meanwhile, is list
 
 ## Troubleshooting
 
-| Message or symptom                                      | What to do                                                                                                     |
-| :------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------- |
-| `No Runnerty config at …/config.json`                   | Start it in the folder of the project, point at it (`runnerty-studio ../orders`) or give the config with `-c`. |
-| `runnerty is not installed in this project`             | `npm install runnerty@next` in the project: the Studio uses the project's own runnerty.                        |
-| `Runnerty Studio needs runnerty 4.0.0-alpha.0 or newer` | The project has Runnerty 3: [upgrade it](upgrade-4.md) to Runnerty 4.                                          |
-| The page says there is no session                       | Open the URL that the Studio printed, with its token. A new start has a new token.                             |
-| The browser did not open                                | Open the URL that the Studio printed (`--no-open` never opens it).                                             |
-| It listens on another port                              | `4400` was busy: it took the next free one, and printed it.                                                    |
-| A file is read-only                                     | The reason is shown on it: comments, a repeated key or invalid JSON. Fix it in an editor.                      |
-| `This project cannot be run from the Studio`            | The project uses the PostgreSQL store of the scheduler, with which `runnerty` refuses a forced run.            |
-| Modules says "Bundled list (offline)"                   | It started with `--offline`, or GitHub could not be read: the list is the copy shipped with the Studio.        |
-| A state is `unknown`                                    | The engine did not report it (it ended or was stopped before). The log of the run has what it printed.         |
-| `An interrupted save was undone` at start               | The Studio was stopped while saving: the files were restored as they were before that save.                    |
+| Message or symptom                                      | What to do                                                                                                       |
+| :------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------- |
+| `No Runnerty config at …/config.json`                   | Start it in the folder of the project, point at it (`runnerty-studio ../orders`) or give the config with `-c`.   |
+| `runnerty is not installed in this project`             | `npm install runnerty@next` in the project: the Studio uses the project's own runnerty, or a global Runnerty 4.  |
+| `… and the global one … is 3.x`                         | The project has no runnerty and the global one is Runnerty 3: install Runnerty 4 in the project.                 |
+| The sidebar says _Global runnerty_                      | The project has no runnerty of its own. Install it in the project (`npm i -D runnerty@next`) to fix its version. |
+| `Runnerty Studio needs runnerty 4.0.0-alpha.0 or newer` | The project has Runnerty 3: [upgrade it](upgrade-4.md) to Runnerty 4.                                            |
+| The page says there is no session                       | Open the URL that the Studio printed, with its token. A new start has a new token.                               |
+| The browser did not open                                | Open the URL that the Studio printed (`--no-open` never opens it).                                               |
+| It listens on another port                              | `4400` was busy: it took the next free one, and printed it.                                                      |
+| A file is read-only                                     | The reason is shown on it: comments, a repeated key or invalid JSON. Fix it in an editor.                        |
+| `This project cannot be run from the Studio`            | The project uses the PostgreSQL store of the scheduler, with which `runnerty` refuses a forced run.              |
+| Modules says "Bundled list (offline)"                   | It started with `--offline`, or GitHub could not be read: the list is the copy shipped with the Studio.          |
+| A state is `unknown`                                    | The engine did not report it (it ended or was stopped before). The log of the run has what it printed.           |
+| `An interrupted save was undone` at start               | The Studio was stopped while saving: the files were restored as they were before that save.                      |
 
 ## Theme and language
 

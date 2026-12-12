@@ -68,6 +68,10 @@ export default {
   'engine.newer': 'Posterior a la {tested} probada',
   'engine.newerHint':
     'El Studio se probó con runnerty {tested}. Las versiones más recientes deberían funcionar; avisa si ves algo raro.',
+  'engine.global': 'runnerty global',
+  'engine.globalShort': 'global',
+  'engine.globalHint':
+    'Este proyecto no tiene runnerty propio: el Studio usa el global, en {location}. Para fijar la versión con la que corre el proyecto, instálalo en él: npm i -D runnerty@next',
   'engine.unavailable': 'La información del motor no está disponible.',
 
   'theme.label': 'Tema',

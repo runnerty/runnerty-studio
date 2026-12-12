@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { EnvName, FileDoc, ProjectInfo } from '../shared/api.ts';
+import type { EngineSource, EnvName, FileDoc, ProjectInfo } from '../shared/api.ts';
 import { TESTED_ENGINE_VERSION } from '../shared/api.ts';
 import { studioDirOf, type ProjectContext } from './context.ts';
 import { unwrapConfig } from './config-paths.ts';
@@ -10,7 +10,7 @@ import { isInside, resolvePlanPath, toId } from './documents.ts';
 import { engineSchemas, scanModules } from './modules.ts';
 import { reasonFields, said } from './text.ts';
 import type { Recovery } from './txsave.ts';
-import { checkEngineVersion, type EngineVersionCheck } from './version.ts';
+import { checkEngineVersion, parseVersion, type EngineVersionCheck } from './version.ts';
 
 /** Finding the project and its runnerty, and what GET /api/project answers. */
 
@@ -21,29 +21,117 @@ export interface FoundRunnerty {
   packageDir: string;
   bin: string;
   version: string;
+  /** `project`: the project's own (node_modules). `global`: none in the project, the global one is used. */
+  source: EngineSource;
 }
 
-/** The project's own runnerty, as Node resolves it from the root. Throws StartError when it is not installed. */
-export function findRunnerty(root: string): FoundRunnerty {
-  let packageJson: string;
+export interface FindRunnertyOptions {
+  /** Environment whose PATH is searched for a global runnerty (default: process.env). */
+  env?: NodeJS.ProcessEnv;
+  /** Node binary whose global prefix is searched too (default: process.execPath). */
+  execPath?: string;
+}
+
+/**
+ * The runnerty the Studio drives: the project's own, as Node resolves it from the root; when the project has
+ * none, a global Runnerty 4 (the `runnerty` on the PATH, or the one installed globally for this Node). A global
+ * Runnerty 3 is refused. Throws StartError when there is none to use.
+ */
+export function findRunnerty(root: string, options: FindRunnertyOptions = {}): FoundRunnerty {
+  let packageJson: string | null = null;
   try {
     packageJson = createRequire(path.join(root, '/')).resolve('runnerty/package.json');
   } catch {
+    // Not in the project: look for a global one.
+  }
+  if (packageJson) {
+    const found = readRunnerty(packageJson, 'project');
+    if (!found)
+      throw new StartError(
+        `The runnerty of this project has no CLI in ${path.dirname(packageJson)}. Reinstall it: npm i runnerty@next`
+      );
+    return found;
+  }
+  const global = findGlobalRunnerty(options);
+  if (!global) {
     throw new StartError(
-      `runnerty is not installed in this project (${root}).\n` +
-        `Runnerty Studio uses the project's own runnerty. Install it with:\n\n  npm i runnerty@next\n`
+      `runnerty is not installed in this project (${root}), nor globally.\n` +
+        `Runnerty Studio uses the project's own runnerty, or a global Runnerty 4. Install it in the project with:\n\n` +
+        `  npm i runnerty@next\n`
     );
   }
+  const major = parseVersion(global.version)?.major ?? 0;
+  if (major < 4) {
+    throw new StartError(
+      `runnerty is not installed in this project (${root}), and the global one (${global.packageDir}) is ` +
+        `${global.version || 'of an unknown version'}: Runnerty Studio needs Runnerty 4.\n` +
+        `Install it in the project with:\n\n  npm i runnerty@next\n`
+    );
+  }
+  return global;
+}
+
+/** A runnerty package from its package.json, or null when it is not one or has no CLI. */
+function readRunnerty(packageJson: string, source: EngineSource): FoundRunnerty | null {
+  let pkg: { name?: string; version?: string; bin?: string | Record<string, string> };
+  try {
+    pkg = JSON.parse(readFileSync(packageJson, 'utf8')) as typeof pkg;
+  } catch {
+    return null;
+  }
+  if (pkg.name !== undefined && pkg.name !== 'runnerty') return null;
   const packageDir = path.dirname(packageJson);
-  const pkg = JSON.parse(readFileSync(packageJson, 'utf8')) as {
-    version?: string;
-    bin?: string | Record<string, string>;
-  };
   const binField = typeof pkg.bin === 'string' ? pkg.bin : (pkg.bin?.runnerty ?? 'dist/index.js');
   const bin = path.resolve(packageDir, binField);
-  if (!existsSync(bin))
-    throw new StartError(`The runnerty of this project has no CLI at ${bin}. Reinstall it: npm i runnerty@next`);
-  return { packageDir, bin, version: String(pkg.version ?? '') };
+  if (!existsSync(bin)) return null;
+  return { packageDir, bin, version: String(pkg.version ?? ''), source };
+}
+
+/**
+ * The global runnerty: first the `runnerty` the shell would run (the PATH, following its link to the package),
+ * then the one in the global prefix of this Node. Paths are real, so the bin and its package agree.
+ */
+function findGlobalRunnerty(options: FindRunnertyOptions): FoundRunnerty | null {
+  const env = options.env ?? process.env;
+  const execPath = options.execPath ?? process.execPath;
+  const candidates: string[] = [];
+  const names = process.platform === 'win32' ? [] : ['runnerty'];
+  for (const dir of (env.PATH ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const name of names) {
+      const file = path.join(dir, name);
+      let real: string;
+      try {
+        real = realpathSync(file);
+      } catch {
+        continue;
+      }
+      // <prefix>/lib/node_modules/runnerty/dist/index.js: walk up to the package.json of runnerty.
+      let up = path.dirname(real);
+      for (let level = 0; level < 4; level++) {
+        candidates.push(path.join(up, 'package.json'));
+        up = path.dirname(up);
+      }
+    }
+  }
+  const nodeDir = path.dirname(execPath);
+  candidates.push(
+    process.platform === 'win32'
+      ? path.join(nodeDir, 'node_modules', 'runnerty', 'package.json')
+      : path.join(nodeDir, '..', 'lib', 'node_modules', 'runnerty', 'package.json')
+  );
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue;
+    let real: string;
+    try {
+      real = realpathSync(candidate);
+    } catch {
+      continue;
+    }
+    const found = readRunnerty(real, 'global');
+    if (found && found.version) return found;
+  }
+  return null;
 }
 
 export interface LocateOptions {
@@ -91,6 +179,7 @@ export function locateProject(options: LocateOptions = {}): LocatedProject {
     envFile,
     runnertyBin: runnerty.bin,
     engineVersion: runnerty.version,
+    engineSource: runnerty.source,
     studioDir: studioDirOf(root)
   };
   return { project, runnerty, version };
@@ -265,7 +354,13 @@ export class ProjectInfoSource {
       name: projectName(project.root),
       configFile: toId(project.root, project.configPath),
       planFile: planPath && existsSync(planPath) ? toId(project.root, planPath) : null,
-      engine: { version: project.engineVersion, tested: check.tested, testedVersion: TESTED_ENGINE_VERSION },
+      engine: {
+        version: project.engineVersion,
+        tested: check.tested,
+        testedVersion: TESTED_ENGINE_VERSION,
+        source: project.engineSource ?? 'project',
+        location: this.runnertyPackageDir
+      },
       node: process.version,
       studio: STUDIO_VERSION,
       env: {

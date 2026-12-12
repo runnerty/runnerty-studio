@@ -141,7 +141,10 @@ function Workspace() {
             {data ? (
               <>
                 <span className="block truncate text-[13px] font-semibold text-fg">{data.name}</span>
-                <span className="block truncate text-2xs text-fg-3">runnerty {data.engine.version}</span>
+                <span className="block truncate text-2xs text-fg-3">
+                  runnerty {data.engine.version}
+                  {data.engine.source === 'global' && ` · ${t('engine.globalShort')}`}
+                </span>
               </>
             ) : (
               <>
@@ -450,7 +453,10 @@ function EngineBlock() {
       {data ? (
         <>
           <div className="flex items-center gap-2">
-            <StatusDot status={data.engine.tested ? 'end' : 'warning'} label={null} />
+            <StatusDot
+              status={data.engine.tested && data.engine.source !== 'global' ? 'end' : 'warning'}
+              label={null}
+            />
             <span className="flex-1 truncate text-xs font-medium text-fg">
               {t('engine.version', { version: data.engine.version })}
             </span>
@@ -458,6 +464,16 @@ function EngineBlock() {
           <p className="mt-0.5 pl-[15px] text-2xs text-fg-3">
             Node {data.node} · Studio {data.studio}
           </p>
+          {data.engine.source === 'global' && (
+            <Tooltip content={t('engine.globalHint', { location: data.engine.location })} side="right">
+              <p
+                tabIndex={0}
+                className="mt-1.5 rounded-[5px] bg-warning-soft px-1.5 py-1 text-2xs leading-4 text-warning"
+              >
+                {t('engine.global')}
+              </p>
+            </Tooltip>
+          )}
           {!data.engine.tested && (
             <Tooltip content={t('engine.newerHint', { tested: data.engine.testedVersion })} side="right">
               <p
