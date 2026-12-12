@@ -30,6 +30,16 @@ describe('the logo of an executor', () => {
     expect(slug(null)).toBeNull();
   });
 
+  it('covers notifiers and triggers too, by type or by package name', () => {
+    expect(slug('@runnerty-notifier-telegram')).toBe('telegram');
+    expect(slug('@runnerty/notifier-telegram')).toBe('telegram');
+    expect(slug('@runnerty/trigger-twitter')).toBe('x');
+    for (const name of ['notifier-console', 'notifier-mail', 'notifier-slack', 'notifier-twilio'])
+      expect(slug(`@runnerty/${name}`)).toBeNull();
+    for (const name of ['trigger-schedule', 'trigger-server', 'trigger-immediate', 'trigger-file-watcher'])
+      expect(slug(`@runnerty/${name}`)).toBeNull();
+  });
+
   it('falls back to the id only when there is no type', () => {
     expect(slug(null, 'mysql_default')).toBe('mysql');
     expect(slug('@runnerty-executor-shell', 'mysql_dump')).toBeNull();

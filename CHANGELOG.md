@@ -87,9 +87,10 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   expectations recorded from the last run of a case; and what the tests cover.
 - **Theme and language.** System, light or dark theme, and the interface in English or Spanish (System follows the
   browser), from the sidebar or the command palette. Engine and module messages keep their own words.
-- **Logos on the blocks.** A block shows the logo of the technology of its executor (MySQL, PostgreSQL, MariaDB,
-  SQLite, MongoDB, Snowflake, Redis, JavaScript, Puppeteer, Cypress, MQTT and others), in the outline and in the
-  executor picker too; the rest keep the icon of their kind. The logos are trademarks of their owners.
+- **Logos of the modules.** A block shows the logo of the technology of its executor (MySQL, PostgreSQL, MariaDB,
+  SQLite, MongoDB, Snowflake, Redis, JavaScript, Puppeteer, Cypress, MQTT and others), and so do the outline, the
+  Modules page, the declarations of the config and the selects of executors, notifiers and triggers; the rest
+  keep a line icon of what they do. The logos are trademarks of their owners.
 - **A sidebar that hides.** The button at the left of the top bar, ⌘B (Ctrl+B) or the command palette hide the
   sidebar and give its width to the page; the choice is kept in the browser.
 - **The cascade of a block.** Selecting a block lights once, along its links, what it sets in motion and in which

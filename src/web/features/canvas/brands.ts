@@ -1,6 +1,7 @@
 /**
- * The logo of the technology an executor talks to (MySQL, PostgreSQL, Redis…), so a block tells what it is at a
- * glance. An executor without a known logo keeps the icon of its kind (executors.ts).
+ * The logo of the technology a module talks to (MySQL, PostgreSQL, Redis, Telegram…), so a block, a row of the
+ * Modules page or an option of a select tells what it is at a glance. A module without a known logo keeps the icon
+ * of its kind (executors.ts, modules/ModuleIcon.tsx).
  *
  * The glyphs are the single-path marks of Simple Icons (CC0). They are trademarks of their owners and are shown
  * only to name the technology; brands whose owners ask not to be listed there (SQL Server, AWS, Oracle, Slack)
@@ -27,6 +28,7 @@ import {
   siRedis,
   siSnowflake,
   siSqlite,
+  siTelegram,
   siX
 } from 'simple-icons';
 
@@ -87,6 +89,7 @@ const RULES: Rule[] = [
   { match: /mqtt/, icon: siMqtt, dark: '#c77dc7', light: '#660066' },
   { match: /puppeteer/, icon: siPuppeteer, dark: '#40b5a4', light: '#1c7f72' },
   { match: /cypress/, icon: siCypress, dark: '#69d3a7', light: '#1c7f58' },
+  { match: /telegram/, icon: siTelegram, dark: '#26a5e4', light: '#1787c2' },
   { match: /twitter/, icon: siX, title: 'X (Twitter)', dark: '#e7e7ea', light: '#16161a' }
 ];
 
@@ -106,10 +109,16 @@ function toBrand(rule: Rule): ExecutorBrand {
   };
 }
 
-/** The brand of an executor from its module type (`@runnerty-executor-mysql`) or, failing that, its id. */
-export function executorBrand(type: string | null | undefined, id?: string): ExecutorBrand | null {
-  const name = (type ?? id ?? '').toLowerCase().replace(/^@?runnerty[-/]executor-/, '');
+/**
+ * The brand of a module from its type (`@runnerty-executor-mysql`) or its package name
+ * (`@runnerty/notifier-telegram`) or, failing those, the id of its declaration.
+ */
+export function moduleBrand(type: string | null | undefined, id?: string): ExecutorBrand | null {
+  const name = (type ?? id ?? '').toLowerCase().replace(/^@?runnerty[-/](executor|notifier|trigger)-/, '');
   if (!name) return null;
   const rule = RULES.find(r => r.match.test(name));
   return rule ? toBrand(rule) : null;
 }
+
+/** The brand of an executor: `moduleBrand`, under the name the canvas knows it by. */
+export const executorBrand = moduleBrand;

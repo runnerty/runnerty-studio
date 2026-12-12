@@ -6,7 +6,7 @@ import { Select, type SelectOption } from '../../../ui/index.ts';
 import { FieldFrame, JsonWidget, Note, SchemaForm, hintsFor, useFormEnv } from '../../forms/index.ts';
 import { switchModule, type ModuleTarget } from '../../modules/module-use.ts';
 import { schemaFromValue, useElement, useModuleOf } from '../model.ts';
-import { useModulePicker } from '../module-picker.tsx';
+import { moduleLabel, useModulePicker } from '../module-picker.tsx';
 import { Muted, Section } from '../parts.tsx';
 
 /**
@@ -56,7 +56,7 @@ export function ExecTab() {
 
   const declared: SelectOption[] = executors.map(executor => ({
     value: executor.id,
-    label: <span className="font-mono">{executor.id}</span>,
+    label: moduleLabel('executor', executor, <span className="font-mono">{executor.id}</span>),
     hint: executor.type?.replace(/^@runnerty-executor-/, '') ?? undefined
   }));
   if (executorId && !executors.some(executor => executor.id === executorId))

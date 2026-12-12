@@ -15,7 +15,7 @@ import {
   type InheritedNotifications
 } from './model.ts';
 import type { ModuleTarget } from '../modules/module-use.ts';
-import { useModulePicker } from './module-picker.tsx';
+import { moduleLabel, useModulePicker } from './module-picker.tsx';
 import { LinkButton, Muted, Section } from './parts.tsx';
 
 export const PROCESS_EVENTS = [
@@ -354,7 +354,7 @@ function NotificationCard({
   const schema = module?.schema.params ?? schemaFromValue(item, ['id']);
   const options: SelectOption[] = notifiers.map(notifier => ({
     value: notifier.id,
-    label: notifier.id,
+    label: moduleLabel('notifier', notifier),
     hint: notifier.type?.replace('@runnerty-notifier-', '')
   }));
   if (id && !notifiers.some(notifier => notifier.id === id))

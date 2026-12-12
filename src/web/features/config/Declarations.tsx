@@ -28,6 +28,7 @@ import { confirmProjectChange } from '../changes/index.ts';
 import { Disclosure, Note, SECRET_KEY, SchemaForm } from '../forms/index.ts';
 import { configHintsFor } from '../forms/hints/config/index.ts';
 import { DeclareDialog, KIND_ICON } from '../modules/DeclareDialog.tsx';
+import { ModuleIcon } from '../modules/ModuleIcon.tsx';
 import {
   DECLARATION_ID,
   SECTION_OF_KIND,
@@ -156,6 +157,7 @@ export function DeclarationsSection({
                               : t('decl.notUsed')
                         }
                       />
+                      <ModuleIcon kind={kind} type={entry.type} id={entry.id} aria-hidden="true" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-mono text-[12px] font-medium text-fg">
                           {entry.id || t('decl.noId')}
@@ -252,6 +254,7 @@ function DeclarationDetail({
       <header className="flex items-start gap-3 border-b border-line px-4 py-3.5">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
+            <ModuleIcon kind={kind} type={entry.type} id={entry.id} aria-hidden="true" />
             <h3 className="truncate font-mono text-[15px] font-semibold text-fg">{entry.id || t('decl.noId')}</h3>
             <Badge mono>{entry.type || t('decl.noType')}</Badge>
           </div>

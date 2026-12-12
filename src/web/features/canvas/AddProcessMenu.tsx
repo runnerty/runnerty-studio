@@ -224,7 +224,7 @@ export function ExecutorMenuItems({
               key={module.name}
               className={item}
               onSelect={() => adder.addWithOfficial(anchor, module)}
-              icon={<Download />}
+              icon={<ExecutorIcon type={module.name} aria-hidden="true" />}
             >
               <span className="flex min-w-0 flex-col">
                 <span className="flex min-w-0 items-center justify-between gap-2">

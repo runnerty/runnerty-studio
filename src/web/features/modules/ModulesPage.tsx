@@ -13,6 +13,7 @@ import {
   TriangleAlert,
   Zap
 } from 'lucide-react';
+import { ModuleIcon } from './ModuleIcon.tsx';
 import type { CatalogModule, ModuleCatalog, ModuleInfo, ModuleKind } from '../../../shared/api.ts';
 import { isObject, parseDocument, valueAt } from '../../../shared/jsonedit.ts';
 import {
@@ -262,6 +263,7 @@ function InstalledCard({
                         size="xs"
                         label={ids.length ? t('installed.declared') : t('installed.notDeclared')}
                       />
+                      <ModuleIcon plain kind={m.kind} type={m.type} size={15} aria-hidden="true" />
                       <span className="font-medium text-fg">{m.name}</span>
                     </span>
                   </Td>
@@ -515,7 +517,6 @@ function CatalogItem({
 }) {
   const t = useT('modules');
   const common = useT('common');
-  const Icon = KIND_ICON[module.kind];
   const ids = installed ? declared.filter(d => d.type === installed.type) : [];
   const supported = Boolean(module.support);
   return (
@@ -524,11 +525,11 @@ function CatalogItem({
       <div className="flex items-start gap-2.5">
         <span
           className={cn(
-            'flex size-8 shrink-0 items-center justify-center rounded-control border border-line bg-tile text-fg-2 [&_svg]:size-4',
+            'flex size-8 shrink-0 items-center justify-center rounded-control border border-line bg-tile',
             !supported && 'opacity-50'
           )}
         >
-          <Icon />
+          <ModuleIcon plain kind={module.kind} type={module.name} size={18} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">

@@ -21,7 +21,7 @@ import {
 } from '../../forms/index.ts';
 import { newTrigger, type ModuleTarget } from '../../modules/module-use.ts';
 import { schemaFromValue, useElement, useModuleOf } from '../model.ts';
-import { useModulePicker } from '../module-picker.tsx';
+import { moduleLabel, useModulePicker } from '../module-picker.tsx';
 import { Muted, Section } from '../parts.tsx';
 import { CronBuilder } from './schedule/CronBuilder.tsx';
 import { Calendars, Reading, ScheduleBuilder, configValue } from './schedule/ScheduleBuilder.tsx';
@@ -45,7 +45,7 @@ export function StartsTab() {
   const addId = useId();
   const declaredOptions: SelectOption[] = declaredTriggers.map(item => ({
     value: item.id,
-    label: item.id,
+    label: moduleLabel('trigger', item),
     hint: item.type?.replace('@runnerty-trigger-', '')
   }));
   return (
@@ -130,7 +130,7 @@ function TriggerCard({ index, trigger, onRemove }: { index: number; trigger: unk
     );
   const options: SelectOption[] = editor.project.config.triggers.map(item => ({
     value: item.id,
-    label: item.id,
+    label: moduleLabel('trigger', item),
     hint: item.type?.replace('@runnerty-trigger-', '')
   }));
   if (id && !options.some(option => option.value === id))

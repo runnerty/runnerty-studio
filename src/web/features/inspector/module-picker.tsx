@@ -12,6 +12,7 @@ import { useProject } from '../../client/queries.ts';
 import { useT } from '../../i18n/index.ts';
 import type { SelectOption, SelectOptionGroup } from '../../ui/index.ts';
 import { shortModuleName } from '../config/model.tsx';
+import { ModuleIcon } from '../modules/ModuleIcon.tsx';
 import { moduleChoices, type ModuleTarget } from '../modules/module-use.ts';
 import {
   declareInstalledModule,
@@ -34,6 +35,19 @@ function GroupLabel({ icon, children }: { icon: ReactNode; children: ReactNode }
       </span>
       {children}
     </>
+  );
+}
+
+/**
+ * The label of a declared module in a select: its icon (the logo of its technology, or the icon of what it does)
+ * and its id. The icon is part of the label, so the closed select shows it too.
+ */
+export function moduleLabel(kind: ConfigKind, ref: { id: string; type?: string | null }, text?: ReactNode): ReactNode {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2 align-middle">
+      <ModuleIcon plain kind={kind} type={ref.type} id={ref.id} size={14} aria-hidden="true" />
+      <span className="min-w-0 truncate">{text ?? ref.id}</span>
+    </span>
   );
 }
 
@@ -70,12 +84,14 @@ export function useModulePicker(
       if (!target) return declaredOptions;
       const installed: SelectOption[] = choices.installed.map(module => ({
         value: `${INSTALLED}${module.name}`,
+        icon: <ModuleIcon plain kind={kind} type={module.type} size={14} />,
         label: <span className="font-mono">{shortModuleName(module.name)}</span>,
         description: `${module.name} ${module.version}`,
         hint: t('exec.declareHint')
       }));
       const official: SelectOption[] = choices.official.map(module => ({
         value: `${OFFICIAL}${module.name}`,
+        icon: <ModuleIcon plain kind={kind} type={module.name} size={14} />,
         label: module.title,
         description: module.description,
         hint: t('exec.installHint')
