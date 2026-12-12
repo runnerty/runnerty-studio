@@ -17,8 +17,8 @@ Options:
   --port <n>            port to listen on, on 127.0.0.1 (default 4400; the next free one if busy)
   --no-open             do not open the browser
   --env-file <path>     env file to give to runnerty, from the current folder (default: .env of the project)
-  --offline             never read the list of official modules from the network: use the last copy read
-                        (in the user's cache folder) or the one shipped with the Studio
+  --offline             skip remote catalog and npm metadata lookups
+                        (use the cached or bundled list, or a local --catalog file)
   --catalog <url|path>  read the list of official modules from another https URL or a local file
   -h, --help            show this help
   -v, --version         show the version

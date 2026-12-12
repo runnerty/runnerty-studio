@@ -46,15 +46,15 @@ Or pointing at it: `npx @runnerty/studio@next ../orders`. The Studio prints the 
 
 Installed in the project (`npm install --save-dev @runnerty/studio@next`), the command is `npx runnerty-studio`.
 
-| Option                  | Meaning                                                                                                          |
-| :---------------------- | :--------------------------------------------------------------------------------------------------------------- |
-| `[dir]`                 | Folder of the project (default: the current one)                                                                 |
-| `-c, --config <path>`   | Config file (default: `<dir>/config.json`)                                                                       |
-| `--port <n>`            | Port on `127.0.0.1` (default `4400`; the next free one when it is busy)                                          |
-| `--env-file <path>`     | Env file for runnerty, from the current folder (default: `.env` of the project)                                  |
-| `--no-open`             | Do not open the browser                                                                                          |
-| `--offline`             | Do not read the list of official modules from GitHub: use the last copy read, or the one shipped with the Studio |
-| `--catalog <url\|path>` | Read the list of modules from another `https` URL or a local file                                                |
+| Option                  | Meaning                                                                                |
+| :---------------------- | :------------------------------------------------------------------------------------- |
+| `[dir]`                 | Folder of the project (default: the current one)                                       |
+| `-c, --config <path>`   | Config file (default: `<dir>/config.json`)                                             |
+| `--port <n>`            | Port on `127.0.0.1` (default `4400`; the next free one when it is busy)                |
+| `--env-file <path>`     | Env file for runnerty, from the current folder (default: `.env` of the project)        |
+| `--no-open`             | Do not open the browser                                                                |
+| `--offline`             | Skip remote catalog and npm metadata lookups. Use the cached, bundled or local catalog |
+| `--catalog <url\|path>` | Read the list of modules from another `https` URL or a local file                      |
 
 `Ctrl+C` stops it. If a save was interrupted (the Studio was killed while writing), the next start undoes it and says which files it restored.
 
@@ -62,7 +62,11 @@ Installed in the project (`npm install --save-dev @runnerty/studio@next`), the c
 
 The Studio can write the files of the project and run its commands, so only the person at the machine may use it. It listens on `127.0.0.1` only. Each start prints a new random token; the browser exchanges it for an `HttpOnly`, `SameSite=Strict` cookie, and every request without that cookie is refused. Every request must name the Studio's own host (a page of another name that resolves to `127.0.0.1` is refused), and a request that changes something must also come from the Studio's own origin and carry its header, so another web page cannot make the browser act on it. The app is served with a strict Content-Security-Policy.
 
-It reads and writes inside the project only, and writes only the config, the plan, the chain files and the test files, plus its own state in `.runnerty/studio/` (add `.runnerty/` to `.gitignore`); from the Environment page, also values of the env file, names of `.env.example` and a line of `.gitignore`, each shown before it is written. It runs nothing but the project's `runnerty`, without a shell and with fixed forms of arguments. The values of the env file never reach the browser: it sees their names and whether each one is set, and a value typed in the Studio goes to the server once and never comes back. The only other hosts it reaches are GitHub, to read the [official list of modules](https://github.com/runnerty/modules) with a plain GET that sends nothing about the project, and the npm registry, only when you look up a package outside the official list (`--offline` turns both off); and an instance that it watches must be on the same machine.
+The editor writes the config, plan, chain files and test files inside the project. The Studio keeps its own state in `.runnerty/studio/`. Add `.runnerty/` to `.gitignore`. The Environment page can also write env values, names in `.env.example` and a line in `.gitignore`. If you specify an env file outside the project, the Studio can read it but cannot edit it. The browser receives the names and whether each is set. A value entered in the Studio goes to the server once.
+
+The Studio reads the [official list of modules](https://github.com/runnerty/modules) from GitHub unless you specify a different source with `--catalog`. Looking up a package outside this list sends its name to the project's npm registry. The `--offline` option disables both types of remote lookup. A watched instance must be on the same machine.
+
+The Studio starts the project's `runnerty` directly with fixed argument forms. Module installation, connection tests and the project's own commands can still access the network with `--offline`.
 
 ## A tour by task
 

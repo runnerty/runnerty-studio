@@ -26,16 +26,16 @@ npx @runnerty/studio@next ../orders  # or pointing at it
 Or install it in the project, `npm i -D @runnerty/studio@next`, and run `npx runnerty-studio`. It prints the URL to
 open, with a token for that start, and opens the browser. `Ctrl+C` stops it.
 
-| Option                  | Meaning                                                                                           |
-| :---------------------- | :------------------------------------------------------------------------------------------------ |
-| `[dir]`                 | Project folder (default: the current one)                                                         |
-| `-c, --config <path>`   | Config file (default: `<dir>/config.json`)                                                        |
-| `--port <n>`            | Port (default 4400; the next free one when it is busy)                                            |
-| `--env-file <path>`     | Env file for runnerty, from the current folder (default: `.env` of the project)                   |
-| `--no-open`             | Do not open the browser                                                                           |
-| `--offline`             | Do not read the official list of modules from GitHub (use the last copy read, or the one shipped) |
-| `--catalog <url\|path>` | Another list of modules (an https URL or a file)                                                  |
-| `-v`, `-h`              | Version, help                                                                                     |
+| Option                  | Meaning                                                                                |
+| :---------------------- | :------------------------------------------------------------------------------------- |
+| `[dir]`                 | Project folder (default: the current one)                                              |
+| `-c, --config <path>`   | Config file (default: `<dir>/config.json`)                                             |
+| `--port <n>`            | Port (default 4400; the next free one when it is busy)                                 |
+| `--env-file <path>`     | Env file for runnerty, from the current folder (default: `.env` of the project)        |
+| `--no-open`             | Do not open the browser                                                                |
+| `--offline`             | Skip remote catalog and npm metadata lookups. Use the cached, bundled or local catalog |
+| `--catalog <url\|path>` | Another list of modules (an https URL or a file)                                       |
+| `-v`, `-h`              | Version, help                                                                          |
 
 ## What it does
 
@@ -89,10 +89,12 @@ The Studio can write files and run the project's commands, so:
 
 - it listens on `127.0.0.1` only, with a random token per start (exchanged for an `HttpOnly`, `SameSite=Strict`
   cookie); every request checks the `Host` header, and changing requests also the origin;
-- it reads and writes inside the project only, and writes only the config, the plan, chain files and test files
-  (and, from the Environment page, values of the env file, names of `.env.example` and a line of `.gitignore`);
-- it reaches no other host: the official list of modules is read from GitHub with a plain GET (nothing about the
-  project is sent; `--offline` turns it off), and a watched engine must be on this machine;
+- the editor writes the config, plan, chain files and test files inside the project. The Environment page can also
+  write env values, names in `.env.example` and a line in `.gitignore`. An external `--env-file` is read-only;
+- the Studio reads the module catalog from GitHub or the source given with `--catalog`. Looking up a package outside
+  the catalog sends its name to the project's npm registry. A watched engine must be on this machine;
+- `--offline` disables remote catalog and package metadata lookups. Installing modules, testing connections and
+  running chains can still use the network;
 - values of the env file never leave the server: the browser sees the names and whether each is set, and a value
   typed in the Studio is written to the env file and never sent back;
 - it runs nothing but the project's `runnerty`, without a shell and with fixed argument forms.
