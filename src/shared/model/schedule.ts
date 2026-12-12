@@ -216,10 +216,12 @@ export function cronFieldProblemText(name: keyof CronFields, text: string): Mode
   for (const part of text.split(',')) {
     if (part === '') return say('cron.emptyItem', { label, text });
     if (part === '*' || (part === '?' && spec.question)) continue;
-    if (name === 'dayOfMonth' && /^L(W)?$|^\d{1,2}W$/i.test(part)) continue;
-    if (name === 'dayOfWeek' && /^([0-7]|[A-Za-z]{3})L$/.test(part)) continue;
-    if (name === 'dayOfWeek' && /^([0-7]|[A-Za-z]{3})#[1-5]$/.test(part)) continue;
-    const match = /^(\*|[^/-]+)(?:-([^/-]+))?(?:\/(.+))?$/.exec(part);
+    if (name === 'dayOfMonth' && /^LW?$/i.test(part)) continue;
+    // The day before W, L or # needs the same name and range checks as a plain day.
+    let value = part;
+    if (name === 'dayOfMonth' && /^\d{1,2}W$/i.test(part)) value = part.slice(0, -1);
+    if (name === 'dayOfWeek') value = part.replace(/^([0-9]|[A-Za-z]{3})(?:L|#[1-5])$/, '$1');
+    const match = /^(\*|[^/-]+)(?:-([^/-]+))?(?:\/(.+))?$/.exec(value);
     if (!match) return say('cron.notValue', { part, label });
     const [, from, to, step] = match;
     if (step !== undefined && !(/^\d+$/.test(step) && Number(step) >= 1)) return say('cron.badStep', { step, label });
