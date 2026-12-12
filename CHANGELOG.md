@@ -90,7 +90,8 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
 - **Logos of the modules.** A block shows the logo of the technology of its executor (MySQL, PostgreSQL, MariaDB,
   SQLite, MongoDB, Snowflake, Redis, JavaScript, Puppeteer, Cypress, MQTT and others), and so do the outline, the
   Modules page, the declarations of the config and the selects of executors, notifiers and triggers; the rest
-  keep a line icon of what they do. The logos are trademarks of their owners.
+  keep a line icon of what they do. The logos are trademarks of their owners. Each card of the official list says
+  whether it is an executor, a notifier or a trigger.
 - **A sidebar that hides.** The button at the left of the top bar, ⌘B (Ctrl+B) or the command palette hide the
   sidebar and give its width to the page; the choice is kept in the browser.
 - **How a chain starts, at a glance.** In the sidebar each chain has an icon for how it starts (a schedule, a

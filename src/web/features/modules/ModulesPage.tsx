@@ -519,6 +519,7 @@ function CatalogItem({
   const common = useT('common');
   const ids = installed ? declared.filter(d => d.type === installed.type) : [];
   const supported = Boolean(module.support);
+  const KindIcon = KIND_ICON[module.kind];
   return (
     // Without a version for this Runnerty only the icon is dimmed: dimmed text would fall below the contrast minimum.
     <li className="flex min-w-0 flex-col gap-2.5 rounded-control border border-line bg-tile/50 p-3.5">
@@ -541,6 +542,11 @@ function CatalogItem({
           </div>
           <p className="truncate font-mono text-[11px] text-fg-3">{module.name}</p>
         </div>
+        {/* What it is, said: two modules can share a title (Mail the executor, Mail the notifier). */}
+        <span className="flex shrink-0 items-center gap-1 pt-0.5 text-2xs font-medium capitalize text-fg-2 [&_svg]:size-3 [&_svg]:text-fg-3">
+          <KindIcon aria-hidden="true" />
+          {t(KIND_LABEL[module.kind])}
+        </span>
       </div>
       <p className="line-clamp-2 min-h-[34px] text-xs leading-[17px] text-fg-2">{module.description}</p>
       {module.deprecated && <p className="text-2xs text-warning">{module.deprecated}</p>}
