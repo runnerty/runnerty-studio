@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
   Input,
   Kbd,
+  RunnertyLogo,
   SegmentedControl,
   Skeleton,
   StatusDot,
@@ -135,12 +136,7 @@ function Workspace() {
           type="button"
           className="flex h-12 w-full items-center gap-2.5 rounded-card border border-line bg-tile px-2 text-left transition-colors hover:bg-tile-hover data-[state=open]:bg-tile-hover"
         >
-          <span
-            aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-[13px] font-bold text-accent-fg shadow-[var(--rs-accent-inset)]"
-          >
-            R
-          </span>
+          <RunnertyLogo aria-hidden="true" className="size-8 shrink-0" />
           <span className="min-w-0 flex-1">
             {data ? (
               <>

@@ -96,6 +96,7 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
   sidebar and give its width to the page; the choice is kept in the browser.
 - **How a chain starts, at a glance.** In the sidebar each chain has an icon for how it starts (a schedule, a
   webhook, another chain, a trigger, on demand) and a tooltip that says it in full.
+- **The Runnerty logo.** The sidebar and the browser tab show the Runnerty hexagon instead of a blue "R".
 - **The cascade of a block.** Selecting a block lights once, along its links, what it sets in motion and in which
   order; what runs only if it fails is ringed in red. Still with reduced motion.
 - **Keyboard and accessibility.** Every task works with the keyboard: on the canvas the arrow keys follow the graph,

@@ -48,3 +48,4 @@ export { CodeEditor, colorScheme } from './CodeEditor.tsx';
 export type { CodeEditorHandle, CodeEditorProps, EditorMarker } from './CodeEditor.tsx';
 export { KeyValue } from './KeyValue.tsx';
 export type { KeyValueItem } from './KeyValue.tsx';
+export { RunnertyLogo } from './RunnertyLogo.tsx';
