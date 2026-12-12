@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
 import { pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
 import { useT } from '../../i18n/index.ts';
-import { cn } from '../../ui/index.ts';
+import { EngineText, cn } from '../../ui/index.ts';
 import type { FieldDiagnostic } from './types.ts';
 
 /** What every field of a form needs from around it. */
@@ -222,8 +222,14 @@ export function DiagnosticNote({ diagnostic, action }: { diagnostic: FieldDiagno
     >
       <Icon className={cn('mt-px size-3 shrink-0', tone)} role="img" aria-label={common(LEVEL[diagnostic.level])} />
       <div className="min-w-0 flex-1">
-        <p className={tone}>{diagnostic.message}</p>
-        {diagnostic.suggestion && <p className="mt-0.5 text-fg-2">→ {diagnostic.suggestion}</p>}
+        <p className={tone}>
+          <EngineText text={diagnostic.message} />
+        </p>
+        {diagnostic.suggestion && (
+          <p className="mt-0.5 text-fg-2">
+            → <EngineText text={diagnostic.suggestion} />
+          </p>
+        )}
         {(action || fixes) && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {action}

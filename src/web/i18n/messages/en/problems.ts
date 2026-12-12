@@ -32,6 +32,17 @@ export default {
   'badge.fixable': '{count} fixable',
   fixAllKind: 'Fix all of this kind ({count})',
 
+  // Translation of what the engine says (Chrome and Edge, on the device).
+  'translate.on': 'Translate',
+  'translate.original': 'Show original',
+  'translate.preparing': 'Preparing translation',
+  'translate.downloading': 'Downloading translation {percent} %',
+  'translate.hint':
+    'runnerty writes its messages in English. Your browser translates them on this computer; code and names stay as they are.',
+  'translate.activeHint': 'Translated by your browser on this computer. The original is in English.',
+  'translate.cancelHint': 'Click to stop. The messages stay in English.',
+  'translate.failed': 'The browser could not translate. The messages stay in English.',
+
   // Quick fixes.
   'fix.button': 'Fix: {title}',
   'fix.apply': 'Apply fix',

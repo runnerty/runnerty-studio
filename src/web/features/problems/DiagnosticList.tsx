@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Diagnostic } from '../../../shared/api.ts';
 import type { QuickFix } from '../../../shared/model/index.ts';
-import { cn } from '../../ui/index.ts';
+import { EngineText, cn } from '../../ui/index.ts';
 import { LevelIcon, diagnosticWhere } from '../../app/diagnostics.tsx';
 import { QuickFixButtons } from './quickfix.tsx';
 
@@ -37,8 +37,14 @@ export function DiagnosticRow({
             {d.code}
           </span>
         </div>
-        <p className="mt-0.5 text-xs leading-[17px] text-fg-2">{d.message}</p>
-        {d.suggestion && <p className="mt-0.5 text-xs leading-[17px] text-fg-3">→ {d.suggestion}</p>}
+        <p className="mt-0.5 text-xs leading-[17px] text-fg-2">
+          <EngineText text={d.message} />
+        </p>
+        {d.suggestion && (
+          <p className="mt-0.5 text-xs leading-[17px] text-fg-3">
+            → <EngineText text={d.suggestion} />
+          </p>
+        )}
       </div>
     </>
   );

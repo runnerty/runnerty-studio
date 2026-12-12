@@ -49,3 +49,4 @@ export type { CodeEditorHandle, CodeEditorProps, EditorMarker } from './CodeEdit
 export { KeyValue } from './KeyValue.tsx';
 export type { KeyValueItem } from './KeyValue.tsx';
 export { RunnertyLogo } from './RunnertyLogo.tsx';
+export { EngineText } from './EngineText.tsx';

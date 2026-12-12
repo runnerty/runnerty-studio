@@ -31,6 +31,17 @@ export default {
   'badge.fixable': '{count} con arreglo',
   fixAllKind: 'Arreglar todos de este tipo ({count})',
 
+  // Translation of what the engine says (Chrome and Edge, on the device).
+  'translate.on': 'Traducir',
+  'translate.original': 'Ver original',
+  'translate.preparing': 'Preparando la traducción',
+  'translate.downloading': 'Descargando la traducción {percent} %',
+  'translate.hint':
+    'runnerty escribe sus mensajes en inglés. Tu navegador los traduce en este equipo; el código y los nombres quedan como están.',
+  'translate.activeHint': 'Traducido por tu navegador en este equipo. El original está en inglés.',
+  'translate.cancelHint': 'Haz clic para pararlo. Los mensajes siguen en inglés.',
+  'translate.failed': 'El navegador no ha podido traducir. Los mensajes siguen en inglés.',
+
   'fix.button': 'Arreglar: {title}',
   'fix.apply': 'Aplicar arreglo',
   'fix.done': 'Arreglado',

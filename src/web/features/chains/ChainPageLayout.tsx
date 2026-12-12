@@ -16,6 +16,7 @@ import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useT } from '../../i18n/index.ts';
 import { IconButton, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '../../ui/index.ts';
+import { TranslateButton } from '../problems/TranslateButton.tsx';
 
 export interface ChainPageLayoutProps {
   header: ReactNode;
@@ -156,6 +157,7 @@ export function ChainBottomPanel({
           )}
         </TabsList>
         <div className="flex-1" />
+        {open && current === 'problems' && Boolean(problemCount) && <TranslateButton />}
         <IconButton
           size="sm"
           label={open ? t('panel.collapse') : t('panel.expand')}

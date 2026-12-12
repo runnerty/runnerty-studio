@@ -1,5 +1,5 @@
 import { FileMinus, FilePen, FilePlus, TriangleAlert, Undo2 } from 'lucide-react';
-import { Badge, Button, Dialog, IconButton, cn } from '../ui/index.ts';
+import { Badge, Button, Dialog, EngineText, IconButton, cn } from '../ui/index.ts';
 import type { Tone } from '../ui/index.ts';
 import { useDocuments, usePendingFiles } from '../store/documents.ts';
 import type { PendingFile } from '../store/documents.ts';
@@ -123,8 +123,14 @@ export function SaveReviewDialog() {
                 {d.path && <span className="font-mono">{d.path}</span>}
                 {d.fileId && <span>{d.fileId}</span>}
               </div>
-              <p className="mt-0.5 text-xs text-fg">{d.message}</p>
-              {d.suggestion && <p className="mt-0.5 text-xs text-fg-3">{d.suggestion}</p>}
+              <p className="mt-0.5 text-xs text-fg">
+                <EngineText text={d.message} />
+              </p>
+              {d.suggestion && (
+                <p className="mt-0.5 text-xs text-fg-3">
+                  <EngineText text={d.suggestion} />
+                </p>
+              )}
             </div>
           </li>
         ))}

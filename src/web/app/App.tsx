@@ -15,6 +15,7 @@ import { Announcements } from './Announcements.tsx';
 import { ShortcutsDialog, useShortcutsDialogKey } from './ShortcutsDialog.tsx';
 import { CommandPalette, useCommandPaletteShortcut } from './CommandPalette.tsx';
 import { useSidebarShortcut } from '../lib/sidebar.ts';
+import { useEngineTranslationSupport } from '../lib/engine-translation.ts';
 import { SaveReviewDialog } from './SaveReviewDialog.tsx';
 import { SessionExpired, Splash, Unreachable } from './StatusScreens.tsx';
 import { OverviewPage } from '../features/overview/OverviewPage.tsx';
@@ -85,6 +86,7 @@ function Studio() {
   const route = useRoute();
   useCommandPaletteShortcut();
   useSidebarShortcut();
+  useEngineTranslationSupport();
   useShortcutsDialogKey();
   useEffect(() => {
     void useDocuments.getState().load();

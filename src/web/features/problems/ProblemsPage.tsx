@@ -20,6 +20,7 @@ import { useDocuments } from '../../store/documents.ts';
 import { countByLevel, diagnosticChain, useChains, useDiagnostics } from '../../store/project.ts';
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
 import { DiagnosticList } from './DiagnosticList.tsx';
+import { TranslateButton } from './TranslateButton.tsx';
 import { FIX_ALL_CODES, fixAll, safeFixes } from './quickfix.tsx';
 import { useT } from '../../i18n/index.ts';
 
@@ -192,6 +193,7 @@ export function ProblemsPage({ level }: { level?: string }) {
                 <Spinner className="size-3" /> {t('checking')}
               </span>
             )}
+            <TranslateButton size="md" />
             <Button icon={<RefreshCw />} onClick={() => useDocuments.getState().validateNow()}>
               {t('validateAgain')}
             </Button>

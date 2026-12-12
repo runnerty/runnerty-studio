@@ -56,7 +56,8 @@ open, with a token for that start, and opens the browser. `Ctrl+C` stops it.
   unsaved changes you choose which one to keep.
 - **Live diagnostics.** Every change is checked with the project's `runnerty validate` (on a shadow copy of the
   draft). Saving something that validate rejects asks first. Several files are saved as one transaction: all of
-  them or none, also if the Studio dies midway.
+  them or none, also if the Studio dies midway. Diagnostics are runnerty's own words, in English; in Chrome and Edge
+  _Translate_ shows them in the language of the Studio, translated by the browser on the computer, code untouched.
 - **Building.** Create, duplicate, rename and delete chains; rename a process or a chain everywhere it is named
   (other chains and tests), with a preview of every change first; wrap processes in a `for_each` or take them out,
   move them along a `sequence`, by dragging or from a menu; a data-flow layer shows what each process reads with

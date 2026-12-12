@@ -99,6 +99,11 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
 - **A global Runnerty 4 when the project has none.** A project that relies on a global `runnerty` opens with the
   global Runnerty 4 (the one on the PATH, or the one installed for the Node of the Studio); the terminal and the
   sidebar say it is the global one and where it is. A global Runnerty 3 is still refused.
+- **What runnerty says, translated on demand.** Diagnostics are written by `runnerty validate` in English. They are
+  marked as English (a screen reader reads them as such) and their code as not to be translated. In Chrome and Edge,
+  with the Studio in another language, _Translate_ in Problems and in the chain's problems panel shows them in that
+  language: the browser translates on the computer (it downloads its model the first time), and quoted values,
+  expressions, variables, ids and paths stay exactly as runnerty wrote them. Other browsers show no button.
 - **The Runnerty logo.** The sidebar and the browser tab show the Runnerty hexagon instead of a blue "R".
 - **The cascade of a block.** Selecting a block lights once, along its links, what it sets in motion and in which
   order; what runs only if it fails is ringed in red. Still with reduced motion.
