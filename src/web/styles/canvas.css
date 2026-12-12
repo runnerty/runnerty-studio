@@ -1082,7 +1082,7 @@ button.rs-issue[data-fixable]::after {
  */
 .rs-canvas {
   --rs-cascade-travel: 700ms; /* CASCADE_TRAVEL_MS of features/canvas/cascade.ts */
-  --rs-cascade-cycle: 3500ms; /* CASCADE_CYCLE_MS of features/canvas/cascade.ts */
+  --rs-cascade-cycle: 1400ms; /* CASCADE_CYCLE_MS of features/canvas/cascade.ts */
   --rs-cascade-down: var(--rs-edge-selected);
   --rs-cascade-up: var(--rs-edge-emph);
 }
@@ -1121,9 +1121,10 @@ button.rs-issue[data-fixable]::after {
   animation: rs-cascade-spark var(--rs-cascade-travel) cubic-bezier(0.45, 0, 0.3, 1) var(--rs-cascade-delay, 0ms)
     backwards;
 }
-/* The light of the selected block's cascade does not stop: every link sends it again each cycle, each at its own
- * moment of the cycle, so the cascade keeps running in the order the blocks would run while the block is selected.
- * The travel is the first 20% of the cycle (CASCADE_TRAVEL_MS / CASCADE_CYCLE_MS), the rest is dark. */
+/* The light of the selected block's cascade does not stop: every link sends it again each cycle, starting at its
+ * own moment (its depth), so the first wave runs in the order the blocks would run and then the light keeps flowing
+ * along every link while the block is selected. The travel is the first half of the cycle (CASCADE_TRAVEL_MS /
+ * CASCADE_CYCLE_MS), then a short dark pause. */
 .rs-cascade-spark.rs-cascade-loop {
   animation: rs-cascade-spark-loop var(--rs-cascade-cycle) linear var(--rs-cascade-delay, 0ms) infinite backwards;
 }
@@ -1133,13 +1134,13 @@ button.rs-issue[data-fixable]::after {
     opacity: 0;
     animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
   }
-  2% {
+  5% {
     opacity: 1;
   }
-  16% {
+  40% {
     opacity: 1;
   }
-  20% {
+  50% {
     stroke-dashoffset: -1;
     opacity: 0;
   }
@@ -1217,33 +1218,30 @@ button.rs-issue[data-fixable]::after {
   }
 }
 
-/* The selected block sends the cascade: a soft ripple from its border at the start of each cycle (the first 16%
- * of it, about 560 ms) */
+/* The selected block sends the cascade: one soft ripple from its border */
 .react-flow__node[data-cascade='origin'] :is(.rs-card, .rs-container, .rs-start)::after {
   opacity: 0;
-  animation: rs-cascade-emit-b var(--rs-cascade-cycle) cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  animation: rs-cascade-emit-b 560ms cubic-bezier(0.2, 0.6, 0.3, 1);
 }
 .react-flow__node[data-cascade='origin'][data-cascade-run='a'] :is(.rs-card, .rs-container, .rs-start)::after {
   animation-name: rs-cascade-emit-a;
 }
 @keyframes rs-cascade-emit-a {
-  0% {
+  from {
     opacity: 0.8;
     box-shadow: 0 0 0 1px var(--rs-cascade-down);
   }
-  16%,
-  100% {
+  to {
     opacity: 0;
     box-shadow: 0 0 0 9px color-mix(in srgb, var(--rs-cascade-down) 0%, transparent);
   }
 }
 @keyframes rs-cascade-emit-b {
-  0% {
+  from {
     opacity: 0.8;
     box-shadow: 0 0 0 1px var(--rs-cascade-down);
   }
-  16%,
-  100% {
+  to {
     opacity: 0;
     box-shadow: 0 0 0 9px color-mix(in srgb, var(--rs-cascade-down) 0%, transparent);
   }

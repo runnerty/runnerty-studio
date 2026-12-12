@@ -64,8 +64,8 @@ test('selecting a block marks what it sets in motion and what it waits for, and 
     await delay(edge(page, 'rows:GET_PENDING->PER_ORDER').locator('.rs-cascade-spark'))
   );
   expect(await canvasAnimations(page)).toEqual(expect.arrayContaining(['rs-cascade-spark-loop']));
-  // It does not stop while the block is selected: a whole cycle later the light is still running.
-  await page.waitForTimeout(4_000);
+  // It does not stop while the block is selected: two cycles later the light is still running.
+  await page.waitForTimeout(3_000);
   expect(await canvasAnimations(page)).toEqual(expect.arrayContaining(['rs-cascade-spark-loop']));
   // Without a selection, nothing of the canvas is animating any more.
   await page.keyboard.press('Escape');
