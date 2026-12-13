@@ -253,10 +253,12 @@ function InstalledCard({
               return (
                 <Tr key={m.name}>
                   <Td>
-                    {/* The type written in config.json, on hover: it is the name of the package, spelled for the engine. */}
+                    {/* The type written in config.json: on hover, and read after the name (it is the name of the
+                        package, spelled for the engine). */}
                     <span className="flex items-center gap-2" title={m.type}>
                       <ModuleIcon plain kind={m.kind} type={m.type} size={15} aria-hidden="true" />
                       <span className="font-medium text-fg">{m.name}</span>
+                      <span className="sr-only">{t('installed.typeOf', { type: m.type })}</span>
                     </span>
                   </Td>
                   <Td>
@@ -347,10 +349,17 @@ function CatalogCard({
     .sort((a, b) => Number(Boolean(b.support)) - Number(Boolean(a.support)) || a.title.localeCompare(b.title));
   const available = shown.filter(module => module.support);
   const unavailable = shown.filter(module => !module.support);
+  // The modules without a version are folded. Opened by hand they stay open; a search or a tag that finds only
+  // such modules opens them too, and folding them then holds for that search.
   const [othersOpen, setOthersOpen] = useState(false);
-  // A search or a tag that finds only modules without a version shows them.
-  const showOthers = othersOpen || ((text !== '' || tags.length > 0) && available.length === 0);
-  const setShowOthers = (next: (open: boolean) => boolean) => setOthersOpen(next(showOthers));
+  const [closedFor, setClosedFor] = useState<string | null>(null);
+  const search = `${text}\u0000${tags.join(',')}`;
+  const found = (text !== '' || tags.length > 0) && available.length === 0;
+  const showOthers = closedFor === search ? false : othersOpen || found;
+  const toggleOthers = () => {
+    setOthersOpen(!showOthers);
+    setClosedFor(showOthers ? search : null);
+  };
   const item = (module: CatalogModule) => (
     <CatalogItem
       key={module.name}
@@ -467,7 +476,7 @@ function CatalogCard({
               <button
                 type="button"
                 aria-expanded={showOthers}
-                onClick={() => setShowOthers(open => !open)}
+                onClick={toggleOthers}
                 className="flex items-center gap-1.5 text-xs text-fg-3 hover:text-fg"
               >
                 <ChevronRight

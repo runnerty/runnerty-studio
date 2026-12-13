@@ -518,7 +518,7 @@ function Section({
     <section className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2 px-0.5">
         <h2 className="text-2xs font-medium text-fg-3">{title}</h2>
-        {info && <InfoTip>{info}</InfoTip>}
+        {info && <InfoTip about={title}>{info}</InfoTip>}
         {aside && <div className="ml-auto">{aside}</div>}
       </div>
       {children}

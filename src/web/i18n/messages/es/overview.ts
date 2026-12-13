@@ -17,7 +17,11 @@ export default {
   },
 
   'chains.title': 'Cadenas',
-  'chains.scheduledCount': '{count} programadas',
+  'chains.scheduledCount': {
+    one: '{count} programada',
+    many: '{count} de programadas',
+    other: '{count} programadas'
+  },
   'processes.title': 'Procesos',
   'problems.title': 'Problemas',
   'problems.none': 'Sin problemas',

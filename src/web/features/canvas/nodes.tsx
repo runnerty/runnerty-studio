@@ -219,11 +219,18 @@ function RunChip({ state }: { state: NodeRunState }) {
 }
 
 /** Per-status counts of a row process (`end 5 · error 1`). */
-function RunCounts({ counts }: { counts: Partial<Record<ProcessRunStatus, number>> }) {
+function RunCounts({
+  counts,
+  summary
+}: {
+  counts: Partial<Record<ProcessRunStatus, number>>;
+  /** In the place of the summary line of a block without badges: it keeps that line's room. */
+  summary?: boolean;
+}) {
   const t = useT('canvas');
   const entries = RUN_ORDER.filter(status => (counts[status] ?? 0) > 0);
   return (
-    <div className="rs-badges">
+    <div className={cn('rs-badges', summary && 'is-summary')}>
       {entries.map(status => (
         <Tooltip key={status} content={t('run.rowsIn', { count: counts[status] ?? 0, state: runLabel(status) })}>
           <span tabIndex={-1} className="rs-badge rs-count" data-status={status}>
@@ -476,7 +483,7 @@ export function ProcessNodeView({ data, selected }: NodeProps<ProcessFlowNode>) 
         )}
         {/* What it does (the executor is its icon); in a run, a row process counts its rows here instead. */}
         {overlay && run?.counts && !specs.length ? (
-          <RunCounts counts={run.counts} />
+          <RunCounts counts={run.counts} summary />
         ) : (
           <div className="rs-row3">
             {summary ? (

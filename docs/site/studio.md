@@ -239,7 +239,7 @@ What the engine does not expose yet, and what the Studio does meanwhile, is list
 | It listens on another port                              | `4400` was busy: it took the next free one, and printed it.                                                      |
 | A file is read-only                                     | The reason is shown on it: comments, a repeated key or invalid JSON. Fix it in an editor.                        |
 | `This project cannot be run from the Studio`            | The project uses the PostgreSQL store of the scheduler, with which `runnerty` refuses a forced run.              |
-| Modules says "Bundled list (offline)"                   | It started with `--offline`, or GitHub could not be read: the list is the copy shipped with the Studio.          |
+| Modules says the official list could not be read        | GitHub could not be reached: the list shown is an older copy. With `--offline` it is always the shipped one.     |
 | A state is `unknown`                                    | The engine did not report it (it ended or was stopped before). The log of the run has what it printed.           |
 | `An interrupted save was undone` at start               | The Studio was stopped while saving: the files were restored as they were before that save.                      |
 

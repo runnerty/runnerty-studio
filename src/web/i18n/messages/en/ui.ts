@@ -2,6 +2,7 @@ import type { SourceCatalog } from '../../types.ts';
 
 /** Messages of ui/: the components of the design system. */
 export default {
+  'info.about': 'About {name}',
   'info.more': 'More information',
   'dialog.close': 'Close',
   'toast.region': 'Notifications',

@@ -30,7 +30,7 @@ export function Section({
       <header className="flex min-h-5 items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <h3 className="min-w-0 truncate text-xs font-semibold text-fg">{title}</h3>
-          {description && <InfoTip>{description}</InfoTip>}
+          {description && <InfoTip about={title}>{description}</InfoTip>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
       </header>

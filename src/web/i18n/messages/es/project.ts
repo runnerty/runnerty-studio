@@ -44,8 +44,6 @@ export default {
   'env.notRead': 'Ningún fichero del proyecto la lee.',
   'env.set': 'definida',
   'env.empty': 'vacía',
-  'env.list.fileEmpty': 'El fichero de entorno no tiene variables.',
-  'env.list.noFile': 'El proyecto no tiene fichero de entorno.',
   'env.use.server': 'servidor {id}',
   'env.action.createFromExample': 'Crear desde .env.example…',
   'env.action.copyFromExample': 'Copiar nombres de .env.example…',
@@ -101,15 +99,6 @@ export default {
     other: '{count} líneas añadidas.'
   },
   'change.nothing': 'Nada que añadir a {file}',
-
-  'modules.kind.executor': 'Executors',
-  'modules.kind.notifier': 'Notifiers',
-  'modules.kind.trigger': 'Triggers',
-  'modules.kind.unknown': 'Otros',
-  'modules.loadError': 'No se pudo cargar la información del proyecto.',
-  'modules.none': 'No hay ningún módulo de Runnerty instalado en node_modules.',
-  'modules.declared': 'Declarado en config.json',
-  'modules.notDeclared': 'Sin declarar en config.json',
 
   'notFound.title': 'Aquí no hay nada',
   'notFound.description': 'No hay ninguna pantalla en <code>{path}</code>.',

@@ -246,7 +246,7 @@ function PreviewSection({ chainId, options }: { chainId: string; options: RunOpt
     <section aria-label={t('preview.title')} className="flex flex-col gap-2">
       <div className="flex items-center gap-1.5 text-xs font-medium text-fg-2">
         {t('preview.title')}
-        <InfoTip label={t('preview.title')}>{t('preview.subtitle')}</InfoTip>
+        <InfoTip about={t('preview.title')}>{t('preview.subtitle')}</InfoTip>
       </div>
       {preview.isPending ? (
         <div className="flex gap-2">
@@ -584,7 +584,7 @@ function RunDialog({ chainId }: { chainId: string }) {
                   <span className="flex items-center gap-1.5">
                     <span className="text-xs font-medium text-fg-2">{t('dialog.whatRuns')}</span>
                     {mode !== 'only' && (
-                      <InfoTip label={t('dialog.whatRuns')}>
+                      <InfoTip about={t('dialog.whatRuns')}>
                         {mode === 'all' ? t('dialog.all.note') : t('dialog.until.note')}
                       </InfoTip>
                     )}
@@ -658,7 +658,7 @@ function RunDialog({ chainId }: { chainId: string }) {
                     onCheckedChange={value => setChainDependents(value === true)}
                     label={t('dialog.chainDependents')}
                   />
-                  <InfoTip label={t('dependents.label')}>{t('dialog.chainDependents.note')}</InfoTip>
+                  <InfoTip about={t('dependents.label')}>{t('dialog.chainDependents.note')}</InfoTip>
                 </span>
                 <ul className="flex flex-wrap gap-x-3 gap-y-1 pl-6" aria-label={t('dependents.short')}>
                   {dependents.map(item => (

@@ -399,8 +399,8 @@ test.describe('canvas structure', () => {
     await expect(bar).toContainText('2 blocks selected');
     await bar.getByRole('button', { name: 'Run per row' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Item key').fill('id');
-    await dialog.getByLabel('Rows at a time').fill('2');
+    await dialog.getByLabel('Item key', { exact: true }).fill('id');
+    await dialog.getByLabel('Rows at a time', { exact: true }).fill('2');
     await dialog.getByRole('button', { name: 'Wrap in for_each' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'for_each PER_ROW', exact: true })).toBeVisible();

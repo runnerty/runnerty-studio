@@ -205,17 +205,25 @@ function OtherForm({ kind, value, path, tz }: { kind: string; value: unknown; pa
   );
 }
 
-/** How many next occurrences are listed: enough to see the rhythm of the rule. */
+/**
+ * How many next occurrences are listed: enough to see the rhythm of the rule. Twice as many are asked for, so a
+ * calendar that skips one a little later (a weekend, on a weekday) is still told.
+ */
 const SHOWN = 5;
+const ASKED = 10;
 
 /** The next occurrences of the chain as drafted (`explain` with the draft set), recomputed as it is edited. */
 function NextOccurrences({ index, zone, invalid }: { index: number; zone: string | undefined; invalid: boolean }) {
   const t = useT('inspector');
   const { editor } = useElement();
-  const explain = useExplain(editor.chain.id ?? undefined, 10, { drafts: true });
+  const explain = useExplain(editor.chain.id ?? undefined, ASKED, { drafts: true });
   const trigger = explain.data?.triggers[index];
   const local = browserZone();
   const showLocal = (zone ?? local) !== local;
+  // Every occurrence asked for that does not run (a calendar, an end date), and how many of them are after the
+  // ones listed.
+  const skipped = (trigger?.occurrences ?? []).filter(o => !o.runs);
+  const laterSkipped = (trigger?.occurrences ?? []).slice(SHOWN).filter(o => !o.runs).length;
   return (
     <section
       className="flex flex-col gap-1.5 rounded-small bg-tile px-2.5 py-2"
@@ -264,16 +272,12 @@ function NextOccurrences({ index, zone, invalid }: { index: number; zone: string
           </tbody>
         </table>
       )}
-      {trigger?.occurrences?.slice(0, SHOWN).some(occurrence => !occurrence.runs) && (
+      {!invalid && laterSkipped > 0 && (
+        <Muted>{t('next.laterSkipped', { count: laterSkipped, total: trigger?.occurrences?.length ?? 0 })}</Muted>
+      )}
+      {!invalid && skipped.length > 0 && (
         <ul className="flex flex-col gap-0.5">
-          {[
-            ...new Set(
-              trigger.occurrences
-                .slice(0, SHOWN)
-                .filter(o => !o.runs)
-                .flatMap(o => o.reasons)
-            )
-          ].map(reason => (
+          {[...new Set(skipped.flatMap(o => o.reasons))].map(reason => (
             <li key={reason} className="text-2xs text-fg-3">
               {t('next.crossedOut', { reason })}
             </li>
@@ -436,7 +440,7 @@ function DurableOptions({ path, trigger }: { path: JsonPath; trigger: Record<str
     <div className="flex flex-col gap-3 border-t border-line pt-3">
       <div className="flex items-center gap-1.5">
         <span className="text-xs font-medium text-fg-2">{t('durable.title')}</span>
-        <InfoTip label={t('durable.title')}>{t('durable.description')}</InfoTip>
+        <InfoTip about={t('durable.title')}>{t('durable.description')}</InfoTip>
       </div>
       {!durable && <Note tone="warning">{t('durable.off')}</Note>}
       <Text

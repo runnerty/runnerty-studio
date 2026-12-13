@@ -155,12 +155,6 @@ export default {
   // The Overview card.
   'overview.title': 'Scheduler',
   'overview.registry': 'Registry',
-  'overview.whatItGives': 'What it gives',
-  'overview.reading': 'Reading the registry…',
-  'overview.off': 'Off: missed and interrupted runs are not recorded, deadlines are ignored.',
-  'overview.noRegistry': 'On, no registry yet: it appears when the engine runs once.',
-  'overview.postgres': 'On, with a PostgreSQL registry the Studio does not read.',
-  'overview.unreadable': 'On, the registry cannot be read.',
   'overview.unreadableError': 'On, the registry cannot be read: {error}',
   'overview.engine.stopped': 'Engine stopped',
   'overview.engine.notResponding': 'Engine not responding',
@@ -264,7 +258,6 @@ export default {
   // A firing.
   'detail.title': 'Firing #{id}',
   'detail.description': '<mono>{chain}</mono> scheduled at {at} ({relative}) · {help}',
-  'detail.descriptionNone': 'A firing of the durable registry.',
   'detail.invalid.title': 'Not a firing',
   'detail.invalid.description': '"{id}" is not the id of a firing.',
   'detail.notFound.title': 'This firing is not in the registry',

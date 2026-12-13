@@ -270,7 +270,7 @@ export function Row({
         <span id={`${id}-label`} className="min-w-0 truncate text-xs font-medium text-fg-2">
           {label}
         </span>
-        {help && <InfoTip>{help}</InfoTip>}
+        {help && <InfoTip about={label}>{help}</InfoTip>}
         {actions && <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>}
       </div>
       {children}

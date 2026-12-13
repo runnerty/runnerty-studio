@@ -138,15 +138,14 @@ export function ChainsPage() {
                 />
               )}
               {filtered && (
-                <>
-                  <Button size="sm" variant="subtle" onClick={reset}>
-                    {common('action.clear')}
-                  </Button>
-                  <span className="text-2xs text-fg-3" role="status">
-                    {t('list.shown', { shown: visible.length, count: rows.length })}
-                  </span>
-                </>
+                <Button size="sm" variant="subtle" onClick={reset}>
+                  {common('action.clear')}
+                </Button>
               )}
+              {/* (always mounted, so that a screen reader says the count when a filter starts) */}
+              <span className="text-2xs text-fg-3" role="status">
+                {filtered ? t('list.shown', { shown: visible.length, count: rows.length }) : ''}
+              </span>
             </div>
           </>
         }

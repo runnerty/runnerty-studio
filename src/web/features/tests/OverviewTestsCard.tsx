@@ -15,6 +15,8 @@ export function TestsOverviewCard() {
   const { states } = useTests();
   const last = useTestResults(s => s.last);
   const counts = countStates(states.values());
+  // Nothing failed, nothing stale and the last run could run: nothing to say.
+  if (!counts.failed && !counts.stale && !last?.error) return null;
   return (
     <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
       <span className="flex items-center gap-2">
@@ -33,6 +35,7 @@ export function TestsOverviewCard() {
           {t('overview.failing', { count: counts.failed })}
         </a>
       )}
+      {last?.error && <span className="min-w-0 truncate text-xs font-medium text-error">{t('run.couldNotRun')}</span>}
       {counts.stale > 0 && (
         <span className="text-xs font-medium text-warning">{t('kpi.staleCount', { count: counts.stale })}</span>
       )}

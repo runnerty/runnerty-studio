@@ -525,8 +525,9 @@ function ChainDetail({ chain }: { chain: WatchedChain }) {
             </Button>
           )}
         </div>
-        {/* The status's reason is in the pill's tooltip. */}
         {chain.name && <p className="text-xs text-fg-3">{chain.name}</p>}
+        {/* Why the status is what it is, when the engine's answer needs a word (also the pill's tooltip). */}
+        {chainStatusView(chain).reason && <p className="text-xs text-fg-3">{chainStatusView(chain).reason}</p>}
       </Card>
       <Card className="relative h-[440px] overflow-hidden">
         {editor && overlay ? (

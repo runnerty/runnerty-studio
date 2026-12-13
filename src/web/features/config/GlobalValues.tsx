@@ -119,7 +119,7 @@ export function GlobalValuesSection() {
       <Card className="flex flex-wrap items-center gap-2 px-4 py-3">
         <span className="flex items-center gap-1.5 text-xs font-medium text-fg-2">
           {t('globals.newGroup')}
-          <InfoTip label={t('globals.newGroup')}>
+          <InfoTip about={t('globals.newGroup')}>
             {t.rich('globals.groupExample', { code: text => <span className="font-mono">{text}</span> })}
           </InfoTip>
         </span>

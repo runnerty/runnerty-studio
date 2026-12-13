@@ -85,6 +85,11 @@ export interface ValidationState {
   error?: string;
   /** True when the diagnostics are of drafts (unsaved changes), false when of what is on disk. */
   ofDrafts: boolean;
+  /**
+   * True once a validation has answered: before that (and when the first one fails) the diagnostics are not "none",
+   * they are unknown.
+   */
+  validated: boolean;
 }
 
 export interface ChangeOptions {
@@ -279,7 +284,8 @@ export const useDocuments = create<DocumentsState>((set, get) => {
           diagnostics: result.diagnostics,
           chains: result.chains,
           processes: result.processes,
-          ofDrafts
+          ofDrafts,
+          validated: true
         }
       });
     } catch (error) {
@@ -528,7 +534,8 @@ export const useDocuments = create<DocumentsState>((set, get) => {
             diagnostics: result.diagnostics,
             chains,
             processes,
-            ofDrafts: Object.keys(f.drafts).length + Object.keys(f.removed).length > 0
+            ofDrafts: Object.keys(f.drafts).length + Object.keys(f.removed).length > 0,
+            validated: true
           }
         },
         true
@@ -564,7 +571,14 @@ export const useDocuments = create<DocumentsState>((set, get) => {
       set(s => ({
         saving: false,
         saveReview: { newErrors: result.newErrors },
-        validation: { ...s.validation, status: 'ok', diagnostics: result.diagnostics, error: undefined, ofDrafts: true }
+        validation: {
+          ...s.validation,
+          status: 'ok',
+          diagnostics: result.diagnostics,
+          error: undefined,
+          ofDrafts: true,
+          validated: true
+        }
       }));
       flushQueuedEvents();
       return 'validation';
@@ -651,7 +665,7 @@ export const useDocuments = create<DocumentsState>((set, get) => {
     removed: {},
     past: [],
     future: [],
-    validation: { status: 'idle', diagnostics: [], chains: 0, processes: 0, ofDrafts: false },
+    validation: { status: 'idle', diagnostics: [], chains: 0, processes: 0, ofDrafts: false, validated: false },
     conflicts: {},
     saving: false,
     saveReview: null,

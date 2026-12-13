@@ -226,7 +226,8 @@ if (real) {
   const explained = cli('explain', 'ORDERS_PIPELINE', '--next', '10', '--json') as {
     triggers: { occurrences: { at: string }[] }[];
   };
-  const expected = explained.triggers[0].occurrences.map(o =>
+  // (the inspector lists the first five)
+  const expected = explained.triggers[0].occurrences.slice(0, 5).map(o =>
     new Intl.DateTimeFormat('en-GB', {
       weekday: 'short',
       day: 'numeric',

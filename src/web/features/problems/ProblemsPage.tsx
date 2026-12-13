@@ -216,16 +216,22 @@ export function ProblemsPage({ level }: { level?: string }) {
           {t('validateFailed', { error: validation.error })}
         </div>
       )}
-      {status !== 'ready' || validation.status === 'idle' ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-32" />
-          <Skeleton className="h-48" />
-        </div>
+      {status !== 'ready' || !validation.validated ? (
+        // Nothing known yet: the first validation has not answered (when it failed, the alert above says why).
+        validation.status === 'failed' ? null : (
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-32" />
+            <Skeleton className="h-48" />
+          </div>
+        )
       ) : !any ? (
-        <p className="flex items-center gap-2 text-[13px] text-fg-2" role="status">
-          <CheckCircle2 className="size-4 text-end" aria-hidden="true" />
-          {t('empty.none')}
-        </p>
+        // (not after a validation that failed: the last good answer is old)
+        validation.status === 'failed' ? null : (
+          <p className="flex items-center gap-2 text-[13px] text-fg-2" role="status">
+            <CheckCircle2 className="size-4 text-end" aria-hidden="true" />
+            {t('empty.none')}
+          </p>
+        )
       ) : groups.length === 0 ? (
         <Card>
           <EmptyState

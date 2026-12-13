@@ -323,7 +323,7 @@ function DeclarationDetail({
           <div className="flex items-center gap-1.5">
             <h4 className="text-xs font-semibold text-fg">{t('decl.settings')}</h4>
             {module?.schema.config && settingsCount(module.schema.config, entry.value) > 0 && (
-              <InfoTip label={t('decl.settings')}>
+              <InfoTip about={t('decl.settings')}>
                 {entry.id
                   ? t('decl.settings.fromSchema', { module: module.name, kind, id: entry.id })
                   : t('decl.settings.fromSchemaNoId', { module: module.name, kind })}

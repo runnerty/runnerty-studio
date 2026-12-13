@@ -40,9 +40,6 @@ export default {
   'env.notRead': 'Not read by the project files.',
   'env.set': 'set',
   'env.empty': 'empty',
-  'env.list.fileEmpty': 'The env file has no variables.',
-  'env.list.noFile': 'The project has no env file.',
-  // Where a variable is read, in words: `server main › port`.
   'env.use.server': 'server {id}',
   'env.action.createFromExample': 'Create from .env.example…',
   'env.action.copyFromExample': 'Copy names from .env.example…',
@@ -99,16 +96,6 @@ export default {
   'change.nothing': 'Nothing to add to {file}',
 
   // The installed modules by kind (Overview).
-  'modules.kind.executor': 'Executors',
-  'modules.kind.notifier': 'Notifiers',
-  'modules.kind.trigger': 'Triggers',
-  'modules.kind.unknown': 'Other',
-  'modules.loadError': 'The project information could not be loaded.',
-  'modules.none': 'No Runnerty module is installed in node_modules.',
-  'modules.declared': 'Declared in config.json',
-  'modules.notDeclared': 'Not declared in config.json',
-
-  // A path with no screen.
   'notFound.title': 'Nothing here',
   'notFound.description': 'There is no screen at <code>{path}</code>.',
   'notFound.toOverview': 'Go to the overview'

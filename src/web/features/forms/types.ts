@@ -44,9 +44,12 @@ export interface FieldHint {
   placeholder?: string;
   /** Choices of a text with known values (`mode` of the console notifier). Free text stays possible with fx. */
   options?: { value: string; label?: string }[];
-  /** A note under the field. */
+  /**
+   * A note of the field. `info` (default) joins the help behind the ⓘ; `safety` is a rule about where data goes
+   * (never hidden: a quiet line under the control); `warning` is a warning box under the control.
+   */
   note?: string;
-  noteTone?: 'info' | 'warning';
+  noteTone?: 'info' | 'safety' | 'warning';
   rows?: number;
   /** Hints of a nested object. */
   fields?: Record<string, FieldHint>;

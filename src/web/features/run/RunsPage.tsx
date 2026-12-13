@@ -452,7 +452,7 @@ export function RunDetailPage({ id }: { id: string }) {
     const missing = fetch === 'missing' || (status === 'ready' && fetch !== 'loading' && fetch !== undefined);
     return (
       <Page>
-        <PageHeader title={t('detail.title')} description={<span className="font-mono">{id}</span>} />
+        <PageHeader title={t('detail.title')} subtitle={<span className="font-mono">{id}</span>} />
         <Card>
           {missing || fetch === 'error' ? (
             <EmptyState

@@ -47,6 +47,16 @@ async function expectText(scope: Page | Locator, text: string | RegExp, what: st
   }
 }
 
+/** The case as it is now passed: no "changed since this run" notice, and the Passed title of its result. */
+async function expectPassed(what: string): Promise<void> {
+  try {
+    await page.getByText('Changed since this run: run it again').waitFor({ state: 'detached', timeout: 20_000 });
+    await page.getByText('Passed', { exact: true }).first().waitFor({ timeout: 20_000 });
+  } catch {
+    failures.push(`${what}: the case does not show as passed`);
+  }
+}
+
 async function shot(name: string): Promise<void> {
   await page.waitForTimeout(350);
   await page.screenshot({ path: `${out}/${name}.png` });
@@ -103,7 +113,16 @@ await expectText(page, 'tests/orders-pipeline.test.json', 'files listed');
 await shot('01-tests-not-run');
 await page.getByRole('button', { name: 'Run all' }).click();
 await waitRun();
-await expectText(page, /^9$/, 'nine cases passed');
+// (the Passed figure of the summary: 9 of 9)
+try {
+  await page
+    .locator('dt', { hasText: /^Passed$/ })
+    .locator('xpath=following-sibling::dd[1]')
+    .filter({ hasText: /^9\s*of 9$/ })
+    .waitFor({ timeout: 10_000 });
+} catch {
+  failures.push('nine cases passed: the Passed figure is not "9 of 9"');
+}
 const passedBadges = await page.getByText('passed', { exact: true }).count();
 check(passedBadges >= 9, `9 cases passed: ${passedBadges} "passed" badges`);
 await shot('02-tests-run-all');
@@ -149,7 +168,7 @@ await expectText(page, /^stale/, 'an edited case is stale');
 await shot('05b-case-stale');
 await page.getByRole('button', { name: 'Run case' }).click();
 await waitRun();
-await expectText(page, 'What expect says is what happened.', 'passes again');
+await expectPassed('passes again');
 
 // The simulate editor.
 await page.getByRole('tab', { name: /^Simulate/ }).click();
@@ -176,7 +195,7 @@ await page.getByRole('button', { name: 'Simulate: ends well' }).click();
 await page.waitForTimeout(400);
 await page.getByRole('button', { name: 'Run case' }).click();
 await waitRun();
-await expectText(page, 'What expect says is what happened.', 'the fix makes it pass');
+await expectPassed('the fix makes it pass');
 await page.getByRole('tab', { name: /^Case/ }).click();
 await page.waitForTimeout(300);
 await shot('07c-case-fields');
@@ -273,7 +292,7 @@ await shot('09-new-test-preview');
 await dialog().getByRole('button', { name: 'Create' }).click();
 await page.waitForTimeout(800);
 await waitRun();
-await expectText(page, 'What expect says is what happened.', 'the scaffolded case passes');
+await expectPassed('the scaffolded case passes');
 await shot('10-new-test-ran');
 await save();
 if (real) {
@@ -290,7 +309,7 @@ await shot('11-record-dialog');
 await dialog().getByRole('button', { name: 'Write expect and run' }).click();
 await page.waitForTimeout(600);
 await waitRun();
-await expectText(page, 'What expect says is what happened.', 'the recorded expect passes');
+await expectPassed('the recorded expect passes');
 await page.getByRole('tab', { name: /^Expect/ }).click();
 await page.waitForTimeout(400);
 await shot('12-recorded-expect');
@@ -312,7 +331,6 @@ await shot('13-coverage');
 const retriesCard = page.locator('section', { has: page.getByRole('heading', { name: 'RETRIES_AND_TIMEOUTS' }) });
 const neverSimulated = await retriesCard.getByText('never simulated').count();
 check(neverSimulated === 0, 'every process of RETRIES_AND_TIMEOUTS simulated');
-await expectText(retriesCard, 'every process simulated', 'RETRIES_AND_TIMEOUTS: every process simulated');
 
 // ───────────────────────────── The rows of a for_each alone (CHAIN/PROCESS) ─────────────────────────────
 
@@ -344,8 +362,12 @@ await go('/chains/ORDERS_PIPELINE');
 await page.getByRole('tab', { name: /^Tests/ }).click();
 await page.waitForTimeout(600);
 await shot('14-chain-tests-tab');
+// The Overview names the tests only when a case failed or went stale: after a clean run, it does not.
 await go('/');
-await expectText(page, /chains without tests/, 'overview card');
+check(
+  (await page.getByRole('main').getByRole('heading', { name: 'Tests', exact: true }).count()) === 0,
+  'overview: no tests strip'
+);
 await shot('15-overview-card');
 
 // ───────────────────────────── Delete the new file ─────────────────────────────

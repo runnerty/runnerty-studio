@@ -38,6 +38,7 @@ export default {
   'installed.column.kind': 'Kind',
   'installed.column.declaredAs': 'Declared as',
   'installed.column.version': 'Version',
+  'installed.typeOf': 'type {type} in config.json',
   'installed.unknownKind': 'unknown kind',
   'installed.declare': 'Declare',
 

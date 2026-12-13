@@ -26,7 +26,7 @@ import { SchedulesPage } from '../features/schedules/SchedulesPage.tsx';
 import { FiringDetailPage, SchedulerPage } from '../features/scheduler/index.ts';
 import { ProblemsPage } from '../features/problems/ProblemsPage.tsx';
 import { ConfigPage } from '../features/config/ConfigPage.tsx';
-import { ModulesPage } from '../features/project/ModulesPage.tsx';
+import { ModulesPage } from '../features/modules/ModulesPage.tsx';
 import { EnvironmentPage } from '../features/project/EnvironmentPage.tsx';
 import { RunsPage, RunDetailPage } from '../features/run/index.ts';
 import { WatchPage } from '../features/watch/index.ts';

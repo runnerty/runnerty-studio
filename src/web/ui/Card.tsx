@@ -48,7 +48,7 @@ export function CardHeader({
           <span className="truncate">{title}</span>
         </Heading>
         {/* (outside the heading: its button must not become part of the heading's name) */}
-        {description && <InfoTip>{description}</InfoTip>}
+        {description && <InfoTip about={title}>{description}</InfoTip>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
     </header>

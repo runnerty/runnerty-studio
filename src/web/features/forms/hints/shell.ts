@@ -18,7 +18,8 @@ export const shellHints: ModuleHints = localized({
       label: text('shell.env'),
       widget: 'env',
       help: text('shell.env.help'),
-      note: text('shell.env.note')
+      note: text('shell.env.note'),
+      noteTone: 'safety'
     },
     args: {
       label: text('label.arguments'),

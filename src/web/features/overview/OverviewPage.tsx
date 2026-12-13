@@ -40,11 +40,7 @@ import { useChainRows } from '../chains/model.ts';
 import { openCreateChain } from '../chain-actions/index.ts';
 import { UnsavedChains } from './UnsavedChains.tsx';
 import { SchedulerOverviewCard } from '../scheduler/index.ts';
-import { useDeadlineChecks, useFirings, useSchedulerEvents, useSchedulerStatus } from '../scheduler/api.ts';
-import { isMissed } from '../scheduler/model.ts';
-import { engineState } from '../scheduler/SchedulerPage.tsx';
 import { TestsOverviewCard } from '../tests/index.ts';
-import { countStates, useTests } from '../tests/useTests.ts';
 
 /** One figure of the row at the top: a name, the number, and at most one short line. */
 function Figure({
@@ -85,32 +81,6 @@ function FigureSkeleton() {
   );
 }
 
-/** Whether the scheduler has something to look at: interrupted or missed firings, missed deadlines, a silent engine. */
-function useSchedulerNeedsAttention(): boolean {
-  useSchedulerEvents();
-  const status = useSchedulerStatus();
-  const firings = useFirings({ limit: 1000 });
-  const deadlines = useDeadlineChecks({ missed: true });
-  const data = status.data;
-  if (status.isError) return true;
-  if (!data?.durable || data.code === 'not-durable') return false;
-  if (!data.status) return Boolean(data.error);
-  const counts = (data.status.firings ?? {}) as Record<string, number>;
-  return (
-    engineState(data.status).state === 'not responding' ||
-    (counts.interrupted ?? 0) > 0 ||
-    (firings.data?.items ?? []).some(isMissed) ||
-    (deadlines.data?.items.length ?? 0) > 0
-  );
-}
-
-/** Whether a test failed, or passed on a chain that changed since. */
-function useTestsNeedAttention(): boolean {
-  const { states } = useTests();
-  const counts = countStates(states.values());
-  return counts.failed > 0 || counts.stale > 0;
-}
-
 /** Variables the project reads that have no value: shown only when there are some. */
 function MissingEnv() {
   const t = useT('overview');
@@ -145,8 +115,6 @@ export function OverviewPage() {
   const configText = useFileText(project.data?.configFile);
   const config = useMemo(() => readConfig(configText), [configText]);
   const { rows, loading } = useChainRows(20);
-  const schedulerAttention = useSchedulerNeedsAttention();
-  const testsAttention = useTestsNeedAttention();
 
   const counts = countByLevel(diagnostics);
   const total = diagnostics.length;
@@ -280,7 +248,8 @@ export function OverviewPage() {
                     <span className={cn(counts.error ? 'text-error' : counts.warning ? 'text-warning' : undefined)}>
                       {total}
                     </span>
-                  ) : validation.status === 'idle' ? (
+                  ) : !validation.validated || validation.status === 'failed' ? (
+                    // Not known (no validation has answered yet, or the last one failed): never "no problems".
                     '—'
                   ) : (
                     <span className="flex items-center gap-2 text-sm font-medium tracking-normal text-fg-2">
@@ -319,8 +288,9 @@ export function OverviewPage() {
         </div>
       </Card>
 
-      {ready && schedulerAttention && <SchedulerOverviewCard />}
-      {ready && testsAttention && <TestsOverviewCard />}
+      {/* Each strip shows itself only when it has something that needs attention. */}
+      {ready && <SchedulerOverviewCard />}
+      {ready && <TestsOverviewCard />}
       {ready && <MissingEnv />}
 
       <Card>

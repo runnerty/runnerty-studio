@@ -56,7 +56,7 @@ export function UnsavedChains() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <h2 className="text-[13px] font-semibold text-fg">{t('unsaved.title', { files: words })}</h2>
-          <InfoTip>{t('unsaved.description')}</InfoTip>
+          <InfoTip about={t('unsaved.title', { files: words })}>{t('unsaved.description')}</InfoTip>
         </div>
         <Button size="sm" icon={<Save />} loading={saving} onClick={() => void useDocuments.getState().save()}>
           {common('action.save')}

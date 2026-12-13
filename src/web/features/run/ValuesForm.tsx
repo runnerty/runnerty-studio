@@ -203,7 +203,7 @@ function EditorHeader({
         <span id={id} className="text-xs font-medium text-fg-2">
           {label}
         </span>
-        {info && <InfoTip label={label}>{info}</InfoTip>}
+        {info && <InfoTip about={label}>{info}</InfoTip>}
       </span>
       {children}
     </div>
@@ -735,7 +735,7 @@ export function ValueSets({
           </span>
         )}
         {naming === null && (
-          <InfoTip label={t('sets.title')}>
+          <InfoTip about={t('sets.title')}>
             {t.rich('sets.note', { code: text => <code className="font-mono">{text}</code> })}
           </InfoTip>
         )}

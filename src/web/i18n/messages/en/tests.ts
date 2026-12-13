@@ -132,18 +132,6 @@ export default {
   'panel.cases': 'Cases of {chain}',
   'overview.title': 'Tests',
   'overview.failing': { one: '{count} failing', other: '{count} failing' },
-  'overview.allPassed': 'all passed',
-  'overview.passedOf': '{passed} of {count} passed',
-  'overview.notRun': 'not run',
-  'overview.files': { one: 'file', other: 'files' },
-  'overview.cases': { one: 'case', other: 'cases' },
-  'overview.stale': { one: 'stale', other: 'stale' },
-  'overview.untested': { one: 'chain without tests', other: 'chains without tests' },
-  'overview.allHaveCases': 'Every chain has a case.',
-  'overview.lastRun': 'last run {time}: {passed} passed, {failed} failed',
-  'overview.lastRunDraft': 'last run {time} on the draft: {passed} passed, {failed} failed',
-
-  // Coverage.
   'cell.end': 'ended',
   'cell.error': 'failed',
   'cell.ignored': 'ignored',

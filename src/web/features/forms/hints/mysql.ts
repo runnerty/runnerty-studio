@@ -60,7 +60,8 @@ export const mysqlHints: ModuleHints = localized({
       label: text('label.parameters'),
       widget: 'values',
       help: text('mysql.values.help'),
-      note: text('mysql.values.note')
+      note: text('mysql.values.note'),
+      noteTone: 'safety'
     },
     args: {
       label: text('label.arguments'),

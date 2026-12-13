@@ -196,7 +196,7 @@ export function EnvValueCell({
         name={name}
         file={file}
         autoFocus={editing || autoFocus}
-        note={explain && editing}
+        note={explain}
         onSaved={() => {
           focusChange.current = true;
           setEditing(false);

@@ -123,7 +123,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
     <PageHeader
       title={t('detail.title', { id: firing ? String(firing.id) : idText })}
       aside={firing ? <FiringState state={firing.state} reason={firing.reason} /> : undefined}
-      description={
+      subtitle={
         firing
           ? t.rich('detail.description', {
               chain: firing.chain_id,
@@ -132,7 +132,7 @@ export function FiringDetailPage({ id: idText }: { id: string }) {
               help: helpOf(firing.state, firing.reason),
               mono: text => <span className="font-mono">{text}</span>
             })
-          : t('detail.descriptionNone')
+          : undefined
       }
       toolbar={<Button onClick={() => navigate(paths.scheduler({ tab: 'firings' }))}>{t('action.allFirings')}</Button>}
       actions={

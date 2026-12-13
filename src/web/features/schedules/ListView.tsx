@@ -133,7 +133,7 @@ function ScheduleCard({ chain, zone, highlighted }: { chain: ChainInfo; zone: Zo
           <div className="flex flex-col gap-3 p-4">
             <SectionLabel className="mb-0 flex items-center gap-1.5">
               {t('list.covers', { zone: tz ?? localTimeZone })}
-              <InfoTip>{t('list.coversNote')}</InfoTip>
+              <InfoTip about={t('list.covers', { zone: tz ?? localTimeZone })}>{t('list.coversNote')}</InfoTip>
             </SectionLabel>
             <CoverageGrid occurrences={occurrences} tz={tz} />
           </div>

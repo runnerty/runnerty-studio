@@ -432,6 +432,10 @@ button.rs-issue[data-fixable]::after {
 .rs-row3 + .rs-badges {
   margin-top: 7px;
 }
+/* The row counts of a run where the summary line would be: the same room (5 + 16), so the block keeps its height */
+.rs-row1 + .rs-badges.is-summary {
+  margin-top: 1px;
+}
 .rs-stack {
   position: absolute;
   border-radius: var(--rs-node-radius);

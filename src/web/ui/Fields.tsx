@@ -68,7 +68,7 @@ export function Field({ label, hint, error, children, className }: FieldProps) {
         <label htmlFor={id} className="text-xs font-medium text-fg-2">
           {label}
         </label>
-        {hint && !error && <InfoTip>{hint}</InfoTip>}
+        {hint && !error && <InfoTip about={label}>{hint}</InfoTip>}
       </div>
       {children({ id, describedBy: note ? `${id}-note` : undefined, invalid: Boolean(error) })}
       {note && (

@@ -39,12 +39,16 @@ function casesTable(page: Page, file: string): Locator {
   return page.getByRole('table', { name: `Cases of ${file}` });
 }
 
-/** Run case of the case's toolbar (the result panel has one too until the case has run). */
-/** The result of a case that passed (the title of its empty Failures tab). */
-function passed(page: Page): Locator {
-  return page.getByText('Passed', { exact: true }).first();
+/**
+ * The result of a case that passed, of the case as it is now: the title of its empty Failures tab, and no notice
+ * that the case changed since that run (an older "Passed" stays on screen until the new run answers).
+ */
+async function expectPassed(page: Page): Promise<void> {
+  await expect(page.getByText('Changed since this run: run it again')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText('Passed', { exact: true }).first()).toBeVisible({ timeout: 60_000 });
 }
 
+/** Run case of the case's toolbar (the result panel has one too until the case has run). */
 function runCaseButton(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: 'Run case' }).first();
 }
@@ -120,7 +124,7 @@ test('a broken expectation fails with the CLI’s words, selects its process, an
   await attempts.fill('2');
   await attempts.press('Enter');
   await runCaseButton(page).click();
-  await expect(passed(page)).toBeVisible({ timeout: 60_000 });
+  await expectPassed(page);
   await save(page);
   expect(readProjectFile(studio.dir, RETRIES_TEST)).toBe(fixtureFile(RETRIES_TEST));
   const restored = await cliTests(studio.dir);
@@ -140,7 +144,7 @@ test('a new test from the scaffold, recorded from its last run, then deleted', a
   await dialog.getByRole('button', { name: 'Preview…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click();
   // The new case opens and runs: it passes.
-  await expect(passed(page)).toBeVisible({ timeout: 60_000 });
+  await expectPassed(page);
   expect(listDir(studio.dir, 'tests')).not.toContain(file.slice('tests/'.length));
   await save(page);
   expect(listDir(studio.dir, 'tests')).toContain(file.slice('tests/'.length));
@@ -156,7 +160,7 @@ test('a new test from the scaffold, recorded from its last run, then deleted', a
   await record.getByRole('radio', { name: '+ received' }).click();
   await record.getByRole('button', { name: 'Write expect and run' }).click();
   await expect(record).toHaveCount(0);
-  await expect(passed(page)).toBeVisible({ timeout: 60_000 });
+  await expectPassed(page);
   await save(page);
   const recorded = JSON.parse(readProjectFile(studio.dir, file)) as {
     tests?: { expect?: { processes?: Record<string, { received?: unknown }> } }[];

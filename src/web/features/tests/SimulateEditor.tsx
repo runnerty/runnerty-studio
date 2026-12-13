@@ -390,7 +390,7 @@ export function SimulateEditor({
               <h2 className="text-2xs font-medium text-fg-3">
                 {group.forEach ? t('word.rowsOf', { forEach: group.forEach }) : t('word.processes')}
               </h2>
-              {group === groups[0] && <InfoTip>{t('sim.intro')}</InfoTip>}
+              {group === groups[0] && <InfoTip about={t('word.processes')}>{t('sim.intro')}</InfoTip>}
             </div>
             {group.entries.map(entry => (
               <ProcessAnswer

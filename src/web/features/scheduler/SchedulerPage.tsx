@@ -164,7 +164,7 @@ function Summary({
     <div className={cn('flex min-w-0 flex-col gap-1 px-4 py-3.5', className)}>
       <span className="flex items-center gap-1.5 text-xs text-fg-3">
         {label}
-        {help && <InfoTip>{help}</InfoTip>}
+        {help && <InfoTip about={label}>{help}</InfoTip>}
       </span>
       <span className="flex items-center gap-2 text-lg font-semibold tracking-[-0.01em] text-fg">{value}</span>
       {children && <span className="text-xs leading-5 text-fg-3">{children}</span>}

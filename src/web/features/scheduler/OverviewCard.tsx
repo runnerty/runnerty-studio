@@ -1,4 +1,4 @@
-/** A slim card for the Overview: is the scheduler durable, its engine, interrupted firings, missed deadlines. */
+/** A slim card for the Overview, shown when the durable scheduler has something that needs attention. */
 import { ArrowUpRight, DatabaseZap } from 'lucide-react';
 import { Button, Card, StatusDot } from '../../ui/index.ts';
 import { navigate, paths } from '../../app/router.ts';
@@ -32,53 +32,50 @@ const ENGINE_LABEL = {
   'not responding': 'overview.engine.notResponding'
 } as const;
 
+/**
+ * The scheduler on the Overview, only when it has something to look at: the registry cannot be read, the engine does
+ * not answer, firings were interrupted or missed, deadlines were missed. Otherwise it draws nothing.
+ */
 export function SchedulerOverviewCard() {
   const t = useT('scheduler');
   useSchedulerEvents();
   const status = useSchedulerStatus();
-  const readable = Boolean(status.data?.status);
   const firings = useFirings({ limit: 1000 });
   const deadlines = useDeadlineChecks({ missed: true });
   const data = status.data;
-  const engine = readable ? engineState(data?.status).state : undefined;
+  const durable = Boolean(data?.durable) && data?.code !== 'not-durable';
+  const engine = data?.status ? engineState(data.status).state : undefined;
   const counts = (data?.status?.firings ?? {}) as Record<string, number>;
+  const interrupted = counts.interrupted ?? 0;
   const missed = (firings.data?.items ?? []).filter(isMissed).length;
+  const missedDeadlines = deadlines.data?.items.length ?? 0;
   let body;
-  if (status.isLoading) body = <span className="text-xs text-fg-3">{t('overview.reading')}</span>;
-  else if (status.isError) body = <span className="text-xs text-error">{status.error.message}</span>;
-  else if (!data?.durable || data.code === 'not-durable')
-    body = <span className="text-xs text-fg-3">{t('overview.off')}</span>;
-  else if (!readable)
+  if (status.isError) body = <span className="text-xs text-error">{status.error.message}</span>;
+  else if (!durable) return null;
+  else if (!data?.status) {
+    // A durable scheduler whose registry could not be read (no registry yet or postgres are not errors).
+    if (!data?.error) return null;
     body = (
-      <span className="text-xs text-fg-3">
-        {data.code === 'no-registry'
-          ? t('overview.noRegistry')
-          : data.code === 'postgres'
-            ? t('overview.postgres')
-            : data.error
-              ? t('overview.unreadableError', { error: serverError('scheduler', data) ?? data.error })
-              : t('overview.unreadable')}
+      <span className="text-xs text-error">
+        {t('overview.unreadableError', { error: serverError('scheduler', data) ?? data.error })}
       </span>
     );
-  else
+  } else {
+    if (engine !== 'not responding' && !interrupted && !missed && !missedDeadlines) return null;
     body = (
       <>
-        {/* Only what needs attention: the engine when it is not running, and the counters that are not zero. */}
         {engine && engine !== 'running' && (
           <span className="flex items-center gap-1.5 text-xs text-fg-2">
             <StatusDot status={engine === 'stopped' ? 'neutral' : 'error'} size="xs" label={null} />
             {t(ENGINE_LABEL[engine])}
           </span>
         )}
-        {(counts.interrupted ?? 0) > 0 && (
-          <Stat label={t('overview.interrupted')} value={counts.interrupted ?? 0} tone="warning" />
-        )}
+        {interrupted > 0 && <Stat label={t('overview.interrupted')} value={interrupted} tone="warning" />}
         {missed > 0 && <Stat label={t('overview.missed')} value={missed} tone="warning" />}
-        {(deadlines.data?.items.length ?? 0) > 0 && (
-          <Stat label={t('overview.missedDeadlines')} value={deadlines.data?.items.length ?? 0} tone="error" />
-        )}
+        {missedDeadlines > 0 && <Stat label={t('overview.missedDeadlines')} value={missedDeadlines} tone="error" />}
       </>
     );
+  }
   return (
     <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
       <span className="flex items-center gap-2">
@@ -87,7 +84,7 @@ export function SchedulerOverviewCard() {
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1">{body}</div>
       <Button size="sm" variant="subtle" trailing={<ArrowUpRight />} onClick={() => navigate(paths.scheduler())}>
-        {data?.durable ? t('overview.registry') : t('overview.whatItGives')}
+        {t('overview.registry')}
       </Button>
     </Card>
   );

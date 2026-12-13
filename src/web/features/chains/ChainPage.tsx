@@ -196,7 +196,9 @@ export function ChainPage({ id, focus }: { id: string; focus: { process?: string
   // (and the Next runs panel), its file is in the actions menu and the JSON view.
   const header = (
     <div className="flex min-w-0 items-center gap-2.5">
-      <h1 className="shrink-0 truncate text-xl font-semibold tracking-[-0.01em] text-fg">{chain.id}</h1>
+      <h1 className="min-w-0 max-w-[70%] shrink-0 truncate text-xl font-semibold tracking-[-0.01em] text-fg">
+        {chain.id}
+      </h1>
       {dirty && <Badge icon={<StatusDot status="dirty" size="xs" label={null} />}>{common('file.unsaved')}</Badge>}
       {chain.disabled && <Badge tone="warning">{t('state.disabled')}</Badge>}
       {parseError && <Badge tone="error">{t('state.invalidJson')}</Badge>}

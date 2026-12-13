@@ -5,7 +5,6 @@ export default {
   // The frame of a field and the form.
   'field.remove': 'Remove {name}',
   'field.item': '{name} {number}',
-  'field.about': 'About {name}',
   'form.alternatives': 'Form',
   'form.moreOptions': 'More options',
   'form.others': 'Other properties (JSON)',

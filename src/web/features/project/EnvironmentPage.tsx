@@ -5,7 +5,6 @@ import type { EnvStatus, FileKind } from '../../../shared/api.ts';
 import { isObject, lineColumn, nodeAt, pathStartsWith, pathToString, type JsonPath } from '../../../shared/jsonedit.ts';
 import { indexChain, type ProjectModel } from '../../../shared/model/index.ts';
 import {
-  Badge,
   Button,
   Card,
   CardHeader,
@@ -22,7 +21,6 @@ import {
 } from '../../ui/index.ts';
 import { Page, PageHeader } from '../../app/PageHeader.tsx';
 import { paths } from '../../app/router.ts';
-import { useProject } from '../../client/queries.ts';
 import { useProjectModel } from '../chain-editor/useChainEditor.ts';
 import { getT, useLanguage, useT } from '../../i18n/index.ts';
 import { EnvStateBadge, EnvValueCell, EnvValueField, envStateOf, useEnvStatus, type EnvState } from './env.tsx';
@@ -124,33 +122,6 @@ function useEnvUses(): Map<string, EnvUse[]> {
     for (const use of scanEnvUses(project)) map.set(use.name, [...(map.get(use.name) ?? []), use]);
     return map;
   }, [project, language]);
-}
-
-function SetBadge({ set }: { set: boolean }) {
-  const t = useT('project');
-  return set ? <Badge tone="success">{t('env.set')}</Badge> : <Badge tone="warning">{t('env.empty')}</Badge>;
-}
-
-/** Names of the env file with set / empty (Overview). */
-export function EnvList({ compact }: { compact?: boolean }) {
-  const t = useT('project');
-  const project = useProject();
-  if (project.isLoading) return <Skeleton className="h-32" />;
-  const names = project.data?.env.names ?? [];
-  if (!names.length)
-    return (
-      <p className="text-xs text-fg-3">{project.data?.env.file ? t('env.list.fileEmpty') : t('env.list.noFile')}</p>
-    );
-  return (
-    <ul className={cn('grid gap-1.5', compact ? 'grid-cols-1' : 'grid-cols-2')}>
-      {names.map(n => (
-        <li key={n.name} className="flex min-w-0 items-center gap-2 rounded-control bg-tile px-2.5 py-1.5">
-          <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-fg">{n.name}</span>
-          <SetBadge set={n.set} />
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** The places that read a variable: links to the config field or the process. */

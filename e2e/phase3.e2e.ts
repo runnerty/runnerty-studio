@@ -467,13 +467,13 @@ test.describe('watch', () => {
     await openApp(page, studio, '/watch');
     // Only an address of this machine is accepted.
     await page.getByRole('textbox', { name: 'URL' }).fill('http://192.168.1.20:3456');
-    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByText(/Only an address of this machine/)).toBeVisible();
 
     await page.getByRole('textbox', { name: 'URL' }).fill(api);
     await page.getByRole('textbox', { name: 'User' }).fill('admin');
     await page.getByLabel('Password').fill(password);
-    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByText('Connected to', { exact: true })).toBeVisible();
     const chains = page.getByRole('list', { name: 'Chains of the instance' });
     const slow = chains.getByRole('link', { name: /^SLOW/ });
@@ -503,6 +503,6 @@ test.describe('watch', () => {
 
     await page.getByRole('button', { name: 'Disconnect' }).click();
     await expect(page.getByText('Connected to', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
   });
 });

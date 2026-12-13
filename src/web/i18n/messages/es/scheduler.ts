@@ -153,13 +153,6 @@ export default {
 
   'overview.title': 'Planificador',
   'overview.registry': 'Registro',
-  'overview.whatItGives': 'Qué aporta',
-  'overview.reading': 'Leyendo el registro…',
-  'overview.off':
-    'Desactivado: no se registran las ejecuciones perdidas ni las interrumpidas, y los plazos se ignoran.',
-  'overview.noRegistry': 'Activado, aún sin registro: aparece cuando el motor se ejecuta una vez.',
-  'overview.postgres': 'Activado, con un registro en PostgreSQL que el Studio no lee.',
-  'overview.unreadable': 'Activado, no se puede leer el registro.',
   'overview.unreadableError': 'Activado, no se puede leer el registro: {error}',
   'overview.engine.stopped': 'Motor detenido',
   'overview.engine.notResponding': 'El motor no responde',
@@ -262,7 +255,6 @@ export default {
 
   'detail.title': 'Disparo #{id}',
   'detail.description': '<mono>{chain}</mono> programada para {at} ({relative}) · {help}',
-  'detail.descriptionNone': 'Un disparo del registro durable.',
   'detail.invalid.title': 'No es un disparo',
   'detail.invalid.description': '«{id}» no es el id de un disparo.',
   'detail.notFound.title': 'Este disparo no está en el registro',

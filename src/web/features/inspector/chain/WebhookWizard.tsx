@@ -203,7 +203,7 @@ function WebhookWizard({ chainId }: { chainId: string }) {
       <h3 ref={headingRef} tabIndex={-1} className="text-sm font-medium text-fg outline-none">
         {text}
       </h3>
-      {about && <InfoTip label={text}>{about}</InfoTip>}
+      {about && <InfoTip about={text}>{about}</InfoTip>}
     </div>
   );
 

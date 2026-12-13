@@ -481,6 +481,11 @@ export default {
   'next.machineZone': 'Zona de la máquina',
   'next.local': 'Hora local ({zone})',
   'next.crossedOut': 'Tachadas: {reason}',
+  'next.laterSkipped': {
+    one: 'Otra de las {total} siguientes no se ejecuta.',
+    many: 'Otro {count} de las {total} siguientes no se ejecutan.',
+    other: 'Otras {count} de las {total} siguientes no se ejecutan.'
+  },
   'next.cannotExplain': 'No es un horario que el CLI pueda explicar.',
   'date.unreadable': 'No es una fecha que lea este navegador: se conserva tal cual.',
   'date.help': 'En {zone}. Vacío: sin límite.',

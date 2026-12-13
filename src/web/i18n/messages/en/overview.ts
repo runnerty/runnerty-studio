@@ -15,7 +15,7 @@ export default {
 
   // The figures.
   'chains.title': 'Chains',
-  'chains.scheduledCount': '{count} scheduled',
+  'chains.scheduledCount': { one: '{count} scheduled', other: '{count} scheduled' },
   'processes.title': 'Processes',
   'problems.title': 'Problems',
   'problems.none': 'No problems',

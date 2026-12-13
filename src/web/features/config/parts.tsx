@@ -77,7 +77,7 @@ export function SectionHeader({
     <div className="flex items-center gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
-        {description && <InfoTip label={title}>{description}</InfoTip>}
+        {description && <InfoTip about={title}>{description}</InfoTip>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>

@@ -13,12 +13,12 @@ import { readProjectFile, startStudio, writeProjectFile } from './support/studio
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
-/** Every answer of /api the page gets (the event stream aside), to check that a value never comes back. */
 /** The ⓘ next to the title of the page, which holds what the page says about itself. */
 function pageInfo(page: Page) {
-  return page.getByRole('main').locator('header').first().getByRole('button', { name: 'More information' });
+  return page.getByRole('main').locator('header').first().getByRole('button', { name: 'About Environment' });
 }
 
+/** Every answer of /api the page gets (the event stream aside), to check that a value never comes back. */
 function collectAnswers(page: Page): () => Promise<string> {
   const answers: Response[] = [];
   page.on('response', response => {
@@ -154,7 +154,7 @@ test.describe('the Environment page', () => {
     await openApp(page, studio, '/environment');
     // What the page says about its values is behind the ⓘ of its title.
     await pageInfo(page).click();
-    const about = page.getByRole('dialog');
+    const about = page.getByRole('dialog', { name: 'About Environment' });
     await expect(
       about.getByText('Fields are write only: a value is never shown again.', { exact: false })
     ).toBeVisible();
@@ -174,7 +174,9 @@ test.describe('the env file given at start', () => {
       const main = page.getByRole('main');
       await pageInfo(page).click();
       await expect(
-        page.getByRole('dialog').getByText(/Values are written to .env, the env file given with --env-file/)
+        page
+          .getByRole('dialog', { name: 'About Environment' })
+          .getByText(/Values are written to .env, the env file given with --env-file/)
       ).toBeVisible();
       await page.keyboard.press('Escape');
       await main.getByRole('button', { name: 'Change value of WEBHOOK_PORT' }).click();

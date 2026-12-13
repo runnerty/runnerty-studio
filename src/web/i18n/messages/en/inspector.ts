@@ -480,6 +480,10 @@ export default {
   'next.machineZone': 'Machine zone',
   'next.local': 'Local ({zone})',
   'next.crossedOut': 'Crossed out: {reason}',
+  'next.laterSkipped': {
+    one: '{count} more of the next {total} does not run.',
+    other: '{count} more of the next {total} do not run.'
+  },
   'next.cannotExplain': 'Not a schedule the CLI can explain.',
   'date.unreadable': 'Not a date this browser reads: kept as written.',
   'date.help': 'In {zone}. Empty: no limit.',

@@ -438,7 +438,7 @@ function DefaultsTab() {
       <FormEnvProvider value={defaultsEnv}>
         <div className="flex items-center gap-1.5 px-3.5 pt-3.5 text-2xs text-fg-3">
           {t('defaults.title')}
-          <InfoTip label={t('defaults.title')}>{t('defaults.intro')}</InfoTip>
+          <InfoTip about={t('defaults.title')}>{t('defaults.intro')}</InfoTip>
         </div>
         <FlowFields
           keys={DEFAULT_KEYS}

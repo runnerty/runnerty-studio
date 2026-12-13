@@ -63,9 +63,12 @@ export interface FieldFrameProps {
   missing?: boolean;
   /** What the field is for: behind an ⓘ next to the label (and the description of the control). */
   help?: ReactNode;
-  /** A note: a warning stays visible under the control; an info note joins the help behind the ⓘ. */
+  /**
+   * A note: an info note joins the help behind the ⓘ; a safety note (where outside data must go) and a warning stay
+   * visible under the control, the first as a quiet line and the second as a warning box.
+   */
   note?: ReactNode;
-  noteTone?: 'info' | 'warning';
+  noteTone?: 'info' | 'safety' | 'warning';
   /** Diagnostics inside the value too (tables, lists, JSON). */
   deep?: boolean;
   /** Right of the label: fx, Reset, Override… */
@@ -98,7 +101,6 @@ export function FieldFrame({
   children
 }: FieldFrameProps) {
   const common = useT('common');
-  const t = useT('forms');
   const id = useId();
   const diagnostics = useFieldDiagnostics(path, deep);
   const invalid = diagnostics.some(d => d.level === 'error');
@@ -117,10 +119,11 @@ export function FieldFrame({
     own
   );
   const quietNote = note && noteTone === 'info' ? note : undefined;
-  const loudNote = note && noteTone !== 'info' ? note : undefined;
+  const safetyNote = note && noteTone === 'safety' ? note : undefined;
+  const loudNote = note && noteTone === 'warning' ? note : undefined;
   const tip =
     (help || quietNote) && !labelHidden ? (
-      <InfoTip label={typeof label === 'string' ? t('field.about', { name: label }) : undefined}>
+      <InfoTip about={label}>
         {help && <p>{help}</p>}
         {quietNote && <p className={cn(help && 'mt-1.5')}>{quietNote}</p>}
       </InfoTip>
@@ -176,7 +179,8 @@ export function FieldFrame({
         <div id={`${id}-help`} className="flex flex-col gap-1">
           {help && <p className={cn('text-2xs text-fg-3', !labelHidden && 'sr-only')}>{help}</p>}
           {quietNote && <p className={cn('text-2xs text-fg-3', !labelHidden && 'sr-only')}>{quietNote}</p>}
-          {loudNote && <Note tone={noteTone}>{loudNote}</Note>}
+          {safetyNote && <p className="text-2xs text-fg-3">{safetyNote}</p>}
+          {loudNote && <Note tone="warning">{loudNote}</Note>}
           {diagnostics.map(d => (
             <DiagnosticNote key={`${d.code}:${d.message}`} diagnostic={d} />
           ))}

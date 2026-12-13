@@ -203,7 +203,7 @@ export function OtherProperties({
     <div className="flex flex-col gap-1.5">
       <span className="flex items-center gap-1.5 text-xs font-medium text-fg-2">
         {label}
-        <InfoTip label={t('field.about', { name: label })}>{t('form.othersHelp')}</InfoTip>
+        <InfoTip about={label}>{t('form.othersHelp')}</InfoTip>
       </span>
       <JsonWidget
         value={picked}

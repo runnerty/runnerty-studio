@@ -36,6 +36,7 @@ export default {
   'installed.column.kind': 'Tipo',
   'installed.column.declaredAs': 'Declarado como',
   'installed.column.version': 'Versión',
+  'installed.typeOf': 'tipo {type} en config.json',
   'installed.unknownKind': 'tipo desconocido',
   'installed.declare': 'Declarar',
 
