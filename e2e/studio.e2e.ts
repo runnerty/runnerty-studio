@@ -102,6 +102,10 @@ test('1. opens the project: six chains in the sidebar and the overview', async (
   await expect(chains.locator('xpath=../following-sibling::p[1]')).toHaveText('6');
   const table = main.getByRole('table');
   for (const chain of CHAINS) await expect(table.getByRole('link', { name: new RegExp(`^${chain} `) })).toBeVisible();
+  // The demo has the durable scheduler on and no registry yet (the engine never ran): nothing to look at, so no
+  // scheduler strip, and above all no error.
+  await expect(main.getByText('No problems', { exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: 'Scheduler', exact: true })).toHaveCount(0);
 });
 
 test('2. every chain renders as a graph that matches runnerty inspect', async ({ page, studio }) => {

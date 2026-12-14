@@ -53,8 +53,9 @@ export function SchedulerOverviewCard() {
   if (status.isError) body = <span className="text-xs text-error">{status.error.message}</span>;
   else if (!durable) return null;
   else if (!data?.status) {
-    // A durable scheduler whose registry could not be read (no registry yet or postgres are not errors).
-    if (!data?.error) return null;
+    // A durable scheduler whose registry could not be read. No registry yet (the engine has not run) and a
+    // PostgreSQL registry (the Studio does not read it) are not problems: nothing to say.
+    if (!data?.error || data.code === 'no-registry' || data.code === 'postgres') return null;
     body = (
       <span className="text-xs text-error">
         {t('overview.unreadableError', { error: serverError('scheduler', data) ?? data.error })}

@@ -1,6 +1,6 @@
 # Runnerty Studio ChangeLog
 
-# [0.1.0-alpha.0](unreleased)
+# [0.1.0-alpha.0](14/12/2026)
 
 First version of Runnerty Studio: a local, visual development tool for Runnerty 4 projects. It is started from
 the terminal inside a project, serves a web app on `127.0.0.1` and drives the project's own `runnerty` CLI. The

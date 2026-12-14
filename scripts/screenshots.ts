@@ -289,9 +289,12 @@ const STEPS: Step[] = [
     take: async page => {
       await go(page, '/tests');
       await page.getByRole('main').getByRole('button', { name: 'Run all' }).click();
+      // The Passed figure of the summary, once every case has run: "9 of 9".
       await page
         .getByRole('main')
-        .getByText(/^\d+\/\d+ ok$/)
+        .locator('dt', { hasText: /^Passed$/ })
+        .locator('xpath=following-sibling::dd[1]')
+        .filter({ hasText: /^(\d+)\s*of \1$/ })
         .waitFor({ timeout: 120_000 });
       await settle(page, 400);
       await shot(page, 'studio-tests');
