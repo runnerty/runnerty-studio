@@ -9,8 +9,8 @@ files of the project stay the source of truth: the Studio keeps nothing of its o
 ### Requirements
 
 - **Node.js `^24.15.0 || >=26.0.0`**, the same as Runnerty 4.
-- **Runnerty `>=4.0.0-alpha.0`**, installed in the project (`npm i runnerty@next`). The Studio uses the project's
-  own `runnerty`, never one of its own. The first version it was tested with is `4.0.0-alpha.0`; a newer one works
+- **Runnerty `>=4.0.0-alpha.0`**, installed in the project (`npm i runnerty@next`), or globally when the project
+  has none. The Studio uses that `runnerty`, never one of its own. The first version it was tested with is `4.0.0-alpha.0`; a newer one works
   with a notice, and an older one (3.x) is refused at start with how to install Runnerty 4.
 - A browser on the same machine. The Studio reaches no other host except, to list the official modules, GitHub, and
   the npm registry when you look up a package outside the official list (`--offline` turns both off).
