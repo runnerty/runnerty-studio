@@ -22,6 +22,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs';
 import http from 'node:http';
@@ -103,7 +104,8 @@ function attempt(
   command: string,
   commandArgs: string[],
   cwd: string,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  timeout = 60_000
 ): { code: number; output: string } {
   try {
     // A refusal is immediate: a Studio that starts instead is stopped by the timeout.
@@ -114,7 +116,7 @@ function attempt(
         env,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 60_000,
+        timeout,
         killSignal: 'SIGTERM'
       })
     };
@@ -461,8 +463,15 @@ async function checkStudio(project: string, port: number): Promise<void> {
 function checkRefusals(project: string, port: number): void {
   step('5. Refusals');
   const bin = path.join(project, 'node_modules', '.bin', 'runnerty-studio');
-  const run = (dir: string): { code: number; output: string } =>
-    attempt(bin, [dir, '--no-open', `--port=${port}`], work, studioEnv());
+  // A PATH with this Node and the system tools only: no global runnerty (npm run puts this repository's
+  // node_modules/.bin on the PATH, and the machine may have one installed with -g). The Studio also looks in the
+  // global prefix of its Node: process.execPath's, which the rehearsal is run with.
+  const nodeOnly = path.join(work, 'node-only-bin');
+  mkdirSync(nodeOnly);
+  symlinkSync(process.execPath, path.join(nodeOnly, 'node'));
+  const cleanPath = [nodeOnly, '/usr/bin', '/bin'].join(path.delimiter);
+  const run = (dir: string, PATH = cleanPath, timeout?: number): { code: number; output: string } =>
+    attempt(bin, [dir, '--no-open', `--port=${port}`], work, { ...studioEnv(), PATH }, timeout);
 
   const empty = path.join(work, 'not-a-project');
   mkdirSync(empty);
@@ -482,10 +491,21 @@ function checkRefusals(project: string, port: number): void {
   result = run(bare);
   check(
     result.code === 1 && result.output.includes('runnerty is not installed in this project'),
-    'a project without runnerty installed',
+    'a project without runnerty, and none global',
     result.output.trim()
   );
   console.log(`      ${result.output.trim().split('\n').join('\n      ')}`);
+
+  // With a global Runnerty 4 (here: the one installed in the demo copy, put on the PATH), the Studio opens the
+  // project with it and says so. It keeps running: the timeout of attempt() stops it.
+  result = run(bare, [path.join(project, 'node_modules', '.bin'), cleanPath].join(path.delimiter), 15_000);
+  check(
+    /Runnerty\s+4\.\S+/.test(result.output) &&
+      result.output.includes('global, at') &&
+      result.output.includes('/?token='),
+    'a project without runnerty, with a global Runnerty 4: it opens and says it is global',
+    result.output.trim()
+  );
 
   const old = path.join(work, 'runnerty-3');
   cpSync(bare, old, { recursive: true });
