@@ -128,7 +128,7 @@ describe('expectFromOutcome: the expectation of a run is met by the same run (ru
       .map(item => item.id);
     expect(files).toHaveLength(3);
     await roundTrips(folder, files, 'demo');
-  });
+  }, 180_000); // runnerty test of every case at four levels: ~40 s here, nearly 80 s on a CI runner
 
   it('cases built with the model on run-project: rows, a failing row, zero rows, when, retries, CHAIN/PROCESS, iterable', async () => {
     const folder = tempProject(RUN_PROJECT);
