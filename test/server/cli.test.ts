@@ -1,5 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,8 +27,12 @@ afterAll(() => {
   rmSync(outside, { recursive: true, force: true });
 });
 
-function cli(args: string[], cwd = REPO): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, ...args], {
+function cli(
+  args: string[],
+  cwd = REPO,
+  node = process.execPath
+): { status: number | null; stdout: string; stderr: string } {
+  const result = spawnSync(node, [CLI, ...args], {
     cwd,
     encoding: 'utf8',
     // No PATH: a project without runnerty must not find the global runnerty of the machine (it would start).
@@ -71,12 +84,23 @@ describe('runnerty-studio CLI', () => {
     expect(result.stderr).toContain('No Runnerty config');
   });
 
-  it('a project without runnerty says npm i runnerty@next', () => {
+  it('a project without runnerty, and none global, says npm i runnerty@next', () => {
     const dir = path.join(outside, 'no-runnerty');
     mkdirSync(dir);
     writeFileSync(path.join(dir, 'config.json'), '{}');
-    const result = cli([dir, '--no-open']);
+    // This Node under a prefix of its own, with nothing installed: the Studio also searches the global prefix of
+    // the Node that runs it, and the machine's may have a Runnerty 4 (with which the Studio would start).
+    const node = path.join(outside, 'bare-prefix', 'bin', 'node');
+    mkdirSync(path.dirname(node), { recursive: true });
+    try {
+      linkSync(process.execPath, node);
+    } catch {
+      copyFileSync(process.execPath, node); // another volume
+      chmodSync(node, 0o755);
+    }
+    const result = cli([dir, '--no-open'], REPO, node);
     expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/not installed in this project .*nor globally/);
     expect(result.stderr).toContain('npm i runnerty@next');
   });
 
